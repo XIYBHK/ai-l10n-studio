@@ -1,0 +1,206 @@
+{
+  "url": "http://tauri.localhost/",
+  "theme": "dark",
+  "viewport": {
+    "width": 1397,
+    "height": 847
+  },
+  "styles": [
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 18
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 96
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 75
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 8
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 6
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 56
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 34
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 59
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 171
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 15
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 16
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 141
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "50847389392532668",
+      "enabled": true,
+      "rules": 4
+    }
+  ],
+  "boxes": [
+    {
+      "class": "ant-modal css-tql0nm",
+      "x": 218.5,
+      "y": 100,
+      "width": 960,
+      "height": 670.515625
+    },
+    {
+      "class": "ant-tabs ant-tabs-left settings-tabs css-tql0nm css-var-_r_g_ ant-tabs-css-var",
+      "x": 242.5,
+      "y": 191.5,
+      "width": 912,
+      "height": 559.015625
+    }
+  ]
+}

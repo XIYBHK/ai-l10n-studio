@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-11-16 19:21:53 +08:00",
+  "scope": "Software source, app icons, documentation and tests; local video project excluded",
+  "checks": {
+    "frontendFiles": 35,
+    "frontendTests": 179,
+    "scriptTests": 7,
+    "rustTests": 168,
+    "typescript": "passed",
+    "i18n": "passed; dynamic-key candidates retained",
+    "clippy": "passed, all features, warnings denied",
+    "frontendBuild": "passed",
+    "generatedTypes": "35 ts-rs snapshots match HEAD after Prettier normalization; no schema change. CI now normalizes before its synchronization comparison."
+  },
+  "independentReview": {
+    "model": "gpt-6-astra",
+    "actionableFindings": 1,
+    "resolved": 1,
+    "fix": "For identical source phrases, exact PO envelope overrides plain msgctxt, then global scope",
+    "regression": "Both insertion orders, comment and plural envelopes, fallback scopes, exact and partial source matches"
+  },
+  "credentialScan": "No actual credentials matched common key signatures; existing .env.example placeholder only",
+  "excludedLocalPaths": ["video-production/"],
+  "desktopEvidence": {
+    "rerun": false,
+    "previousRun": "2026-10-05",
+    "evidence": "docs/audits/2026-10-05/workflow-polish/validation/results.json"
+  },
+  "destination": "origin/main"
+}

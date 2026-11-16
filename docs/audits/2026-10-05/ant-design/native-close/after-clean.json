@@ -1,0 +1,13 @@
+{
+  "scenario": "clean",
+  "requests": [
+    {
+      "title": "PO 翻译工具",
+      "pid": 41636,
+      "handle": 594414,
+      "command": "SC_CLOSE"
+    }
+  ],
+  "processExited": true,
+  "forcedCleanupBeforeCheck": false
+}

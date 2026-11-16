@@ -1,0 +1,43 @@
+{
+  "theme": "dark",
+  "fonts": {
+    "body": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "nav": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "h2": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "textarea": null
+  },
+  "viewport": {
+    "width": 1400,
+    "height": 850
+  },
+  "focus": {
+    "tag": "BODY",
+    "label": null,
+    "inDrawer": false
+  },
+  "tokens": {
+    "bgPrimary": "#1b2227",
+    "bgSecondary": "#141a1e",
+    "textPrimary": "#e8eef3",
+    "textSecondary": "#bcc9d5",
+    "textTertiary": "#97a9bb",
+    "brandPrimary": "#7edac4",
+    "sourceTmBg": "#193b30",
+    "sourceTmColor": "#86efac",
+    "sourceAiBg": "#352b1d",
+    "sourceAiColor": "#f5c47a"
+  },
+  "overflowing": [],
+  "primaryButtons": [
+    {
+      "text": "批量翻译",
+      "color": "rgb(104, 126, 144)",
+      "background": "rgba(255, 255, 255, 0.08)"
+    },
+    {
+      "text": "导入PO文件",
+      "color": "rgb(16, 43, 40)",
+      "background": "rgb(110, 188, 170)"
+    }
+  ]
+}

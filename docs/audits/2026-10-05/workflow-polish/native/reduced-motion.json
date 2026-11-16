@@ -1,0 +1,17 @@
+{
+  "normalAnimation": {
+    "property": "animation-duration",
+    "value": "0.2s",
+    "parsed": {
+      "type": "number",
+      "string": "0.2s",
+      "unit": "s",
+      "value": 0.2
+    }
+  },
+  "reduced": {
+    "matches": true,
+    "panelDuration": "1e-05s",
+    "buttonDuration": "1e-05s"
+  }
+}

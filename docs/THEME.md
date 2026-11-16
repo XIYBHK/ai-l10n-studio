@@ -23,6 +23,8 @@ CSS 通过 `:root` 与 `[data-theme='dark']` 提供两套 `--color-*` 值。主�
 
 ## 约束
 
+`getStyleCsp()` 从文档的 `style[nonce]` 读取 Tauri 注入的 nonce。主窗口与开发工具的启动 HTML 必须保留最小内联 `<style>` 入口；移除后，仅外链 CSS 无法为组件动态样式提供 nonce。修改启动 HTML 后需运行 release CSP 回归。
+
 - 不在组件中硬编码色值或重复定义 `--color-*`、`--radius-*`、`--shadow-*`、`--duration-*`。
 - Ant Design 组件使用组件库 token；自定义布局使用 CSS token。
 - 新增颜色时检查浅色、暗色、对比度和键盘焦点。

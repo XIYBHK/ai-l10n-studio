@@ -1,0 +1,37 @@
+{
+  "smallAfter": {
+    "index": 50,
+    "width": 16,
+    "hash": "03A1316AE42050919E944040F683E35BD6EDC1F997CB49003CA16E7F73A8C981",
+    "height": 16
+  },
+  "exactPngMatch": false,
+  "smallBefore": {
+    "index": 50,
+    "width": 16,
+    "hash": "03A1316AE42050919E944040F683E35BD6EDC1F997CB49003CA16E7F73A8C981",
+    "height": 16
+  },
+  "executable": "F:\\Github\\ai-l10n-studio\\src-tauri\\target\\release\\po-translator-gui.exe",
+  "afterPath": {
+    "index": 50,
+    "width": 32,
+    "hash": "3B7912F1454F44FABF79863E244B375641595439F4978DF0CD08DAEF210DA9FE",
+    "height": 32
+  },
+  "exeHash": "5BCD8FE538AA5B8E24D2FFF109C49C3AAC720FBF93F91D94224A7540CBD16D12",
+  "afterImage": {
+    "index": 50,
+    "width": 32,
+    "hash": "3B7912F1454F44FABF79863E244B375641595439F4978DF0CD08DAEF210DA9FE",
+    "height": 32
+  },
+  "before": {
+    "index": 50,
+    "width": 32,
+    "hash": "3B7912F1454F44FABF79863E244B375641595439F4978DF0CD08DAEF210DA9FE",
+    "height": 32
+  },
+  "directHash": "9803F2465D2CC477AFC813765A9EC5AF4CBEBA09AF6F9F96F4D6A669A8B078EC",
+  "note": "Different extraction APIs may rasterize the same icon differently. Check the actual image, not only its hash."
+}

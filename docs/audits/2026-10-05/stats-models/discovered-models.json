@@ -1,0 +1,14 @@
+[
+  {
+    "id": "deepseek-flash",
+    "name": "DeepSeek-V4.1-Flash",
+    "context": 1048576,
+    "maxTokens": 1024
+  },
+  {
+    "id": "deepseek-v4-pro",
+    "name": "DeepSeek-V4-Pro",
+    "context": 1048576,
+    "maxTokens": 393216
+  }
+]

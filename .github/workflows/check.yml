@@ -113,6 +113,7 @@ jobs:
           cargo test --features ts-rs --quiet
           # ts-rs 写入 ../src/types/generated/；若仓库副本陈旧即失败
           cd ..
+          npx prettier --write --ignore-path .gitignore 'src/types/generated/*.ts'
           git diff --exit-code -- src/types/generated/
 
       - name: Run Rust clippy

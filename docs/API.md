@@ -52,6 +52,8 @@ apiKey 为 null 时保留已存密钥，空字符串清除。defaultModelId 可�
 
 本地目录供应商从 TOML 发现模型，自定义服务使用所选协议的模型列表端点；Anthropic 列表支持分页。连接测试使用真实请求，保存预设本身不访问收费接口。测试编辑后的端点应重新输入密钥或先保存。协议、地址和类型见 [DataContract.md](DataContract.md)，快速预设见 [ModelPresets.md](ModelPresets.md)。
 
+官方端点的远端发现结果可从目录补充缺失元数据，保留远端已有值，且不追加远端未列出的模型。前端按 ID 补全已有模型的空字段，保留用户填写的名称、上下文和输出上限以及原有顺序；补全的输出上限不得超过已配置上下文。
+
 普通配置 update 仅接受 useTranslationMemory、logLevel、batchSize、timeoutSeconds、logRetentionDays、logMaxSize、logMaxCount。供应商和提示词使用专用命令，禁止通过普通 patch 修改。批次为 1–25，超时大于零；所有写入最终进入 ConfigDraft.transaction。
 
 ## 配置 hooks 与主题

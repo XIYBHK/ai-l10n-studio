@@ -1,6 +1,6 @@
 ﻿const path = require('node:path');
 
-async function placeTestWindow() {
+async function placeTestWindow(allowExited = false) {
   const x = Number(process.env.TAURI_E2E_WINDOW_X);
   const y = Number(process.env.TAURI_E2E_WINDOW_Y);
   if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -25,8 +25,13 @@ async function placeTestWindow() {
       ],
       { encoding: 'utf8', windowsHide: true }
     );
-    if (result.error || result.status !== 0)
+    if (result.error || result.status !== 0) {
+      if (allowExited && !result.error) {
+        const { nativeWindow } = require('./scripts/native-window.cjs');
+        if (!nativeWindow('probe').running) return;
+      }
       throw result.error || new Error(`Test window placement failed: ${result.stderr}`);
+    }
     console.log(`[e2e] ${result.stdout.trim()}`);
   }
 }
@@ -55,9 +60,9 @@ exports.config = {
   ],
   framework: 'mocha',
   reporters: ['spec'],
-  before: placeTestWindow,
+  before: () => placeTestWindow(),
   afterCommand: async function (commandName) {
-    if (commandName === 'switchToWindow') await placeTestWindow();
+    if (commandName === 'switchToWindow') await placeTestWindow(true);
   },
   mochaOpts: {
     ui: 'bdd',

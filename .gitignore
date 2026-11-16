@@ -83,3 +83,6 @@ ref/
 .kiro/
 ci_log.txt
 build_output*.txt
+
+# Local product-video project, media, tools and isolated runtime
+/video-production/

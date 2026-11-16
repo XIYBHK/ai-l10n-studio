@@ -1,0 +1,21 @@
+{
+  "scenario": "devtools",
+  "requests": [
+    {
+      "handle": 1905100,
+      "title": "开发者工具",
+      "pid": 6124,
+      "command": "SC_CLOSE"
+    },
+    {
+      "pid": 6124,
+      "title": "PO 翻译工具",
+      "command": "SC_CLOSE",
+      "handle": 15143322
+    }
+  ],
+  "childCloseKeptMain": true,
+  "mainExitClosedChild": true,
+  "processExited": true,
+  "forcedCleanupBeforeCheck": false
+}

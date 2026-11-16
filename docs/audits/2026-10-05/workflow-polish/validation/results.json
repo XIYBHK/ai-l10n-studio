@@ -1,0 +1,41 @@
+{
+  "date": "2026-10-05",
+  "timezone": "Asia/Shanghai",
+  "frontend": {
+    "files": 32,
+    "passed": 156
+  },
+  "scripts": {
+    "passed": 7
+  },
+  "native": {
+    "design": 3,
+    "total": 21,
+    "close": 4,
+    "runtime": 6,
+    "workflow": 8
+  },
+  "release": {
+    "sha256": "594D5BD7FDECB1B9B7CA2FEC231B5ABE39828726448D9CB459E794EFF3DA12A3",
+    "bytes": 8462336,
+    "builtAt": "2026-10-05 06:02:50"
+  },
+  "personalState": [
+    {
+      "suite": "close",
+      "unchanged": true
+    },
+    {
+      "suite": "design",
+      "unchanged": true
+    },
+    {
+      "suite": "native",
+      "unchanged": true
+    },
+    {
+      "suite": "runtime",
+      "unchanged": true
+    }
+  ]
+}

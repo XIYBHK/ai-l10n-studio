@@ -19,7 +19,10 @@ const WHITELIST_KEYS = new Set([
 function getAllFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    return entry.isDirectory() ? getAllFiles(full) : exts.has(path.extname(full)) ? [full] : [];
+    if (entry.isDirectory()) {
+      return ['__tests__', 'test'].includes(entry.name) ? [] : getAllFiles(full);
+    }
+    return exts.has(path.extname(full)) ? [full] : [];
   });
 }
 function flatten(value, prefix = '') {
@@ -47,6 +50,12 @@ function sourceUsage(source) {
 function processI18nFile(i18nPath, lang, usage) {
   const i18n = JSON.parse(fs.readFileSync(i18nPath, 'utf8'));
   const entries = flatten(i18n);
+  const keys = new Set(entries.map(([key]) => key));
+  const missing = [...usage.used].filter((key) => key.includes('.') && !keys.has(key));
+  if (missing.length) {
+    console.error(`[${lang}] Missing literal keys (${missing.length}):`, missing);
+    process.exitCode = 1;
+  }
   const unused = entries.filter(([key]) => !WHITELIST_KEYS.has(key) && !usage.used.has(key));
   console.log(
     `[${lang}] ${usage.dynamic ? 'Unresolved candidates (dynamic keys exist)' : 'Unused keys'} (${unused.length}):`,
@@ -77,12 +86,19 @@ export function analyze(source, locale) {
   const unused = usage.dynamic
     ? []
     : keys.filter((key) => !usage.used.has(key) && !WHITELIST_KEYS.has(key));
-  return { ...usage, keys, unused };
+  const missing = [...usage.used].filter((key) => key.includes('.') && !keys.includes(key));
+  return { ...usage, keys, unused, missing };
 }
 function main() {
   const files = fs.readdirSync(LOCALES_DIR).filter((file) => /^[a-z0-9-_]+\.json$/i.test(file));
   const source = SRC_DIRS.flatMap(getAllFiles)
-    .map((file) => fs.readFileSync(file, 'utf8'))
+    .map((file) => {
+      const content = fs.readFileSync(file, 'utf8');
+      // Rust unit tests intentionally exercise missing keys and fallback messages.
+      return file.endsWith('.rs')
+        ? content.replace(/#\[cfg\(test\)\]\s*(?:#\[[\s\S]*?\]\s*)*mod\s+\w+\s*\{[\s\S]*$/, '')
+        : content;
+    })
     .join('\n');
   const usage = sourceUsage(source);
   files.forEach((file) =>

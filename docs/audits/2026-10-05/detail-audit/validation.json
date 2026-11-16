@@ -1,0 +1,117 @@
+{
+  "checks": {
+    "scriptsPassed": 7,
+    "nativeClosePassed": 4,
+    "rustPassed": 167,
+    "frontendPassed": 141,
+    "nativeDetailPassed": 4,
+    "nativeRuntimePassed": 6
+  },
+  "verifiedAt": "2026-10-05T04:45:08.4974409+08:00",
+  "release": {
+    "modified": "2026-10-05T04:35:29.3033763+08:00",
+    "path": "F:\\Github\\ai-l10n-studio\\src-tauri\\target\\release\\po-translator-gui.exe",
+    "bytes": 8466432,
+    "sha256": "5BCD8FE538AA5B8E24D2FFF109C49C3AAC720FBF93F91D94224A7540CBD16D12"
+  },
+  "testProcessesRemaining": 0,
+  "closeProof": [
+    {
+      "scenario": "clean",
+      "requests": [
+        {
+          "command": "SC_CLOSE",
+          "title": "PO 翻译工具",
+          "handle": 6230412,
+          "pid": 50636
+        }
+      ],
+      "processExited": true,
+      "forcedCleanupBeforeCheck": false
+    },
+    {
+      "scenario": "discard",
+      "requests": [
+        {
+          "command": "SC_CLOSE",
+          "handle": 1839574,
+          "pid": 41548,
+          "title": "PO 翻译工具"
+        },
+        {
+          "title": "PO 翻译工具",
+          "pid": 41548,
+          "handle": 1839574,
+          "command": "SC_CLOSE"
+        },
+        {
+          "command": "SC_CLOSE",
+          "title": "PO 翻译工具",
+          "handle": 1839574,
+          "pid": 41548
+        }
+      ],
+      "cancelPreservedDraft": true,
+      "discardPreservedDisk": true,
+      "processExited": true,
+      "forcedCleanupBeforeCheck": false
+    },
+    {
+      "scenario": "save",
+      "requests": [
+        {
+          "handle": 3084866,
+          "command": "SC_CLOSE",
+          "pid": 54376,
+          "title": "PO 翻译工具"
+        },
+        {
+          "title": "PO 翻译工具",
+          "handle": 3084866,
+          "command": "SC_CLOSE",
+          "pid": 54376
+        }
+      ],
+      "saveFailurePreservedWork": true,
+      "saveFailureLabelsAccurate": true,
+      "saveRetryPersistedDraft": true,
+      "processExited": true,
+      "forcedCleanupBeforeCheck": false
+    },
+    {
+      "scenario": "devtools",
+      "requests": [
+        {
+          "handle": 2953678,
+          "pid": 25080,
+          "command": "SC_CLOSE",
+          "title": "开发者工具"
+        },
+        {
+          "title": "PO 翻译工具",
+          "pid": 25080,
+          "handle": 4395380,
+          "command": "SC_CLOSE"
+        }
+      ],
+      "childCloseKeptMain": true,
+      "mainExitClosedChild": true,
+      "processExited": true,
+      "forcedCleanupBeforeCheck": false
+    }
+  ],
+  "integrity": [
+    {
+      "suite": "native",
+      "unchanged": true
+    },
+    {
+      "suite": "runtime",
+      "unchanged": true
+    },
+    {
+      "suite": "close",
+      "unchanged": true
+    }
+  ]
+}

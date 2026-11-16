@@ -1,0 +1,22 @@
+{
+  "scenario": "save",
+  "requests": [
+    {
+      "handle": 3084866,
+      "command": "SC_CLOSE",
+      "pid": 54376,
+      "title": "PO 翻译工具"
+    },
+    {
+      "title": "PO 翻译工具",
+      "handle": 3084866,
+      "command": "SC_CLOSE",
+      "pid": 54376
+    }
+  ],
+  "saveFailurePreservedWork": true,
+  "saveFailureLabelsAccurate": true,
+  "saveRetryPersistedDraft": true,
+  "processExited": true,
+  "forcedCleanupBeforeCheck": false
+}

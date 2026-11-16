@@ -1,0 +1,33 @@
+{
+  "acceptInsecureCerts": false,
+  "browserName": "webview2",
+  "browserVersion": "154.0.4258.53",
+  "fedcm:accounts": true,
+  "goog:processID": 47176,
+  "ms:edgeOptions": {
+    "debuggerAddress": "localhost:58903"
+  },
+  "msedge": {
+    "msedgedriverVersion": "154.0.4258.48 (80bb122d4912059dc0cf309273bbe3191ae80a62)",
+    "userDataDir": ""
+  },
+  "networkConnectionEnabled": false,
+  "pageLoadStrategy": "normal",
+  "platformName": "windows",
+  "proxy": {},
+  "setWindowRect": true,
+  "strictFileInteractability": false,
+  "timeouts": {
+    "implicit": 0,
+    "pageLoad": 300000,
+    "script": 30000
+  },
+  "unhandledPromptBehavior": "ignore",
+  "webSocketUrl": "ws://127.0.0.1:17555/session/0885cececefd301f115775ea9579ef5b",
+  "webauthn:extension:cmtgKey": true,
+  "webauthn:extension:credBlob": true,
+  "webauthn:extension:largeBlob": true,
+  "webauthn:extension:minPinLength": true,
+  "webauthn:extension:prf": true,
+  "webauthn:virtualAuthenticators": true
+}

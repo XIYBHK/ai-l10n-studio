@@ -1,0 +1,58 @@
+{
+  "theme": "light",
+  "fonts": {
+    "body": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "nav": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "h2": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "textarea": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif"
+  },
+  "viewport": {
+    "width": 1000,
+    "height": 700
+  },
+  "focus": {
+    "tag": "BUTTON",
+    "label": null,
+    "inDrawer": false
+  },
+  "tokens": {
+    "bgPrimary": "#ffffff",
+    "bgSecondary": "#f5f6f7",
+    "textPrimary": "#20282e",
+    "textSecondary": "#4c5963",
+    "textTertiary": "#63717b",
+    "brandPrimary": "#166d64",
+    "sourceTmBg": "#e6f5ec",
+    "sourceTmColor": "#166534",
+    "sourceAiBg": "#fff4df",
+    "sourceAiColor": "#92400e"
+  },
+  "overflowing": [],
+  "primaryButtons": [
+    {
+      "text": "",
+      "color": "rgb(137, 149, 163)",
+      "background": "rgba(0, 0, 0, 0.04)"
+    },
+    {
+      "text": "Confirm",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(22, 109, 100)"
+    },
+    {
+      "text": "Add",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(22, 109, 100)"
+    },
+    {
+      "text": "Save",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(22, 109, 100)"
+    },
+    {
+      "text": "Discard changes",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(180, 35, 50)"
+    }
+  ]
+}

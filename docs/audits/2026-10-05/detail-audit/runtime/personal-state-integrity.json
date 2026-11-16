@@ -1,0 +1,17 @@
+{
+  "unchanged": true,
+  "before": {
+    "app-settings.json": "45be30dec8248fafd86f82597bc91ec3701305563d04f8bfadc8c1bb1c45a5d4",
+    "config.json": "e6b5322fe609875012afc795e69899ed5c9c71a6fb18f9f6d48e8d4e5e8158c9",
+    "config.secrets.json": "533973a8b20c09bfaaa08470237ed9911da9de3c3c7ca774856eb4fceb7e3c3e",
+    "data/translation_memory.json": "bbf8771686ad0b9b34aa8d3af05398d49c9d6a40b173ad4b734d494731c4e0c9",
+    "data/term_library.json": "349aad73f7afb421a674fc0dc39c7e7da0f0f25821ce92009458fbafaf3f22f5"
+  },
+  "after": {
+    "app-settings.json": "45be30dec8248fafd86f82597bc91ec3701305563d04f8bfadc8c1bb1c45a5d4",
+    "config.json": "e6b5322fe609875012afc795e69899ed5c9c71a6fb18f9f6d48e8d4e5e8158c9",
+    "config.secrets.json": "533973a8b20c09bfaaa08470237ed9911da9de3c3c7ca774856eb4fceb7e3c3e",
+    "data/translation_memory.json": "bbf8771686ad0b9b34aa8d3af05398d49c9d6a40b173ad4b734d494731c4e0c9",
+    "data/term_library.json": "349aad73f7afb421a674fc0dc39c7e7da0f0f25821ce92009458fbafaf3f22f5"
+  }
+}

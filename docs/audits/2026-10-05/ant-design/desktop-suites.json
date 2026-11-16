@@ -1,0 +1,23 @@
+[
+  {
+    "Suite": "design",
+    "Tests": 3,
+    "ExitCode": 0,
+    "StartedUtc": "2026-10-04T18:10:27.1919519+00:00",
+    "FinishedUtc": "2026-10-04T18:10:45.2156595+00:00"
+  },
+  {
+    "Suite": "runtime",
+    "Tests": 6,
+    "ExitCode": 0,
+    "StartedUtc": "2026-10-04T18:10:45.2213595+00:00",
+    "FinishedUtc": "2026-10-04T18:11:01.8140309+00:00"
+  },
+  {
+    "Suite": "native-close",
+    "Tests": 4,
+    "ExitCode": 0,
+    "StartedUtc": "2026-10-04T18:11:01.8149245+00:00",
+    "FinishedUtc": "2026-10-04T18:11:35.3374680+00:00"
+  }
+]

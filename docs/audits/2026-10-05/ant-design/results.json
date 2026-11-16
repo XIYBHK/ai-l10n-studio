@@ -1,0 +1,296 @@
+{
+  "feedback": {
+    "text": "供应商已保存",
+    "box": {
+      "x": 634,
+      "y": 16,
+      "width": 132,
+      "height": 44
+    },
+    "inViewport": true
+  },
+  "textStyles": {
+    "font": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "entryCount": 8,
+    "logo": true
+  },
+  "filters": [
+    {
+      "text": "Pending28",
+      "client": 76,
+      "scroll": 76
+    },
+    {
+      "text": "Review2",
+      "client": 76,
+      "scroll": 76
+    },
+    {
+      "text": "Done4",
+      "client": 76,
+      "scroll": 76
+    }
+  ],
+  "entryLabel": "Item 1: Untranslated",
+  "drawerFocus": [
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "GlossaryKeep names and terms consistent",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "Close",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "GlossaryKeep names and terms consistent",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "Close",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "GlossaryKeep names and terms consistent",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "Close",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "GlossaryKeep names and terms consistent",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "Close",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "GlossaryKeep names and terms consistent",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "MemoryReuse reviewed translations",
+      "inDrawer": true,
+      "unobscured": true
+    },
+    {
+      "label": "Close",
+      "inDrawer": true,
+      "unobscured": true
+    }
+  ],
+  "memoryFieldLabels": [
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation",
+    "Original",
+    "Translation"
+  ],
+  "libraryDraftGuard": true,
+  "focusRestoredAfterLibrary": true,
+  "inputTrace": [
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8118,
+      "target": "BUTTON",
+      "label": "Close",
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8150.70000000298,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8181.60000000149,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": true,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8212.40000000596,
+      "target": "BUTTON",
+      "label": "Close",
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8243.5,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8273.80000000447,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": true,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8304.10000000149,
+      "target": "BUTTON",
+      "label": "Close",
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8336.20000000298,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8368.10000000149,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8400.10000000149,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8430.5,
+      "target": "BUTTON",
+      "label": "Close",
+      "defaultPrevented": true,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8461.10000000149,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8492,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8523.80000000447,
+      "target": "BUTTON",
+      "label": "Close",
+      "defaultPrevented": true,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8553.60000000149,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Tab",
+      "composing": false,
+      "sinceComposition": 8583.90000000596,
+      "target": "BUTTON",
+      "label": null,
+      "defaultPrevented": false,
+      "stopped": false
+    },
+    {
+      "key": "Escape",
+      "composing": false,
+      "sinceComposition": 11002.70000000298,
+      "target": "INPUT",
+      "label": "Original",
+      "defaultPrevented": false,
+      "stopped": true
+    }
+  ]
+}

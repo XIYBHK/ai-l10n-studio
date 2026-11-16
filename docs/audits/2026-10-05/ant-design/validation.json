@@ -1,0 +1,113 @@
+{
+  "date": "2026-10-05",
+  "sourceBase": "e10f0086029b6ddccd52c508bcd1f8ad6f7b8d07",
+  "scope": "Ant Design desktop refinement, logo, icons, motion and bounded native UI verification",
+  "release": {
+    "path": "src-tauri/target/release/po-translator-gui.exe",
+    "bytes": 8507392,
+    "modifiedUtc": "2026-10-04T18:08:30.1910942Z",
+    "sha256": "35DAD73E4FD8E86A72AF70CBE76B5AEA366A020BAFCB2B812872B63F9858A9D4",
+    "buildCommand": "npm run tauri:build -- --no-bundle",
+    "exitCode": 0
+  },
+  "checks": [
+    {
+      "command": "npm run test:run",
+      "passed": 103,
+      "files": 28,
+      "exitCode": 0
+    },
+    {
+      "command": "npm run test:scripts",
+      "passed": 6,
+      "exitCode": 0
+    },
+    {
+      "command": "npm exec vitest -- run src/__tests__/theme/config.test.ts src/__tests__/components/EditorPane.test.tsx",
+      "passed": 11,
+      "exitCode": 0
+    },
+    {
+      "command": "npm exec vitest -- run src/__tests__/components/LibraryManagers.test.tsx",
+      "passed": 5,
+      "exitCode": 0
+    },
+    {
+      "command": "npm exec vitest -- run src/__tests__/components/EntryList.test.tsx",
+      "passed": 5,
+      "exitCode": 0
+    },
+    {
+      "command": "npx tsc --noEmit",
+      "exitCode": 0
+    },
+    {
+      "command": "npm run i18n:check",
+      "exitCode": 0,
+      "note": "75 unresolved dynamic-key candidates; no missing dictionary keys reported"
+    },
+    {
+      "command": "npm run lint:all",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ],
+  "desktop": {
+    "releaseSha256": "35DAD73E4FD8E86A72AF70CBE76B5AEA366A020BAFCB2B812872B63F9858A9D4",
+    "suites": "desktop-suites.json",
+    "passed": 13,
+    "environment": {
+      "TAURI_E2E_WINDOW_X": "3840",
+      "TAURI_E2E_WINDOW_Y": "50",
+      "TAURI_E2E_EVIDENCE_DIR": "docs/audits/2026-10-05/ant-design (runtime and native-close subfolders by suite)"
+    },
+    "commands": [
+      "node e2e-tests/scripts/run-wdio.cjs --spec e2e-tests/specs/design.e2e.cjs",
+      "node e2e-tests/scripts/run-wdio.cjs --spec e2e-tests/specs/ui.e2e.cjs",
+      "node e2e-tests/scripts/window-close-suite.cjs"
+    ],
+    "coverage": [
+      "1400x850 light/dark welcome and editor, Chinese/English",
+      "1000x700 English layout and 260px list, assistant drawer focus and draft protection",
+      "Settings tabs, dropdowns, contextual provider feedback and production CSP nonce/sheet",
+      "Four theme toggles sampled over 80 frames",
+      "Library draft cancellation/discard and focus restoration",
+      "Direct save button and Ctrl+S checked against PO content on disk",
+      "Developer tools layout, independent prompt monitoring, language/theme synchronization",
+      "Native SC_CLOSE clean/discard/save-failure-retry/child-window cases"
+    ],
+    "personalPreferences": {
+      "beforeSha256": "32EC37F7259E4D1FB91FADD3616B37B3086F3E98D085FBDD0C60F059BD28FFF8",
+      "afterSha256": "32EC37F7259E4D1FB91FADD3616B37B3086F3E98D085FBDD0C60F059BD28FFF8",
+      "unchanged": true
+    },
+    "cleanup": {
+      "applicationAndDriverProcessCount": 0,
+      "remainingFixtureDirectories": 0,
+      "cachedDriverPreserved": true
+    },
+    "note": "WebDriver retried transient interactability; an internal window-switch hook reported invalid session after the native process had exited. Suite exit codes and native process-exit assertions passed."
+  },
+  "styleAudit": {
+    "missingStaticCssModuleSelectors": 0,
+    "scope": "Static styles.name references in src/**/*.tsx; dynamic property access is outside this scan",
+    "missingCssTokenReferences": 0,
+    "graph": "Tier 2 lookup; metadata_changed paths checked against current source. Tests/CSS are verified directly, not inferred from graph completeness."
+  },
+  "regressionsFoundAndResolved": [
+    "Normal secondary-background text contrast corrected to pass 4.5:1",
+    "Tauri CSP nonce anchor restored after startup HTML restyle",
+    "Duplicate glossary empty states consolidated",
+    "Developer log textarea resize override corrected",
+    "Obsolete untranslated CSS module reference removed",
+    "WebDriver existing-text replacement uses Ctrl+A and verifies value before shortcut save"
+  ],
+  "boundaries": [
+    "No live AI/provider requests",
+    "Bounded UI coverage",
+    "Main application exit does not protect separate dirty library drafts"
+  ]
+}

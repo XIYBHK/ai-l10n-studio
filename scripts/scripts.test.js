@@ -96,6 +96,14 @@ test('i18n examines leaf keys and resolves namespace-local literals', () => {
   assert.deepEqual(result.unused, ['app.old']);
 });
 
+test('i18n reports missing literal keys even when dynamic keys exist', () => {
+  const result = analyze("t('emptyState.title.columnEmpty'); t(getKey());", {
+    emptyState: { title: { noFile: 'No file' } },
+  });
+  assert.deepEqual(result.missing, ['emptyState.title.columnEmpty']);
+  assert.equal(result.dynamic, true);
+});
+
 test('portable fails before creating an archive when resources or architecture are invalid', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'portable-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -1,0 +1,36 @@
+{
+  "feedback": {
+    "text": "供应商已保存",
+    "box": {
+      "x": 634,
+      "y": 16,
+      "width": 132,
+      "height": 44
+    },
+    "inViewport": true
+  },
+  "textStyles": {
+    "font": "\"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, \"Microsoft YaHei UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans CJK SC\", \"Noto Sans SC\", sans-serif",
+    "entryCount": 8,
+    "logo": true
+  },
+  "filters": [
+    {
+      "text": "Pending28",
+      "client": 76,
+      "scroll": 76
+    },
+    {
+      "text": "Review2",
+      "client": 76,
+      "scroll": 76
+    },
+    {
+      "text": "Done4",
+      "client": 76,
+      "scroll": 76
+    }
+  ],
+  "entryLabel": "Item 1: Untranslated",
+  "inputTrace": []
+}

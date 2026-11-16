@@ -1,0 +1,27 @@
+{
+  "scenario": "discard",
+  "requests": [
+    {
+      "title": "PO 翻译工具",
+      "handle": 2167720,
+      "pid": 19028,
+      "command": "SC_CLOSE"
+    },
+    {
+      "pid": 19028,
+      "command": "SC_CLOSE",
+      "title": "PO 翻译工具",
+      "handle": 2167720
+    },
+    {
+      "pid": 19028,
+      "title": "PO 翻译工具",
+      "handle": 2167720,
+      "command": "SC_CLOSE"
+    }
+  ],
+  "cancelPreservedDraft": true,
+  "discardPreservedDisk": true,
+  "processExited": true,
+  "forcedCleanupBeforeCheck": false
+}

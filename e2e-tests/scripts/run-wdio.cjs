@@ -5,6 +5,8 @@ const { createHash } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const edgedriver = require('edgedriver');
 const { createIsolatedApp, cleanupIsolatedApp } = require('./app-fixture.cjs');
+const { seedConfiguredApi } = require('./configured-api-fixture.cjs');
+const { startLocalTranslationFixture } = require('./local-translation-fixture.cjs');
 
 // 加载 e2e-tests/.env（MidScene 模型密钥等），不覆盖已有环境变量
 const dotenvPath = path.join(__dirname, '..', '.env');
@@ -45,14 +47,36 @@ const wdioScript = path.join(
 const personalPreferences = process.env.APPDATA
   ? path.join(process.env.APPDATA, 'com.potranslator.gui', 'app-settings.json')
   : null;
-function preferencesHash() {
-  return personalPreferences && fs.existsSync(personalPreferences)
-    ? createHash('sha256').update(fs.readFileSync(personalPreferences)).digest('hex')
-    : null;
+function personalStateHashes() {
+  if (!personalPreferences) return {};
+  const directory = path.dirname(personalPreferences);
+  return Object.fromEntries(
+    [
+      'app-settings.json',
+      'config.json',
+      'config.secrets.json',
+      'data/translation_memory.json',
+      'data/term_library.json',
+    ].map((name) => {
+      const filename = path.join(directory, name);
+      return [
+        name,
+        fs.existsSync(filename)
+          ? createHash('sha256').update(fs.readFileSync(filename)).digest('hex')
+          : null,
+      ];
+    })
+  );
 }
 
 function killProcessTree(child) {
-  if (!child || child.killed || !child.pid) {
+  if (
+    !child ||
+    child.killed ||
+    !child.pid ||
+    child.exitCode !== null ||
+    child.signalCode !== null
+  ) {
     return;
   }
 
@@ -174,10 +198,13 @@ async function main() {
     PATH: `${path.dirname(edgeBinary)}${path.delimiter}${process.env.PATH || ''}`,
   };
   const fixture = createIsolatedApp(appPath, fixtureRoot);
-  const preferencesBefore = preferencesHash();
+  let localTranslation;
+  const personalStateBefore = personalStateHashes();
   let edgeDriver;
   let tauriDriver;
+  let worker;
   const shutdown = () => {
+    killProcessTree(worker);
     killProcessTree(tauriDriver);
     killProcessTree(edgeDriver);
     cleanupIsolatedApp(fixture);
@@ -190,6 +217,10 @@ async function main() {
   process.on('SIGTERM', onSigterm);
 
   try {
+    seedConfiguredApi(fixture);
+    if (process.env.TAURI_E2E_LOCAL_TRANSLATION === '1') {
+      localTranslation = await startLocalTranslationFixture(fixture);
+    }
     edgeDriver = spawn(edgeBinary, [`--port=${nativeDriverPort}`], {
       cwd: rootDir,
       stdio: 'inherit',
@@ -215,7 +246,7 @@ async function main() {
     await waitForPort(nativeDriverPort, 30000);
     await waitForPort(tauriDriverPort, 30000);
 
-    const result = spawnSync(
+    worker = spawn(
       process.execPath,
       [wdioScript, 'run', './wdio.conf.cjs', ...process.argv.slice(2)],
       {
@@ -232,15 +263,33 @@ async function main() {
         stdio: 'inherit',
       }
     );
-    if (result.error) throw result.error;
-    process.exitCode = result.status ?? 1;
+    process.exitCode = await new Promise((resolve, reject) => {
+      worker.once('error', reject);
+      worker.once('exit', (code) => resolve(code ?? 1));
+    });
   } finally {
     process.removeListener('exit', shutdown);
     process.removeListener('SIGINT', onSigint);
     process.removeListener('SIGTERM', onSigterm);
+    if (localTranslation) await localTranslation.close();
     shutdown();
-    if (preferencesHash() !== preferencesBefore) {
-      throw new Error('Desktop test changed personal preferences outside its isolated fixture');
+    const personalStateAfter = personalStateHashes();
+    const unchanged = JSON.stringify(personalStateAfter) === JSON.stringify(personalStateBefore);
+    if (process.env.TAURI_E2E_EVIDENCE_DIR) {
+      fs.mkdirSync(process.env.TAURI_E2E_EVIDENCE_DIR, { recursive: true });
+      fs.writeFileSync(
+        path.join(process.env.TAURI_E2E_EVIDENCE_DIR, 'personal-state-integrity.json'),
+        JSON.stringify(
+          { unchanged, before: personalStateBefore, after: personalStateAfter },
+          null,
+          2
+        ) + '\n'
+      );
+    }
+    if (!unchanged) {
+      throw new Error(
+        'Desktop test changed personal preferences, configuration, credentials or libraries'
+      );
     }
   }
 }

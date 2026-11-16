@@ -1,0 +1,216 @@
+{
+  "url": "http://tauri.localhost/",
+  "theme": "dark",
+  "viewport": {
+    "width": 1397,
+    "height": 847
+  },
+  "styles": [
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 18
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 96
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 75
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 8
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 96
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 6
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 56
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 34
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 59
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 171
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 15
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 16
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 141
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 1
+    },
+    {
+      "nonce": "16395655811455636418",
+      "enabled": true,
+      "rules": 4
+    }
+  ],
+  "boxes": [
+    {
+      "class": "ant-modal css-tql0nm",
+      "x": 218.5,
+      "y": 100,
+      "width": 960,
+      "height": 670.515625
+    },
+    {
+      "class": "ant-tabs ant-tabs-left settings-tabs css-tql0nm css-var-_r_h_ ant-tabs-css-var",
+      "x": 242.5,
+      "y": 191.5,
+      "width": 912,
+      "height": 559.015625
+    }
+  ]
+}

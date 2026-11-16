@@ -1,5 +1,7 @@
 # 前端设计优化
 
+本页保留 2026-10-04 的设计与验收记录。后续沿用 Ant Design 的完整设计优化见 [AntDesignRefinement.md](AntDesignRefinement.md)；当前配色以 `src/index.css` 为准。
+
 日期：2026-10-04。基于用户明确要求优化现有前端，使用已安装的 [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)。紫色是早期 AI 的选择，不是用户品牌需求。
 
 ## 设计方向与实现

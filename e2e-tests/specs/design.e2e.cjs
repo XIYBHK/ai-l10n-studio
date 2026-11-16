@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zh = require('../../src/i18n/locales/zh-CN.json');
 const en = require('../../src/i18n/locales/en-US.json');
-const evidence = path.resolve(__dirname, '../../docs/audits/2026-10-04/ui-redesign');
+const evidence = process.env.TAURI_E2E_EVIDENCE_DIR
+  ? path.resolve(process.env.TAURI_E2E_EVIDENCE_DIR)
+  : path.resolve(__dirname, '../../docs/audits/2026-10-04/ui-redesign');
 const results = {};
 let sequenceFailed = false;
 
@@ -43,6 +45,14 @@ async function capture(name) {
     const visible = (n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
     return {
       theme: document.documentElement.dataset.theme,
+      fonts: Object.fromEntries(
+        ['body', 'nav', 'h2', 'textarea'].map((selector) => [
+          selector,
+          document.querySelector(selector)
+            ? getComputedStyle(document.querySelector(selector)).fontFamily
+            : null,
+        ])
+      ),
       viewport: { width: innerWidth, height: innerHeight },
       focus: {
         tag: document.activeElement.tagName,
@@ -99,6 +109,7 @@ async function assertStyles() {
       .filter((n) => n.textContent.trim())
       .map((n) => ({ nonce: !!n.nonce, enabled: !!n.sheet }))
   );
+  fs.writeFileSync(path.join(evidence, 'component-styles.json'), JSON.stringify(styles, null, 2));
   assert.ok(
     styles.length > 5 && styles.every((n) => n.nonce && n.enabled),
     'CSP must accept all component styles'
@@ -245,6 +256,20 @@ describe('Frontend design release regressions', () => {
     await browser.$('textarea[aria-label="译文编辑"]').waitForDisplayed();
     await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed();
     await capture('editor-light');
+    const textStyles = await browser.execute(() => ({
+      font: getComputedStyle(document.querySelector('#main-editor')).fontFamily,
+      entryCount: [...document.querySelectorAll('[role="listitem"]')].filter((n) => {
+        const box = n.getBoundingClientRect();
+        return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+      }).length,
+      logo: [...document.querySelectorAll('nav img')].every(
+        (n) => n.complete && n.naturalWidth > 0
+      ),
+    }));
+    assert.match(textStyles.font, /Segoe UI|system-ui/);
+    assert.ok(textStyles.entryCount >= 6, 'Compact list must expose at least six entries');
+    assert.ok(textStyles.logo, 'Application logo must load under production CSP');
+    results.textStyles = textStyles;
     await setTheme('dark');
     await capture('editor-dark');
     await browser.setWindowSize(1000, 700);
@@ -288,36 +313,20 @@ describe('Frontend design release regressions', () => {
     await closeModal();
   });
 
-  it('contains drawer focus, preserves editor drafts, and guards unsaved library changes', async () => {
+  it('allows background editing with the assistant open and guards unsaved library changes', async () => {
     const editor = await browser.$('textarea');
     await editor.setValue('Draft retained after closing the assistant');
     const draft = await editor.getValue();
     await openAssistant();
-    results.drawerFocus = [];
-    for (let i = 0; i < 16; i++) {
-      await browser.keys(i < 8 ? 'Tab' : ['Shift', 'Tab']);
-      await browser.waitUntil(
-        () => browser.execute(() => !!document.activeElement.closest('.ant-drawer-section')),
-        { timeout: 1000, interval: 50, timeoutMsg: 'Drawer must restore focus after Tab' }
-      );
-      const focus = await browser.execute(() => {
-        const n = document.activeElement,
-          b = n.getBoundingClientRect();
-        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-        return {
-          label: n.getAttribute('aria-label') || n.textContent.trim(),
-          inDrawer: !!n.closest('.ant-drawer'),
-          unobscured: b.width <= 2 || (!!hit && n.contains(hit)),
-        };
-      });
-      results.drawerFocus.push(focus);
-      assert.ok(
-        focus.inDrawer && focus.unobscured,
-        'Tab must stay in the visible assistant drawer'
-      );
-    }
+    assert.equal(await browser.$('.ant-drawer-section').getAttribute('aria-modal'), 'false');
+    assert.equal(await browser.$('.ant-drawer-mask').isExisting(), false);
+    await editor.click();
+    results.assistantBackgroundEditing = await browser.execute(
+      () => document.activeElement === document.querySelector('textarea')
+    );
+    assert.equal(results.assistantBackgroundEditing, true);
     await capture('assistant-narrow-en-light');
-    await browser.keys('Escape');
+    await browser.$('.ant-drawer-close').click();
     await browser.$('.ant-drawer-section').waitForDisplayed({ reverse: true });
     assert.equal(
       await editor.getValue(),

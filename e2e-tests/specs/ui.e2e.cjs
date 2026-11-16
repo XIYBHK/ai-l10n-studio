@@ -241,7 +241,7 @@ describe('Production desktop UI', () => {
             background: css.backgroundColor,
             textColors: [
               '[data-testid="menu-settings-button"]',
-              'h1',
+              'h2',
               '[data-testid="menu-theme-toggle"]',
             ].map((selector) => getComputedStyle(document.querySelector(selector)).color),
           });
@@ -281,9 +281,9 @@ describe('Production desktop UI', () => {
     await capture('after-main');
   });
 
-  it('renders the file dropdown and both library dialogs with valid portal styles', async () => {
-    await browser.$('button[aria-label="文件操作"]').click();
-    await browser.executeAsync((filePath, done) => {
+  it('imports without the removed file dropdown and renders both library dialogs with valid portal styles', async () => {
+    assert.equal(await browser.$('button[aria-label="文件操作"]').isExisting(), false);
+    const error = await browser.executeAsync((filePath, done) => {
       window.__TAURI_INTERNALS__
         .invoke('plugin:event|emit_to', {
           target: { kind: 'AnyLabel', label: 'main' },
@@ -295,13 +295,11 @@ describe('Production desktop UI', () => {
           (error) => done(String(error))
         );
     }, process.env.TAURI_E2E_PO_PATH);
+    assert.equal(error, null);
     await browser.$('[data-testid="open-memory-manager"]').waitForExist();
     const assistant = await browser.$('button[aria-controls="workspace-assistant"]');
     if (await assistant.isDisplayed()) await assistant.click();
     await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed();
-    const menu = await visible('.ant-dropdown');
-    assert.ok((await menu.getSize('width')) > 100);
-    await browser.$('button[aria-label="文件操作"]').click();
     for (const entry of ['open-memory-manager', 'open-term-manager']) {
       await browser.$(`[data-testid="${entry}"]`).click();
       await browser.waitUntil(async () => {
@@ -329,6 +327,14 @@ describe('Production desktop UI', () => {
     await assertStyles();
     assert.equal(await editor.getValue(), '');
     await editor.setValue('本地检查');
+    await browser.$('[data-testid="menu-save-button"]').click();
+    await browser.waitUntil(async () =>
+      fs.readFileSync(process.env.TAURI_E2E_PO_PATH, 'utf8').includes('msgstr "本地检查"')
+    );
+    await editor.click();
+    await browser.keys(['Control', 'a']);
+    await editor.addValue('快捷键检查');
+    assert.equal(await editor.getValue(), '快捷键检查');
     await browser.performActions([
       {
         type: 'key',
@@ -343,7 +349,7 @@ describe('Production desktop UI', () => {
     ]);
     await browser.releaseActions();
     await browser.waitUntil(async () =>
-      fs.readFileSync(process.env.TAURI_E2E_PO_PATH, 'utf8').includes('msgstr "本地检查"')
+      fs.readFileSync(process.env.TAURI_E2E_PO_PATH, 'utf8').includes('msgstr "快捷键检查"')
     );
     await assertStyles();
     await capture('after-editor');

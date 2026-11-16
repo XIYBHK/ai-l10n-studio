@@ -1,0 +1,13 @@
+{
+  "executableSha256": "89ECEEF5D785E8657384B826646F4132B635118D49A3280CE2EE638161B21BBB",
+  "buildPassed": true,
+  "iconDirectoryTracked": true,
+  "embeddedWindowsIconVisuallyVerified": true,
+  "desktopTestsPassed": 2,
+  "testedViewportSizes": ["1400x850", "1000x700"],
+  "testedThemes": ["light", "dark"],
+  "sentAiRequests": 0,
+  "personalStateUnchanged": true,
+  "remainingTestProcesses": 0,
+  "remainingFixtures": 0
+}
