@@ -76,6 +76,46 @@ pub struct ProviderRegistry {
 }
 
 impl ProviderRegistry {
+    pub fn find_catalog_provider_for_endpoint(
+        &self,
+        base_url: &str,
+        api: ModelApi,
+        model_id: &str,
+    ) -> Option<&dyn AIProvider> {
+        let endpoint = reqwest::Url::parse(base_url).ok()?;
+        let mut matches = self.providers.values().filter(|provider| {
+            if !provider.supports_model(model_id) || provider.api() != api {
+                return false;
+            }
+            let catalog = match reqwest::Url::parse(provider.default_url()) {
+                Ok(url) => url,
+                Err(_) => return false,
+            };
+            if endpoint.scheme() != catalog.scheme()
+                || endpoint.host_str() != catalog.host_str()
+                || endpoint.port_or_known_default() != catalog.port_or_known_default()
+                || endpoint.query() != catalog.query()
+                || endpoint.fragment() != catalog.fragment()
+            {
+                return false;
+            }
+            let endpoint_path = endpoint.path().trim_end_matches('/');
+            let catalog_path = catalog.path().trim_end_matches('/');
+            if api == ModelApi::OpenaiCompletions || api == ModelApi::OpenaiResponses {
+                (endpoint_path.is_empty() || endpoint_path == "/v1")
+                    && (catalog_path.is_empty() || catalog_path == "/v1")
+                    || endpoint_path == catalog_path
+            } else {
+                endpoint_path == catalog_path
+            }
+        });
+        let provider = matches.next()?;
+        if matches.next().is_some() {
+            None
+        } else {
+            Some(provider.as_ref())
+        }
+    }
     /// 创建新的供应商注册表
     pub fn new() -> Self {
         Self {
@@ -271,5 +311,92 @@ mod tests {
         // 验证被覆盖了
         let provider = registry.get_provider("test").unwrap();
         assert_eq!(provider.display_name(), "Test 2");
+    }
+
+    #[test]
+    fn endpoint_matching_requires_exact_identity_and_rejects_ambiguity() {
+        let mut registry = ProviderRegistry::new();
+        registry
+            .register(MockProvider {
+                id: "test",
+                display_name: "Test",
+            })
+            .unwrap();
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com/v1",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_some()
+        );
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_some()
+        );
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com.evil/v1",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_none()
+        );
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "http://api.mock.com/v1",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_none()
+        );
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com/custom",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_none()
+        );
+        assert!(
+            registry
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com/v1?x=1",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_none()
+        );
+        let mut duplicate = ProviderRegistry::new();
+        duplicate
+            .register(MockProvider {
+                id: "a",
+                display_name: "A",
+            })
+            .unwrap();
+        duplicate
+            .register(MockProvider {
+                id: "b",
+                display_name: "B",
+            })
+            .unwrap();
+        assert!(
+            duplicate
+                .find_catalog_provider_for_endpoint(
+                    "https://api.mock.com/v1",
+                    ModelApi::OpenaiCompletions,
+                    "mock-model"
+                )
+                .is_none()
+        );
     }
 }

@@ -325,6 +325,109 @@ fn style_is_scoped_invalidated_and_never_underflows_after_deletion() {
 }
 
 #[test]
+fn phrase_rules_resolve_po_context_with_comments_and_plural_metadata() {
+    let mut library = TermLibrary::new();
+    for (context, language, translation) in [
+        (None, "zh-CN", "打开"),
+        (Some("menu"), "zh-CN", "开启"),
+        (Some("menu"), "ja", "開く"),
+    ] {
+        library
+            .add_term(
+                "Open".into(),
+                translation.into(),
+                "old".into(),
+                context.map(str::to_string),
+                language.into(),
+            )
+            .unwrap();
+    }
+    library
+        .update_style_summary("Menu style".into(), "zh-CN".into(), Some("menu".into()))
+        .unwrap();
+    for context in [
+        r#"["menu",["Toolbar action"]]"#,
+        r#"["menu",["Toolbar action"],"Open","Open files",0,"nplurals=1; plural=0;"]"#,
+    ] {
+        let rules = library.matching_terms("Open files", Some(context), "zh_CN");
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].user_translation, "开启");
+        assert!(library.style_for("zh_CN", Some(context)).is_some());
+        assert!(library.style_for("ja", Some(context)).is_none());
+    }
+    assert_eq!(
+        library.matching_terms("Open", Some(r#"["other",[]]"#), "zh_CN")[0].user_translation,
+        "打开"
+    );
+}
+
+#[test]
+fn phrase_rules_prioritize_exact_po_envelope_then_msgctxt_then_global() {
+    let envelope = r#"["menu",["Toolbar action"]]"#;
+    let plural_envelope =
+        r#"["menu",["Toolbar action"],"Open","Open files",0,"nplurals=1; plural=0;"]"#;
+    let scopes = [
+        (None, "打开"),
+        (Some("menu"), "开启"),
+        (Some(envelope), "打开菜单"),
+        (Some(plural_envelope), "开启菜单"),
+    ];
+    for reverse in [false, true] {
+        let mut library = TermLibrary::new();
+        let mut ordered = scopes.to_vec();
+        if reverse {
+            ordered.reverse();
+        }
+        for (context, translation) in ordered {
+            library
+                .add_term(
+                    "Open".into(),
+                    translation.into(),
+                    "old".into(),
+                    context.map(str::to_string),
+                    "zh-CN".into(),
+                )
+                .unwrap();
+        }
+        for (context, expected) in [
+            (Some(envelope), "打开菜单"),
+            (Some(plural_envelope), "开启菜单"),
+            (Some(r#"["menu",["Other comment"]]"#), "开启"),
+            (Some("menu"), "开启"),
+            (Some(r#"["other",[]]"#), "打开"),
+            (None, "打开"),
+        ] {
+            for source in ["Open", "Open files"] {
+                let rules = library.matching_terms(source, context, "zh_CN");
+                assert_eq!(rules.len(), 1, "source={source}, context={context:?}");
+                assert_eq!(rules[0].user_translation, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn longer_phrase_rules_override_only_the_occurrences_they_cover() {
+    let mut library = TermLibrary::new();
+    for (source, translation) in [("Open", "打开"), ("Open file", "载入文件")] {
+        library
+            .add_term(
+                source.into(),
+                translation.into(),
+                "old".into(),
+                None,
+                "zh-CN".into(),
+            )
+            .unwrap();
+    }
+    let exact = library.matching_terms("Open file", None, "zh-CN");
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].source, "Open file");
+    let separate = library.matching_terms("Open file then Open folder", None, "zh-CN");
+    assert_eq!(separate.len(), 2);
+}
+
+#[test]
 fn library_schema_requires_target_language_and_revision() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("terms.json");

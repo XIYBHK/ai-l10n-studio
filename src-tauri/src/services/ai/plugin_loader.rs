@@ -120,8 +120,7 @@ impl PluginLoader {
         };
 
         // 注册到全局供应商注册表
-        // 注意：这里我们需要动态创建 AIProvider 实现
-        // 在真实实现中，这里需要动态加载编译后的供应商代码
+        // Provider metadata and prices are loaded from TOML; no compiled plugin code is used.
         self.register_plugin_provider(&config, provider_info)
             .with_context(|| format!("注册插件供应商失败: {}", plugin_id))?;
 

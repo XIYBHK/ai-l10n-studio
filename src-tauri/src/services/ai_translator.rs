@@ -63,6 +63,10 @@ struct Usage {
     output_tokens: u32,
     #[serde(default)]
     total_tokens: u32,
+    #[serde(default)]
+    cache_read_tokens: u32,
+    #[serde(default)]
+    cache_write_tokens: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -251,7 +255,7 @@ impl AITranslator {
             &user_prompt,
             self.term_library.as_ref(),
         );
-        let translation = self.request(prompt, "上下文精翻").await?;
+        let translation = self.request(prompt, "重新翻译").await?;
         self.validate_phrase_rules(
             std::slice::from_ref(&input),
             std::slice::from_ref(&translation),
@@ -404,8 +408,8 @@ impl AITranslator {
                 &model,
                 usage.input_tokens as usize,
                 usage.output_tokens as usize,
-                0,
-                0,
+                usage.cache_write_tokens as usize,
+                usage.cache_read_tokens as usize,
             )
             .total_cost;
         } else {
@@ -513,18 +517,33 @@ fn parse_api_response(api: ModelApi, body: &str) -> Result<ChatResponse, AppErro
             .join(""),
     };
     let usage = value.get("usage").and_then(|usage| {
-        let input = usage["input_tokens"]
+        let mut input = usage["input_tokens"]
             .as_u64()
             .or_else(|| usage["prompt_tokens"].as_u64())? as u32;
         let output = usage["output_tokens"]
             .as_u64()
             .or_else(|| usage["completion_tokens"].as_u64())? as u32;
+        let cache_read = usage["prompt_cache_hit_tokens"]
+            .as_u64()
+            .or_else(|| usage["prompt_tokens_details"]["cached_tokens"].as_u64())
+            .or_else(|| usage["input_tokens_details"]["cached_tokens"].as_u64())
+            .or_else(|| usage["cache_read_input_tokens"].as_u64())
+            .unwrap_or(0) as u32;
+        let cache_write = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0) as u32;
+        let anthropic_cache_read = usage["cache_read_input_tokens"].as_u64().unwrap_or(0) as u32;
+        if api == ModelApi::AnthropicMessages {
+            input = input
+                .saturating_add(anthropic_cache_read)
+                .saturating_add(cache_write);
+        }
         Some(Usage {
             input_tokens: input,
             output_tokens: output,
             total_tokens: usage["total_tokens"]
                 .as_u64()
-                .unwrap_or((input + output) as u64) as u32,
+                .unwrap_or(input.saturating_add(output) as u64) as u32,
+            cache_read_tokens: cache_read.min(input),
+            cache_write_tokens: cache_write.min(input.saturating_sub(cache_read)),
         })
     });
     Ok(ChatResponse { content, usage })
@@ -736,5 +755,75 @@ mod protocol_tests {
         )
         .unwrap();
         assert!(empty.content.is_empty());
+    }
+
+    #[test]
+    fn usage_cache_fields_are_normalized_for_all_protocols() {
+        let deepseek = parse_api_response(
+            ModelApi::OpenaiCompletions,
+            r#"{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_cache_hit_tokens":7}}"#,
+        ).unwrap().usage.unwrap();
+        assert_eq!((deepseek.input_tokens, deepseek.cache_read_tokens), (10, 7));
+        let responses = parse_api_response(
+            ModelApi::OpenaiResponses,
+            r#"{"output":[],"usage":{"input_tokens":10,"output_tokens":2,"input_tokens_details":{"cached_tokens":4}}}"#,
+        ).unwrap().usage.unwrap();
+        assert_eq!(responses.cache_read_tokens, 4);
+        let anthropic = parse_api_response(
+            ModelApi::AnthropicMessages,
+            r#"{"content":[],"usage":{"input_tokens":10,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}"#,
+        ).unwrap().usage.unwrap();
+        assert_eq!(
+            (
+                anthropic.input_tokens,
+                anthropic.cache_read_tokens,
+                anthropic.cache_write_tokens
+            ),
+            (15, 3, 2)
+        );
+    }
+
+    #[test]
+    fn quick_deepseek_profile_resolves_catalog_and_prices_cached_usage() {
+        use crate::services::ai::plugin_loader::PluginLoader;
+        use crate::services::model_config::{ModelDefinition, ModelProviderProfile};
+        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        PluginLoader::new(plugins).load_all_plugins().unwrap();
+        let mut profile = ModelProviderProfile {
+            id: "quick-deepseek-test".into(),
+            display_name: "My API".into(),
+            catalog_provider_id: None,
+            api: ModelApi::OpenaiCompletions,
+            base_url: "https://api.deepseek.com/v1/".into(),
+            models: vec![ModelDefinition {
+                id: "deepseek-flash".into(),
+                name: None,
+                context_window: None,
+                max_tokens: None,
+            }],
+            api_key: String::new(),
+            proxy: None,
+        };
+        let config = profile.resolve("deepseek-flash").unwrap();
+        assert_eq!(config.catalog_provider_id.as_deref(), Some("deepseek"));
+        assert!(profile.catalog_provider_id.is_none());
+        let mut translator = AITranslator::for_test("http://unused.invalid".into(), None, None);
+        translator.model = config.model;
+        translator.catalog_provider_id = config.catalog_provider_id;
+        let usage = parse_api_response(ModelApi::OpenaiCompletions,
+            r#"{"choices":[],"usage":{"prompt_tokens":1000,"completion_tokens":100,"prompt_cache_hit_tokens":500}}"#
+        ).unwrap().usage.unwrap();
+        translator.record_usage(usage).unwrap();
+        assert_eq!(translator.token_stats.unpriced_requests, 0);
+        assert_eq!(translator.token_stats.total_tokens, 1100);
+        assert!((translator.token_stats.cost - 0.000273).abs() < 1e-12);
+        profile.base_url = "https://third-party.invalid/v1".into();
+        assert!(
+            profile
+                .resolve("deepseek-flash")
+                .unwrap()
+                .catalog_provider_id
+                .is_none()
+        );
     }
 }

@@ -178,9 +178,16 @@ impl ModelProviderProfile {
             .ok_or_else(|| {
                 AppError::config(format!("供应商 {} 未配置模型 {}", self.id, model_id))
             })?;
+        let catalog_provider_id = self.catalog_provider_id.clone().or_else(|| {
+            crate::services::ai::provider::with_global_registry(|registry| {
+                registry
+                    .find_catalog_provider_for_endpoint(&self.base_url, self.api, model_id)
+                    .map(|provider| provider.id().to_string())
+            })
+        });
         Ok(AIConfig {
             provider_id: self.id.clone(),
-            catalog_provider_id: self.catalog_provider_id.clone(),
+            catalog_provider_id,
             api_key: self.api_key.clone(),
             api: self.api,
             base_url: self.base_url.trim_end_matches('/').to_string(),

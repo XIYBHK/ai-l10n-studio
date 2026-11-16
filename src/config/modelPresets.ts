@@ -66,7 +66,7 @@ export function createPresetProfile(
   return {
     id,
     displayName,
-    // Quick presets do not inherit stale model limits or pricing from the plugin catalog.
+    // Keep connection settings independent; runtime matches official endpoints and exact model IDs.
     catalogProviderId: null,
     baseUrl: preset.baseUrl,
     api: preset.api,

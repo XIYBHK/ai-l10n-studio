@@ -235,19 +235,38 @@ impl TermLibrary {
             .iter()
             .filter(|term| {
                 term.language == language
-                    && (term.context.is_none() || term.context.as_deref() == context)
+                    && matches_context(term.context.as_deref(), context)
                     && contains_phrase(source, &term.source)
             })
             .collect();
-        // A context-specific rule overrides the generic rule for the same phrase.
+        // Prefer an exact PO envelope, then its plain msgctxt, then a global rule.
+        let context_priority = |term: &TermEntry| {
+            if term.context.is_none() {
+                0
+            } else if term.context.as_deref() == context {
+                2
+            } else {
+                1
+            }
+        };
+        let candidates = matched.clone();
         matched.retain(|term| {
-            term.context.is_some()
-                || !self.terms.iter().any(|other| {
-                    other.source == term.source
-                        && other.language == language
-                        && other.context.is_some()
-                        && other.context.as_deref() == context
+            !candidates.iter().any(|other| {
+                other.source == term.source && context_priority(other) > context_priority(term)
+            })
+        });
+        // Prefer a longer phrase where it covers a shorter match, but retain a rule
+        // when the shorter phrase also occurs elsewhere in the input.
+        let scoped = matched.clone();
+        matched.retain(|term| {
+            phrase_matches(source, &term.source).iter().any(|span| {
+                !scoped.iter().any(|other| {
+                    other.source.len() > term.source.len()
+                        && phrase_matches(source, &other.source)
+                            .iter()
+                            .any(|longer| longer.start <= span.start && longer.end >= span.end)
                 })
+            })
         });
         matched
     }
@@ -255,7 +274,7 @@ impl TermLibrary {
     pub fn style_for(&self, language: &str, context: Option<&str>) -> Option<&StyleSummary> {
         self.style_summary.as_ref().filter(|summary| {
             summary.language == canonical_target_language(language)
-                && (summary.context.is_none() || summary.context.as_deref() == context)
+                && matches_context(summary.context.as_deref(), context)
         })
     }
 
@@ -333,22 +352,48 @@ impl TermLibrary {
     }
 }
 
+/// Input context can contain PO [msgctxt, comments, ...plural metadata].
+/// Exact encoded scopes stay exact; a plain msgctxt scope also matches its PO envelope.
+fn matches_context(scope: Option<&str>, input: Option<&str>) -> bool {
+    let Some(scope) = scope else { return true };
+    if Some(scope) == input {
+        return true;
+    }
+    let envelope = input.and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok());
+    envelope
+        .as_ref()
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|parts| {
+            matches!(parts.len(), 2 | 6)
+                && parts[1]
+                    .as_array()
+                    .is_some_and(|comments| comments.iter().all(serde_json::Value::is_string))
+                && parts[0].as_str() == Some(scope)
+        })
+}
+
 /// Avoid matching a Latin word inside an identifier, while allowing CJK phrase substrings.
-fn contains_phrase(text: &str, phrase: &str) -> bool {
+fn phrase_matches(text: &str, phrase: &str) -> Vec<std::ops::Range<usize>> {
     if phrase.is_empty() {
-        return false;
+        return Vec::new();
     }
     let is_identifier = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
-    text.match_indices(phrase).any(|(start, matched)| {
-        let left_ok = !phrase.chars().next().is_some_and(is_identifier)
-            || !text[..start].chars().next_back().is_some_and(is_identifier);
-        let right_ok = !phrase.chars().next_back().is_some_and(is_identifier)
-            || !text[start + matched.len()..]
-                .chars()
-                .next()
-                .is_some_and(is_identifier);
-        left_ok && right_ok
-    })
+    text.match_indices(phrase)
+        .filter_map(|(start, matched)| {
+            let left_ok = !phrase.chars().next().is_some_and(is_identifier)
+                || !text[..start].chars().next_back().is_some_and(is_identifier);
+            let right_ok = !phrase.chars().next_back().is_some_and(is_identifier)
+                || !text[start + matched.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(is_identifier);
+            (left_ok && right_ok).then_some(start..start + matched.len())
+        })
+        .collect()
+}
+
+fn contains_phrase(text: &str, phrase: &str) -> bool {
+    !phrase_matches(text, phrase).is_empty()
 }
 
 impl Default for TermLibrary {

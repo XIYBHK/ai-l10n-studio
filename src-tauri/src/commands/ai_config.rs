@@ -290,7 +290,10 @@ async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinit
             .ok_or_else(|| AppError::parse("模型发现响应缺少 data 数组，请手动添加模型"))?;
         rows.extend(page.iter().cloned());
         if value.get("has_more").and_then(|flag| flag.as_bool()) != Some(true) {
-            return parse_models(serde_json::json!({"data": rows}));
+            return Ok(enrich_catalog_models(
+                profile,
+                parse_models(serde_json::json!({"data": rows}))?,
+            ));
         }
         if profile.api != ModelApi::AnthropicMessages {
             return Err(AppError::parse(
@@ -309,6 +312,40 @@ async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinit
         cursor = Some(next_cursor);
     }
     Err(AppError::parse("模型目录超过 10 页，请手动添加模型"))
+}
+
+fn enrich_catalog_models(
+    profile: &ModelProviderProfile,
+    mut models: Vec<ModelDefinition>,
+) -> Vec<ModelDefinition> {
+    crate::services::ai::provider::with_global_registry(|registry| {
+        for model in &mut models {
+            if let Some(provider) = registry.find_catalog_provider_for_endpoint(
+                &profile.base_url,
+                profile.api,
+                &model.id,
+            ) {
+                if let Some(info) = provider.get_model_info(&model.id) {
+                    if model
+                        .name
+                        .as_deref()
+                        .is_none_or(|name| name.trim().is_empty())
+                    {
+                        model.name = Some(info.name);
+                    }
+                    if model.context_window.is_none() {
+                        model.context_window = u32::try_from(info.context_window).ok();
+                    }
+                    if model.max_tokens.is_none() {
+                        model.max_tokens = u32::try_from(info.max_output_tokens)
+                            .ok()
+                            .map(|maximum| maximum.min(model.context_window.unwrap_or(maximum)));
+                    }
+                }
+            }
+        }
+        models
+    })
 }
 
 fn parse_models(value: serde_json::Value) -> Result<Vec<ModelDefinition>, AppError> {
@@ -588,5 +625,39 @@ mod tests {
         assert_eq!(models.len(), 2);
         assert_eq!(models[0].context_window, None);
         assert!(parse_models(serde_json::json!({"error":"bad"})).is_err());
+    }
+
+    #[test]
+    fn official_discovery_enriches_missing_metadata_without_overriding_or_adding_models() {
+        use crate::services::ai::plugin_loader::PluginLoader;
+        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        PluginLoader::new(plugins).load_all_plugins().unwrap();
+        let mut official = profile();
+        official.base_url = "https://api.deepseek.com".into();
+        let discovered = vec![ModelDefinition {
+            id: "deepseek-flash".into(),
+            name: Some("Custom name".into()),
+            context_window: Some(8192),
+            max_tokens: None,
+        }];
+        let enriched = enrich_catalog_models(&official, discovered);
+        assert_eq!(enriched.len(), 1);
+        assert_eq!(enriched[0].name.as_deref(), Some("Custom name"));
+        assert_eq!(enriched[0].context_window, Some(8192));
+        assert_eq!(enriched[0].max_tokens, Some(8192));
+        let mut blank = enriched;
+        blank[0].name = Some("  ".into());
+        blank[0].context_window = None;
+        let enriched = enrich_catalog_models(&official, blank);
+        assert_eq!(enriched[0].name.as_deref(), Some("DeepSeek-V4.1-Flash"));
+        assert_eq!(enriched[0].context_window, Some(1048576));
+        official.base_url = "https://third-party.invalid".into();
+        let mut blank = enriched;
+        blank[0].context_window = None;
+        assert!(
+            enrich_catalog_models(&official, blank)[0]
+                .context_window
+                .is_none()
+        );
     }
 }
