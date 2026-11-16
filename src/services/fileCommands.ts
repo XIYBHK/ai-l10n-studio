@@ -43,11 +43,12 @@ export const fileFormatCommands = {
 export const dialogCommands = {
   async openFile(): Promise<string | null> {
     const result = await open({
+      title: i18n.t('fileDialogs.importPo'),
       multiple: false,
       directory: false,
       filters: [
-        { name: 'PO Files', extensions: ['po'] },
-        { name: 'All Files', extensions: ['*'] },
+        { name: i18n.t('fileDialogs.poFiles'), extensions: ['po'] },
+        { name: i18n.t('fileDialogs.allFiles'), extensions: ['*'] },
       ],
     });
     return result as string | null;
@@ -55,9 +56,10 @@ export const dialogCommands = {
 
   async saveFile(): Promise<string | null> {
     const result = await save({
+      title: i18n.t('fileDialogs.savePo'),
       filters: [
-        { name: 'PO Files', extensions: ['po'] },
-        { name: 'All Files', extensions: ['*'] },
+        { name: i18n.t('fileDialogs.poFiles'), extensions: ['po'] },
+        { name: i18n.t('fileDialogs.allFiles'), extensions: ['*'] },
       ],
     });
     return result as string | null;

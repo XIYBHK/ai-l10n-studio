@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 import type { LanguageInfo } from '../types/generated/LanguageInfo';
 import { createModuleLogger } from '../utils/logger';
 import { useSupportedLanguages } from '../hooks/useLanguage';
+import { canonicalTargetLanguage } from '../utils/translationMemory';
+import { useTranslation } from 'react-i18next';
 
 const log = createModuleLogger('LanguageSelector');
 
@@ -17,11 +19,15 @@ export interface LanguageSelectorProps {
 export function LanguageSelector({
   value,
   onChange,
-  placeholder = '选择语言',
+  placeholder,
   style,
   disabled = false,
 }: LanguageSelectorProps) {
+  const { t } = useTranslation();
   const { languages, isLoading } = useSupportedLanguages();
+  const selectedLanguage = languages.find(
+    (lang) => canonicalTargetLanguage(lang.code) === canonicalTargetLanguage(value ?? '')
+  );
 
   function handleChange(langCode: string): void {
     const langInfo = languages.find((lang) => lang.code === langCode);
@@ -31,9 +37,10 @@ export function LanguageSelector({
 
   return (
     <Select
-      value={value}
+      value={selectedLanguage?.code ?? value}
+      labelRender={({ label, value: selectedValue }) => label ?? selectedValue}
       onChange={handleChange}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('menu.targetLanguage')}
       style={{ minWidth: 150, ...style }}
       loading={isLoading}
       disabled={disabled}

@@ -1,17 +1,24 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useState } from 'react';
 import { Card, Divider, Drawer, Tag } from 'antd';
-import { ArrowRightOutlined, BookOutlined, BulbOutlined, RobotOutlined } from '@ant-design/icons';
+import {
+  ArrowRightOutlined,
+  BookOutlined,
+  DatabaseOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useCumulativeStats, useResetCumulativeStatsAction, useSessionStats } from '../store';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveAIConfig } from '../hooks/useConfig';
 import { aiModelCommands } from '../services/aiCommands';
 import type { ModelInfo } from '../types/generated/ModelInfo';
+import type { TranslationStats } from '../types/tauri';
 import { createModuleLogger } from '../utils/logger';
 import { CumulativeStatsSection, SessionStatsSection } from './aiWorkspaceSections';
 import styles from './AIWorkspace.module.css';
 import { LazyModalFallback } from './ui/LazyModalFallback';
-import { FocusTrap } from '../utils/accessibility';
+import { MemoryAdmissionPanel } from './MemoryAdmissionPanel';
+import type { MemoryAdmissionPanelProps } from './MemoryAdmissionPanel';
 
 const log = createModuleLogger('AIWorkspace');
 const MemoryManager = lazy(() =>
@@ -26,6 +33,9 @@ interface AIWorkspaceProps {
   compact?: boolean;
   open?: boolean;
   onClose?: () => void;
+  memoryCandidates?: MemoryAdmissionPanelProps['candidates'];
+  onConfirmMemoryCandidates?: MemoryAdmissionPanelProps['onConfirm'];
+  onDismissMemoryCandidates?: MemoryAdmissionPanelProps['onCancel'];
 }
 
 export const AIWorkspace = memo(function AIWorkspace({
@@ -34,14 +44,14 @@ export const AIWorkspace = memo(function AIWorkspace({
   compact = false,
   open = false,
   onClose,
+  memoryCandidates = [],
+  onConfirmMemoryCandidates,
+  onDismissMemoryCandidates,
 }: AIWorkspaceProps) {
   const { t } = useTranslation();
   // null is unmounted; false lets Modal finish closing and restore trigger focus.
   const [memoryManagerVisible, setMemoryManagerVisible] = useState<boolean | null>(null);
   const [termLibraryVisible, setTermLibraryVisible] = useState<boolean | null>(null);
-  const drawerPanel = useRef<HTMLDivElement>(null);
-  const [drawerFocus] = useState(() => new FocusTrap());
-  useEffect(() => () => drawerFocus.deactivate(), [drawerFocus]);
   const cumulativeStats = useCumulativeStats();
   const resetCumulativeStats = useResetCumulativeStatsAction();
   const sessionStats = useSessionStats();
@@ -69,9 +79,14 @@ export const AIWorkspace = memo(function AIWorkspace({
       active = false;
     };
   }, [activeAIConfig?.catalogProviderId, activeAIConfig?.model]);
-  const hasSessionData =
-    sessionStats.tm_hits > 0 || sessionStats.ai_translated > 0 || sessionStats.tm_learned > 0;
-  const hasCumulativeData = cumulativeStats.total > 0 || cumulativeStats.tm_learned > 0;
+  const hasData = (stats: TranslationStats) =>
+    stats.total > 0 ||
+    stats.tm_hits + stats.deduplicated + stats.ai_translated + stats.tm_learned > 0 ||
+    stats.token_stats.input_tokens + stats.token_stats.output_tokens > 0 ||
+    stats.token_stats.cost > 0 ||
+    stats.token_stats.unpriced_requests > 0;
+  const hasSessionData = hasData(sessionStats);
+  const hasCumulativeData = hasData(cumulativeStats);
   const hasStats = hasSessionData || hasCumulativeData;
   const handleReset = () => {
     resetCumulativeStats();
@@ -80,7 +95,7 @@ export const AIWorkspace = memo(function AIWorkspace({
   const heading = (
     <div className={styles.heading}>
       <span className={styles.icon}>
-        <RobotOutlined />
+        <ThunderboltOutlined aria-hidden="true" />
       </span>
       <div>
         <div className={styles.title}>
@@ -101,13 +116,12 @@ export const AIWorkspace = memo(function AIWorkspace({
     >
       {!compact && <header className={styles.header}>{heading}</header>}
       <div className={styles.status}>
-        <span className={styles.statusDot} />
+        <span className={styles.statusDot} data-active={!!activeAIConfig} aria-hidden="true" />
         {activeAIConfig ? (
           <>
             <span>{activeAIConfig.displayName}</span>
-            <span className={styles.model}>
+            <span className={styles.model} title={modelInfo?.name ?? activeAIConfig.model}>
               {activeAIConfig.model}
-              {modelInfo ? ` · ${modelInfo.name}` : ''}
             </span>
           </>
         ) : (
@@ -115,16 +129,18 @@ export const AIWorkspace = memo(function AIWorkspace({
         )}
       </div>
       <div className={styles.content}>
+        {memoryCandidates.length > 0 && onConfirmMemoryCandidates && onDismissMemoryCandidates && (
+          <MemoryAdmissionPanel
+            candidates={memoryCandidates}
+            onConfirm={onConfirmMemoryCandidates}
+            onCancel={onDismissMemoryCandidates}
+          />
+        )}
         {hasStats ? (
           <>
             {hasSessionData && (
-              <SessionStatsSection
-                sessionStats={sessionStats}
-                modelInfo={modelInfo}
-                language={language}
-              />
+              <SessionStatsSection sessionStats={sessionStats} language={language} />
             )}
-            {hasSessionData && hasCumulativeData && <Divider />}
             {hasCumulativeData && (
               <CumulativeStatsSection
                 cumulativeStats={cumulativeStats}
@@ -135,7 +151,7 @@ export const AIWorkspace = memo(function AIWorkspace({
           </>
         ) : (
           <div className={styles.empty}>
-            <BulbOutlined className={styles.emptyIcon} />
+            <ThunderboltOutlined className={styles.emptyIcon} aria-hidden="true" />
             <div className={styles.emptyTitle}>{t('aiWorkspace.readyTitle')}</div>
             <div>{t('aiWorkspace.readyDescription')}</div>
           </div>
@@ -149,7 +165,7 @@ export const AIWorkspace = memo(function AIWorkspace({
             onClick={() => setMemoryManagerVisible(true)}
             data-testid="open-memory-manager"
           >
-            <BulbOutlined />
+            <DatabaseOutlined aria-hidden="true" />
             <span>
               <strong>{t('aiWorkspace.memory')}</strong>
               <small>{t('aiWorkspace.memoryDescription')}</small>
@@ -162,7 +178,7 @@ export const AIWorkspace = memo(function AIWorkspace({
             onClick={() => setTermLibraryVisible(true)}
             data-testid="open-term-manager"
           >
-            <BookOutlined />
+            <BookOutlined aria-hidden="true" />
             <span>
               <strong>{t('aiWorkspace.terms')}</strong>
               <small>{t('aiWorkspace.termsDescription')}</small>
@@ -180,7 +196,8 @@ export const AIWorkspace = memo(function AIWorkspace({
           title={heading}
           open={open}
           onClose={onClose}
-          panelRef={drawerPanel}
+          mask={false}
+          aria-modal={false}
           autoFocus={false}
           focusable={{ trap: false, focusTriggerAfterClose: false }}
           keyboard={false}
@@ -195,10 +212,6 @@ export const AIWorkspace = memo(function AIWorkspace({
               event.stopPropagation();
               onClose?.();
             }
-          }}
-          afterOpenChange={(shown) => {
-            if (shown && drawerPanel.current) drawerFocus.activate(drawerPanel.current);
-            else drawerFocus.deactivate();
           }}
           size={320}
           styles={{ body: { padding: 0 } }}

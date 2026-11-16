@@ -3,34 +3,38 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-6);
-  background: var(--color-bgSecondary);
+  gap: var(--space-2);
+  padding: 0 var(--space-5);
+  background: var(--color-bgPrimary);
+  border-bottom: 1px solid var(--color-borderSecondary);
   z-index: 10;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 0 0 auto;
-  min-width: 156px;
+  min-width: 174px;
   color: var(--color-textPrimary);
-  font-weight: 650;
-  letter-spacing: -0.02em;
 }
 .brandMark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-lg);
-  color: var(--color-brandPrimary);
-  background: var(--color-selectedBg);
-  border: 1px solid color-mix(in srgb, var(--color-brandPrimary) 20%, transparent);
-  font-size: var(--font-size-lg);
+  display: block;
+  width: 36px;
+  height: 36px;
 }
 .brandName {
+  display: grid;
+  gap: 1px;
   white-space: nowrap;
+}
+.brandName strong {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+}
+.brandName small {
+  color: var(--color-textTertiary);
+  font-size: var(--font-size-xs);
 }
 .language {
   display: flex;
@@ -41,7 +45,7 @@
   border-left: 1px solid var(--color-borderSecondary);
 }
 .source {
-  max-width: 130px;
+  max-width: 116px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -50,48 +54,48 @@
 }
 .arrow {
   color: var(--color-textTertiary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .spacer {
   flex: 1;
   min-width: var(--space-2);
 }
 .warning {
-  color: var(--color-statusNeedsReview);
-  font-size: 16px;
+  color: var(--color-warning);
 }
 .translate {
   flex: 0 0 auto;
 }
 .toolbar :global(.ant-btn) {
-  min-height: 32px;
-  min-width: 32px;
+  min-width: var(--control-height-sm);
 }
 .actions {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   padding-left: var(--space-2);
+  margin-left: var(--space-1);
   border-left: 1px solid var(--color-borderSecondary);
 }
 @media (max-width: 1099px) {
   .toolbar {
     padding: 0 var(--space-3);
-    gap: var(--space-2);
+    gap: var(--space-1);
   }
   .brand {
     min-width: auto;
+    margin-right: var(--space-2);
+  }
+  .brandName small {
+    display: none;
   }
   .language {
-    padding-left: var(--space-2);
+    padding-left: var(--space-3);
   }
 }
 @media (max-width: 760px) {
   .brandName {
     display: none;
-  }
-  .brand {
-    min-width: 28px;
   }
   .source {
     max-width: 80px;

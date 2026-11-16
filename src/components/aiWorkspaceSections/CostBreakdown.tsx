@@ -1,54 +1,34 @@
-import React, { memo } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DollarOutlined } from '@ant-design/icons';
-import { CSS_COLORS } from '../../hooks/useCssColors';
 import { formatCost } from '../../utils/formatters';
 import type { CostBreakdownProps } from './types';
+import styles from './Stats.module.css';
 
-// 成本展示组件
 export const CostBreakdown = memo(function CostBreakdown({
   cost,
   language,
   unpricedRequests = 0,
 }: CostBreakdownProps) {
   const { t } = useTranslation();
-  const estimate = cost === 0 && unpricedRequests > 0 ? null : cost;
-  const containerStyle: React.CSSProperties = {
-    padding: 'var(--space-2)',
-    backgroundColor: CSS_COLORS.bgTertiary,
-    borderRadius: 'var(--radius-sm)',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    fontSize: 'var(--font-size-sm)',
-  };
-
+  const unknown = cost === null || (cost === 0 && unpricedRequests > 0);
   return (
-    <div style={containerStyle}>
-      <span
-        style={{
-          color: CSS_COLORS.textSecondary,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-1)',
-        }}
-      >
-        <DollarOutlined />
-        {t('modelSettings.knownPriceEstimate')}
-      </span>
-      <span
-        style={{
-          fontWeight: 600,
-          color: CSS_COLORS.statusTranslated,
-          fontSize: 'var(--font-size-lg)',
-          fontFamily: 'monospace',
-        }}
-      >
-        {estimate === null ? t('modelSettings.costUnknown') : formatCost(estimate, language)}
-        {unpricedRequests > 0 && (
-          <small> · {t('modelSettings.unpricedRequests', { count: unpricedRequests })}</small>
-        )}
-      </span>
+    <div className={styles.cost} data-testid="cost-estimate">
+      <div className={styles.costHeading}>
+        <span>
+          <DollarOutlined aria-hidden="true" /> {t('aiWorkspace.estimatedCost')}
+        </span>
+        <strong className={styles.costValue} data-unknown={unknown}>
+          {unknown ? t('modelSettings.costUnknown') : formatCost(cost ?? 0, language)}
+        </strong>
+      </div>
+      {unpricedRequests > 0 && (
+        <p className={styles.costNote}>
+          {t('modelSettings.unpricedRequests', { count: unpricedRequests })}
+          {!unknown && ` · ${t('aiWorkspace.partialEstimate')}`}
+        </p>
+      )}
+      <p className={styles.costNote}>{t('aiWorkspace.estimateBasis')}</p>
     </div>
   );
 });

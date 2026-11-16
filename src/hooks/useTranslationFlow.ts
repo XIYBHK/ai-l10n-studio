@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, startTransition } from 'react';
+import { useEffect, useCallback, useRef, useState, startTransition } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +35,8 @@ import { askUnsavedDocument, askTargetDocument } from '../components/UnsavedDocu
 import { confirmDocumentEntries } from '../services/documentActions';
 import { notificationManager } from '../utils/notificationManager';
 import type { TranslationItem } from '../types/generated/TranslationItem';
+import { isMemoryCandidatePhrase } from '../utils/memoryAdmission';
+import type { MemoryCandidate } from '../utils/memoryAdmission';
 
 const log = createModuleLogger('useTranslationFlow');
 
@@ -48,6 +50,13 @@ export function useTranslationFlow() {
   const isTranslating = useIsTranslating();
   const sourceLanguage = useSourceLanguage();
   const targetLanguage = useTargetLanguage();
+  const documentRevision = useTranslationStore((state) => state.documentRevision);
+  const entryVersions = useTranslationStore((state) => state.entryVersions);
+  const drafts = useTranslationStore((state) => state.drafts);
+  const [memoryAdmission, setMemoryAdmission] = useState<{
+    revision: number;
+    candidates: MemoryCandidate[];
+  } | null>(null);
   const setCurrentEntry = useSetCurrentEntry();
   const updateEntry = useUpdateEntry();
   const setTranslating = useSetTranslating();
@@ -95,6 +104,55 @@ export function useTranslationFlow() {
     },
     [mutate, updateSessionStats, updateCumulativeStats]
   );
+
+  useEffect(() => {
+    setMemoryAdmission((previous) => {
+      if (!previous) return previous;
+      if (previous.revision !== documentRevision) return null;
+      const drafted = new Set(Object.values(drafts).map((draft) => draft.entryIndex));
+      const candidates = previous.candidates.filter(
+        (candidate) =>
+          entryVersions[candidate.entryIndex] === candidate.entryVersion &&
+          entries[candidate.entryIndex]?.needsReview &&
+          !drafted.has(candidate.entryIndex)
+      );
+      if (candidates.length === previous.candidates.length) return previous;
+      return candidates.length ? { ...previous, candidates } : null;
+    });
+  }, [documentRevision, entryVersions, entries, drafts]);
+
+  const confirmMemoryCandidates = async (indices: number[]) => {
+    if (!memoryAdmission) {
+      if (indices.length) throw new Error(t('memoryAdmission.changed'));
+      return;
+    }
+    const current = useTranslationStore.getState();
+    const valid = memoryAdmission.candidates.filter(
+      (candidate) =>
+        current.documentRevision === memoryAdmission.revision &&
+        current.entryVersions[candidate.entryIndex] === candidate.entryVersion &&
+        current.entries[candidate.entryIndex]?.needsReview &&
+        !Object.values(current.drafts).some((draft) => draft.entryIndex === candidate.entryIndex)
+    );
+    const selected = valid.filter((candidate) => indices.includes(candidate.entryIndex));
+    if (selected.length !== indices.length) {
+      setMemoryAdmission(valid.length ? { ...memoryAdmission, candidates: valid } : null);
+      throw new Error(t('memoryAdmission.changed'));
+    }
+    await confirmEntries(selected.map((candidate) => candidate.entryIndex));
+    setMemoryAdmission((previous) => {
+      if (!previous || previous.revision !== memoryAdmission.revision) return previous;
+      const candidates = previous.candidates.filter(
+        (candidate) =>
+          !selected.some(
+            (item) =>
+              item.entryIndex === candidate.entryIndex &&
+              item.entryVersion === candidate.entryVersion
+          )
+      );
+      return candidates.length ? { ...previous, candidates } : null;
+    });
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -316,6 +374,7 @@ export function useTranslationFlow() {
       revision === useTranslationStore.getState().documentRevision;
     let previousStats: TranslationStats | null = null;
     let learned = false;
+    const completed = new Map<number, TranslationItem>();
     try {
       const slots = translationSlots(
         state.entries,
@@ -341,13 +400,14 @@ export function useTranslationFlow() {
           if (!slot) continue;
           const entry = current.entries[slot.entryIndex];
           if (current.entryVersions[slot.entryIndex] !== versions[slot.entryIndex]) continue;
+          completed.set(slot.entryIndex, item);
           const patch = patches.get(slot.entryIndex) ?? {};
           if (slot.pluralIndex === null) patch.msgstr = item.translation;
           else {
             patch.msgstr_plural = [...(patch.msgstr_plural ?? entry.msgstr_plural)];
             patch.msgstr_plural[slot.pluralIndex] = item.translation;
           }
-          patch.needsReview = patch.needsReview || entry.needsReview || item.source !== 'tm';
+          patch.needsReview = true;
           patch.translationSource = item.source;
           patches.set(slot.entryIndex, patch);
         }
@@ -362,7 +422,7 @@ export function useTranslationFlow() {
         ? slots.map((slot) => ({
             msgid: slot.input.text,
             context: slot.input.context,
-            msgctxt: slot.input.context,
+            msgctxt: state.entries[slot.entryIndex].msgctxt,
             comment: state.entries[slot.entryIndex].comments.join('\n') || null,
             previousEntry: state.entries[slot.entryIndex - 1]?.msgstr ?? null,
             nextEntry: state.entries[slot.entryIndex + 1]?.msgstr ?? null,
@@ -389,6 +449,47 @@ export function useTranslationFlow() {
       );
       learned ||= result.stats.tm_learned > 0;
       if (isCurrent() && !result.cancelled) {
+        const current = useTranslationStore.getState();
+        const candidates = slots.flatMap((slot): MemoryCandidate[] => {
+          const entry = current.entries[slot.entryIndex];
+          const item = completed.get(slot.entryIndex);
+          if (
+            slot.pluralIndex !== null ||
+            !item ||
+            item.source === 'tm' ||
+            !entry.needsReview ||
+            !entry.msgstr.trim() ||
+            current.entryVersions[slot.entryIndex] !== versions[slot.entryIndex] ||
+            Object.values(current.drafts).some((draft) => draft.entryIndex === slot.entryIndex) ||
+            !isMemoryCandidatePhrase(entry.msgid)
+          )
+            return [];
+          return [
+            {
+              entryIndex: slot.entryIndex,
+              source: entry.msgid,
+              translation: entry.msgstr,
+              context: slot.input.context,
+              language: canonicalTargetLanguage(state.targetLanguage),
+              entryVersion: current.entryVersions[slot.entryIndex],
+            },
+          ];
+        });
+        if (candidates.length)
+          setMemoryAdmission((previous) => {
+            const pending = new Map<number, MemoryCandidate>();
+            if (previous?.revision === revision) {
+              for (const candidate of previous.candidates) {
+                if (
+                  current.entryVersions[candidate.entryIndex] === candidate.entryVersion &&
+                  current.entries[candidate.entryIndex]?.needsReview
+                )
+                  pending.set(candidate.entryIndex, candidate);
+              }
+            }
+            for (const candidate of candidates) pending.set(candidate.entryIndex, candidate);
+            return { revision, candidates: [...pending.values()] };
+          });
         void notificationManager.translationComplete(
           slots.length,
           result.items.length,
@@ -443,6 +544,9 @@ export function useTranslationFlow() {
     handleEntrySelect: setCurrentEntry,
     handleEntryUpdate: updateEntry,
     confirmEntries,
+    memoryCandidates: memoryAdmission?.candidates ?? [],
+    confirmMemoryCandidates,
+    dismissMemoryCandidates: () => setMemoryAdmission(null),
     changeTargetLanguage,
     cancelTranslation,
   };

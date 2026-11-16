@@ -166,6 +166,119 @@ describe('AIConfigTab', () => {
     expect(await screen.findByDisplayValue('discovered')).toBeInTheDocument();
   }, 15000);
 
+  it('fills missing metadata for saved models and saves the discovered values', async () => {
+    state.configuration = {
+      providers: [
+        {
+          profile: {
+            ...profile,
+            models: [{ id: 'deepseek-flash', name: null, contextWindow: null, maxTokens: null }],
+          },
+          hasApiKey: false,
+        },
+      ],
+      defaultModel: null,
+    };
+    discoverModels.mockResolvedValueOnce([
+      { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 128000, maxTokens: 8192 },
+    ]);
+    const user = userEvent.setup();
+    renderWithProviders(<AIConfigTab />);
+    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    await screen.findByDisplayValue('DeepSeek Flash');
+    await user.click(screen.getByRole('button', { name: /保存供应商/ }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          models: [
+            {
+              id: 'deepseek-flash',
+              name: 'DeepSeek Flash',
+              contextWindow: 128000,
+              maxTokens: 8192,
+            },
+          ],
+        }),
+        null
+      )
+    );
+  }, 15000);
+
+  it('preserves custom metadata and model order while appending discovered models', async () => {
+    state.configuration = {
+      providers: [
+        {
+          profile: {
+            ...profile,
+            models: [
+              { id: 'first', name: 'Custom name', contextWindow: 10, maxTokens: 5 },
+              { id: 'deepseek-flash', name: 'Flash custom', contextWindow: 30, maxTokens: 20 },
+            ],
+          },
+          hasApiKey: false,
+        },
+      ],
+      defaultModel: null,
+    };
+    discoverModels.mockResolvedValueOnce([
+      { id: 'deepseek-flash', name: 'Discovered flash', contextWindow: 128000, maxTokens: 8192 },
+      { id: 'new-model', name: 'New model', contextWindow: 1000, maxTokens: 100 },
+    ]);
+    const user = userEvent.setup();
+    renderWithProviders(<AIConfigTab />);
+    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    await screen.findByDisplayValue('New model');
+    await user.click(screen.getByRole('button', { name: /保存供应商/ }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          models: [
+            { id: 'first', name: 'Custom name', contextWindow: 10, maxTokens: 5 },
+            { id: 'deepseek-flash', name: 'Flash custom', contextWindow: 30, maxTokens: 20 },
+            { id: 'new-model', name: 'New model', contextWindow: 1000, maxTokens: 100 },
+          ],
+        }),
+        null
+      )
+    );
+  }, 15000);
+
+  it('caps discovered max tokens at the retained context window', async () => {
+    state.configuration = {
+      providers: [
+        {
+          profile: {
+            ...profile,
+            models: [{ id: 'deepseek-flash', name: null, contextWindow: 8192, maxTokens: null }],
+          },
+          hasApiKey: false,
+        },
+      ],
+      defaultModel: null,
+    };
+    discoverModels.mockResolvedValueOnce([
+      { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 1048576, maxTokens: 393216 },
+    ]);
+    const user = userEvent.setup();
+    renderWithProviders(<AIConfigTab />);
+    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    await screen.findByDisplayValue('DeepSeek Flash');
+    await user.click(screen.getByRole('button', { name: /保存供应商/ }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          models: [
+            { id: 'deepseek-flash', name: 'DeepSeek Flash', contextWindow: 8192, maxTokens: 8192 },
+          ],
+        }),
+        null
+      )
+    );
+  }, 15000);
+
   it.each(MODEL_PRESETS.map((preset) => [preset.id, preset.modelId] as const))(
     'quick preset %s saves with its preset profile and default model',
     async (presetId, modelId) => {

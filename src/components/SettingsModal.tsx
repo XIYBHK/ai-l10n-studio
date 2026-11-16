@@ -4,6 +4,7 @@
  */
 
 import { Modal, Tabs } from 'antd';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ApiOutlined,
@@ -17,6 +18,7 @@ import SystemPromptTab from './settings/SystemPromptTab';
 import AppearanceTab from './settings/AppearanceTab';
 import NotificationTab from './settings/NotificationTab';
 import LogsTab from './settings/LogsTab';
+import styles from './settings/Preferences.module.css';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -25,6 +27,15 @@ interface SettingsModalProps {
 
 export function SettingsModal({ visible, onClose }: SettingsModalProps) {
   const { t } = useTranslation();
+  const [isCompact, setIsCompact] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 1100px)');
+    const update = () => setIsCompact(mediaQuery.matches);
+    update();
+    mediaQuery.addEventListener('change', update);
+    return () => mediaQuery.removeEventListener('change', update);
+  }, []);
   const tabItems = [
     {
       key: 'ai-config',
@@ -110,21 +121,29 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
 
   return (
     <Modal
-      title={t('settings.title')}
+      title={
+        <div>
+          <div>{t('settings.title')}</div>
+          <div className={styles.modalIntro}>{t('settings.description')}</div>
+        </div>
+      }
       open={visible}
       onCancel={onClose}
       footer={null}
-      width={800}
+      width={960}
       destroyOnHidden
       styles={{
-        body: {
-          maxHeight: '70vh',
-          overflowY: 'auto',
-        },
+        body: { paddingTop: 0, overflow: 'hidden' },
       }}
     >
       <div data-testid="settings-modal-content">
-        <Tabs items={tabItems} defaultActiveKey="ai-config" />
+        <Tabs
+          items={tabItems}
+          defaultActiveKey="ai-config"
+          tabPlacement={isCompact ? 'top' : 'start'}
+          tabBarStyle={{ width: isCompact ? undefined : 150 }}
+          className="settings-tabs"
+        />
       </div>
     </Modal>
   );

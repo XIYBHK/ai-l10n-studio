@@ -4,6 +4,7 @@ import { Input, Badge } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { CSS_COLORS } from '../../hooks/useCssColors';
 import { POEntry } from '../../types/tauri';
+import { useTargetLanguage } from '../../store';
 import styles from '../EditorPane.module.css';
 
 const { TextArea } = Input;
@@ -49,6 +50,7 @@ export const TargetSection: React.FC<TargetSectionProps> = ({
   saveStatusId,
 }) => {
   const { t } = useTranslation();
+  const targetLanguage = useTargetLanguage();
   // 翻译来源标签
   const getSourceTag = () => {
     if (!entry.translationSource) return null;
@@ -73,6 +75,7 @@ export const TargetSection: React.FC<TargetSectionProps> = ({
         <TranslationOutlined aria-hidden="true" />
         {t('editor.translation')}
         {getSourceTag()}
+        {targetLanguage && <span className={styles.languageBadge}>{targetLanguage}</span>}
       </h3>
       <div className={styles.targetContentContainer}>
         <TextArea

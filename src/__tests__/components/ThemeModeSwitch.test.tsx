@@ -4,6 +4,7 @@ import { ThemeModeSwitch } from '../../components/ThemeModeSwitch';
 import { useAppStore } from '../../store/useAppStore';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import { useThemeRuntime } from '../../hooks/useTheme';
+import i18n from '../../i18n/config';
 
 function ThemePage() {
   useThemeRuntime();
@@ -16,6 +17,22 @@ describe('ThemeModeSwitch', () => {
       theme: 'system',
       language: 'zh-CN',
       systemTheme: 'light',
+    });
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('updates labels when the application language changes', async () => {
+    renderWithProviders(<ThemePage />);
+
+    await i18n.changeLanguage('en-US');
+
+    await waitFor(() => {
+      expect(screen.getByText('Light')).toBeInTheDocument();
+      expect(screen.getByText('Dark')).toBeInTheDocument();
+      expect(screen.getByText('System')).toBeInTheDocument();
     });
   });
 

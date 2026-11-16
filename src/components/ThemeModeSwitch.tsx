@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Segmented } from 'antd';
 import { BulbOutlined, MoonOutlined, DesktopOutlined } from '@ant-design/icons';
 import { useTheme } from '../hooks/useTheme';
+import { useTranslation } from 'react-i18next';
 
 interface ThemeModeSwitchProps {
   style?: React.CSSProperties;
@@ -13,6 +14,7 @@ export const ThemeModeSwitch = memo(function ThemeModeSwitch({
   className,
 }: ThemeModeSwitchProps) {
   const { themeMode, setTheme } = useTheme();
+  const { t } = useTranslation();
 
   const options = [
     {
@@ -26,7 +28,7 @@ export const ThemeModeSwitch = memo(function ThemeModeSwitch({
           }}
         >
           <BulbOutlined />
-          <span>浅色</span>
+          <span>{t('theme.light')}</span>
         </div>
       ),
       value: 'light',
@@ -42,7 +44,7 @@ export const ThemeModeSwitch = memo(function ThemeModeSwitch({
           }}
         >
           <MoonOutlined />
-          <span>深色</span>
+          <span>{t('theme.dark')}</span>
         </div>
       ),
       value: 'dark',
@@ -58,7 +60,7 @@ export const ThemeModeSwitch = memo(function ThemeModeSwitch({
           }}
         >
           <DesktopOutlined />
-          <span>跟随系统</span>
+          <span>{t('theme.system')}</span>
         </div>
       ),
       value: 'system',

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { App, Modal, Table, Button, Space, Popconfirm, Tag, Input, Tooltip } from 'antd';
+import { App, Modal, Table, Button, Space, Popconfirm, Tag, Input, Tooltip, Checkbox } from 'antd';
 import { useTranslation } from 'react-i18next';
 import {
   DeleteOutlined,
@@ -19,6 +19,8 @@ import { useAppStore } from '../store/useAppStore';
 import { useTargetLanguage } from '../store';
 import { buildMemoryKey } from '../utils/translationMemory';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
+import styles from './LibraryManager.module.css';
+import { useSupportedLanguages } from '../hooks/useLanguage';
 
 const { TextArea } = Input;
 const log = createModuleLogger('TermLibraryManager');
@@ -45,9 +47,11 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
   const { termLibrary: library, refresh, mutate } = useTermLibrary({ enabled: visible });
   const language = useAppStore((state) => state.language);
   const targetLanguage = useTargetLanguage();
+  const { languages } = useSupportedLanguages();
   const [loading, setLoading] = useState(false);
   const [editingKey, setEditingKey] = useState<string>('');
   const [editingTerm, setEditingTerm] = useState<EditingTerm | null>(null);
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
   const cssColors = useCssColors();
 
   useEffect(() => {
@@ -272,15 +276,26 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
     },
   ];
 
+  const currentLanguage = canonicalTargetLanguage(targetLanguage);
+  const visibleTerms =
+    library?.terms.filter(
+      (term) => showAllLanguages || canonicalTargetLanguage(term.language) === currentLanguage
+    ) ?? [];
+  const visibleSummary =
+    library?.style_summary &&
+    (showAllLanguages ||
+      canonicalTargetLanguage(library.style_summary.language) === currentLanguage)
+      ? library.style_summary
+      : null;
+
   return (
     <Modal
+      className={styles.manager}
       title={
         <span>
           <BookOutlined /> {t('terms.title')}
           {library && (
-            <Tag color="blue" style={{ marginLeft: 'var(--space-2)' }}>
-              {t('terms.count', { count: library.metadata.total_terms })}
-            </Tag>
+            <span className={styles.count}>{t('terms.count', { count: visibleTerms.length })}</span>
           )}
         </span>
       }
@@ -335,8 +350,20 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
         </div>
       </div>
 
+      <Checkbox
+        checked={!showAllLanguages}
+        onChange={(event) => setShowAllLanguages(!event.target.checked)}
+        style={{ marginBottom: 'var(--space-4)' }}
+      >
+        {t('library.currentLanguageOnly', {
+          language:
+            languages.find((item) => canonicalTargetLanguage(item.code) === currentLanguage)
+              ?.display_name ?? targetLanguage,
+        })}
+      </Checkbox>
+
       {/* 风格总结展示 */}
-      {library?.style_summary && (
+      {visibleSummary && (
         <div
           style={{
             marginBottom: 'var(--space-4)',
@@ -354,8 +381,8 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
             }}
           >
             {t('terms.summaryVersion', {
-              version: library.style_summary.version,
-              language: library.style_summary.language,
+              version: visibleSummary.version,
+              language: visibleSummary.language,
             })}
           </div>
           <div
@@ -365,7 +392,7 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
               color: cssColors.textSecondary,
             }}
           >
-            {library.style_summary.prompt}
+            {visibleSummary.prompt}
           </div>
           <div
             style={{
@@ -375,8 +402,8 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
             }}
           >
             {t('terms.summaryDate', {
-              count: library.style_summary.based_on_terms,
-              date: formatDateTime(library.style_summary.generated_at, language),
+              count: visibleSummary.based_on_terms,
+              date: formatDateTime(visibleSummary.generated_at, language),
             })}
           </div>
         </div>
@@ -385,7 +412,7 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
       {/* 术语列表 */}
       <Table
         columns={columns}
-        dataSource={library?.terms || []}
+        dataSource={visibleTerms}
         rowKey={termKey}
         loading={loading}
         pagination={{
@@ -396,28 +423,15 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
         size="middle"
         scroll={{ x: 960 }}
         locale={{
-          emptyText: t('terms.empty'),
+          emptyText: (
+            <div className={styles.emptyState}>
+              <BookOutlined className={styles.emptyIcon} aria-hidden="true" />
+              <div>{t('terms.empty')}</div>
+              {library && <p>{t('terms.emptyHelp')}</p>}
+            </div>
+          ),
         }}
       />
-
-      {/* 提示信息 */}
-      {library && library.terms.length === 0 && (
-        <div
-          style={{
-            textAlign: 'center',
-            padding: 'var(--space-8) var(--space-4)',
-            color: cssColors.textTertiary,
-          }}
-        >
-          <BookOutlined
-            style={{ fontSize: 'var(--font-size-2xl)', marginBottom: 'var(--space-4)' }}
-          />
-          <div>{t('terms.empty')}</div>
-          <div style={{ fontSize: 'var(--font-size-sm)', marginTop: 'var(--space-2)' }}>
-            {t('terms.emptyHelp')}
-          </div>
-        </div>
-      )}
     </Modal>
   );
 }

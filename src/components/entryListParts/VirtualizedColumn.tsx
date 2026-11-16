@@ -1,4 +1,4 @@
-import React, { memo, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { Badge, Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { CheckOutlined } from '@ant-design/icons';
@@ -39,7 +39,7 @@ export function getStatusClassName(entry: POEntry): string {
   if (!entry.msgid) return '';
   if (entry.msgstr && entry.needsReview) return styles.needsReview;
   if (entry.msgstr) return styles.translated;
-  return styles.untranslated;
+  return '';
 }
 
 // 渲染单个列表项
@@ -88,6 +88,7 @@ const renderVirtualItem = (
         ${isCurrent ? styles.current : ''}
         ${statusClass}
       `}
+      data-global-index={globalIndex}
       style={{
         height: `${virtualItem.size}px`,
         transform: `translateY(${virtualItem.start}px)`,
@@ -102,6 +103,8 @@ const renderVirtualItem = (
     >
       <div className={styles.virtualItemMeta}>
         <span className={styles.indexLabel}>#{globalIndex + 1}</span>
+        {entry.msgctxt && <span className={styles.entryContext}>{entry.msgctxt}</span>}
+        <span className={styles.stateDot} aria-hidden="true" />
         {status === 'needs-review' && entry.translationSource && (
           <span
             className={styles.sourceBadge}
@@ -192,9 +195,30 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 88,
+    estimateSize: () => 76,
+    gap: 4,
     overscan: 5,
   });
+
+  useEffect(() => {
+    const currentItemIndex = items.findIndex(({ entry }) => entry === currentEntry);
+    if (currentItemIndex < 0) return;
+    virtualizer.scrollToIndex(currentItemIndex, { behavior: 'auto' });
+    const activeElement = document.activeElement;
+    if (
+      activeElement instanceof HTMLElement &&
+      (activeElement.id === 'entry-list' || activeElement.closest('[data-global-index]'))
+    ) {
+      const frame = requestAnimationFrame(() => {
+        // A virtual row can mount after the scroll position changes.
+        if (document.activeElement !== activeElement) return;
+        parentRef.current
+          ?.querySelector<HTMLElement>(`[data-global-index="${items[currentItemIndex].index}"]`)
+          ?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [currentEntry, items, virtualizer]);
 
   return (
     <div
@@ -261,7 +285,11 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
         aria-label={t('workspace.list.items', { title })}
       >
         {items.length === 0 ? (
-          <EmptyState type="column-empty" />
+          <EmptyState
+            type="column-empty"
+            title={t(`emptyState.columns.${columnType}.title`)}
+            description={t(`emptyState.columns.${columnType}.description`)}
+          />
         ) : (
           <div
             style={{

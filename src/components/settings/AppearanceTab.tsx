@@ -1,9 +1,9 @@
-import { Card, Form, Select, Row, Col } from 'antd';
-import { BgColorsOutlined } from '@ant-design/icons';
+import { Form, Select } from 'antd';
 import { useLanguage, useSetLanguageAction } from '../../store';
 import type { Language } from '../../store/useAppStore';
 import { ThemeModeSwitch } from '../ThemeModeSwitch';
 import { useTranslation } from 'react-i18next';
+import styles from './Preferences.module.css';
 
 const languageOptions: Array<{ value: Language; label: string }> = [
   { value: 'zh-CN', label: '简体中文' },
@@ -21,52 +21,43 @@ export function AppearanceTab() {
   };
 
   return (
-    <Card
-      title={
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-md)',
-            fontWeight: 600,
-          }}
-        >
-          <BgColorsOutlined /> {t('settings.appearance.title')}
-        </span>
-      }
-      size="small"
-    >
-      <Form form={form} layout="vertical">
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item label={t('settings.appearance.language')} style={{ marginBottom: 0 }}>
-              <Select value={language} onChange={handleLanguageChange} style={{ minWidth: 0 }}>
-                {languageOptions.map((option) => (
-                  <Select.Option key={option.value} value={option.value}>
-                    {option.label}
-                  </Select.Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-
-          <Col span={12}>
-            <Form.Item label={t('settings.appearance.theme')} style={{ marginBottom: 0 }}>
-              <div
-                style={{
-                  minWidth: 0,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <ThemeModeSwitch />
-              </div>
-            </Form.Item>
-          </Col>
-        </Row>
+    <section className={styles.page} aria-labelledby="appearance-title">
+      <h3 id="appearance-title" className={styles.title}>
+        {t('settings.appearance.title')}
+      </h3>
+      <p className={styles.description}>{t('settings.appearance.description')}</p>
+      <Form form={form} layout="vertical" className={styles.group}>
+        <div className={styles.row}>
+          <div>
+            <div className={styles.rowLabel}>{t('settings.appearance.language')}</div>
+            <div className={styles.rowDescription}>{t('settings.appearance.languageHelp')}</div>
+          </div>
+          <div className={styles.control}>
+            <Select
+              aria-label={t('settings.appearance.language')}
+              value={language}
+              onChange={handleLanguageChange}
+              style={{ width: 160 }}
+            >
+              {languageOptions.map((option) => (
+                <Select.Option key={option.value} value={option.value}>
+                  {option.label}
+                </Select.Option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className={styles.row}>
+          <div>
+            <div className={styles.rowLabel}>{t('settings.appearance.theme')}</div>
+            <div className={styles.rowDescription}>{t('settings.appearance.themeHelp')}</div>
+          </div>
+          <div className={styles.control}>
+            <ThemeModeSwitch />
+          </div>
+        </div>
       </Form>
-    </Card>
+    </section>
   );
 }
 

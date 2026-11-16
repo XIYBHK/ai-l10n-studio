@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal, Input } from 'antd';
 import { EditorPane } from '../../components/EditorPane';
@@ -54,6 +54,46 @@ describe('EditorPane', () => {
     expect(screen.getByText('Shown in the file menu')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Ouvrir le projet')).toBeInTheDocument();
     expect(screen.getByText(/42/)).toBeInTheDocument();
+  });
+  it('shows a memory result as awaiting review and marks an edited confirmed result for review', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry({ needsReview: true, translationSource: 'tm' });
+    useTranslationStore.getState().setEntries([entry]);
+    const view = renderWithProviders(<EditorPane entry={entry} onConfirmEntries={vi.fn()} />);
+    expect(screen.getByTestId('editor-review-status')).toHaveTextContent('待确认');
+    const confirmed = { ...entry, needsReview: false };
+    act(() => useTranslationStore.getState().setEntries([confirmed]));
+    view.rerender(<EditorPane entry={confirmed} onConfirmEntries={vi.fn()} />);
+    expect(screen.getByTestId('editor-review-status')).toHaveTextContent('已翻译');
+    await user.type(screen.getByDisplayValue('Ouvrir le projet'), ' edited');
+    expect(screen.getByTestId('editor-review-status')).toHaveTextContent('待确认');
+  });
+  it('confirms an unchanged memory result with both Ctrl+Enter and the toolbar button', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry({ needsReview: true, translationSource: 'tm' });
+    const confirm = vi.fn().mockResolvedValue(undefined);
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(<EditorPane entry={entry} onConfirmEntries={confirm} />);
+    const button = screen.getByRole('button', { name: '确认译文 (Ctrl+Enter)' });
+    expect(button).toBeEnabled();
+    await user.click(screen.getByDisplayValue('Ouvrir le projet'));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith([0]));
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+  it('keeps confirmation available when an existing translation is cleared in a draft', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry();
+    const confirm = vi.fn().mockResolvedValue(undefined);
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(<EditorPane entry={entry} onConfirmEntries={confirm} />);
+    await user.clear(screen.getByDisplayValue('Ouvrir le projet'));
+    const button = screen.getByRole('button', { name: '确认译文 (Ctrl+Enter)' });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(confirm).toHaveBeenCalledWith([0]);
   });
 
   it('saves edited translation changes through onEntryUpdate', async () => {
@@ -185,11 +225,81 @@ describe('EditorPane', () => {
         onConfirmEntries={onConfirmEntries}
       />
     );
-    await user.selectOptions(screen.getByRole('combobox'), '1');
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByText('复数形式 1'));
     const input = screen.getByDisplayValue('Fichiers');
     await user.clear(input);
     await user.type(input, 'Plusieurs fichiers');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(onConfirmEntries).toHaveBeenCalledWith([0]);
+  });
+
+  it('navigates twice with Ctrl+ArrowDown while keeping the translation editor focused', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry();
+    const onNavigateNext = vi.fn();
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(
+      <EditorPane entry={entry} onConfirmEntries={vi.fn()} onNavigateNext={onNavigateNext} />
+    );
+    const editor = screen.getByDisplayValue('Ouvrir le projet');
+    await user.click(editor);
+    await user.keyboard('{Control>}{ArrowDown}{/Control}{Control>}{ArrowDown}{/Control}');
+    expect(onNavigateNext).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it('uses toolbar navigation buttons without relying on keyboard focus changes', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry();
+    const onNavigatePrev = vi.fn();
+    const onNavigateNext = vi.fn();
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(
+      <EditorPane
+        entry={entry}
+        onConfirmEntries={vi.fn()}
+        onNavigatePrev={onNavigatePrev}
+        onNavigateNext={onNavigateNext}
+        canNavigatePrev
+        canNavigateNext
+      />
+    );
+    const toolbar = screen.getByRole('toolbar');
+    const navigationButtons = within(toolbar).getAllByRole('button').slice(0, 2);
+    await user.click(navigationButtons[1]);
+    await user.click(navigationButtons[0]);
+    expect(onNavigateNext).toHaveBeenCalledTimes(1);
+    expect(onNavigatePrev).toHaveBeenCalledTimes(1);
+  });
+  it('does not navigate, confirm or discard background drafts from other workspace controls', async () => {
+    const user = userEvent.setup();
+    const entry = createEntry();
+    const confirm = vi.fn();
+    const navigate = vi.fn();
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(
+      <>
+        <EditorPane entry={entry} onConfirmEntries={confirm} onNavigateNext={navigate} />
+        <aside>
+          <button>Assistant action</button>
+          <textarea aria-label="Other workspace input" />
+        </aside>
+      </>
+    );
+    const editor = screen.getByDisplayValue('Ouvrir le projet');
+    await user.clear(editor);
+    await user.type(editor, 'Pending draft');
+    for (const control of [
+      screen.getByRole('button', { name: 'Assistant action' }),
+      screen.getByRole('textbox', { name: 'Other workspace input' }),
+    ]) {
+      await user.click(control);
+      await user.keyboard('{Control>}{ArrowDown}{Enter}{/Control}{Escape}');
+      expect(document.activeElement).toBe(control);
+    }
+    expect(confirm).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(editor).toHaveValue('Pending draft');
   });
 });

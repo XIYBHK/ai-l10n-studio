@@ -1,6 +1,5 @@
-import React, { CSSProperties, useState } from 'react';
-import { Button, ButtonProps } from 'antd';
-import { CSS_COLORS } from '../../hooks/useCssColors';
+import type { CSSProperties, ReactNode } from 'react';
+import { Button, type ButtonProps } from 'antd';
 
 export type ActionButtonSize = 'small' | 'medium' | 'large';
 export type ActionButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'text';
@@ -8,122 +7,41 @@ export type ActionButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' |
 export interface ActionButtonProps extends Omit<ButtonProps, 'size' | 'type' | 'variant'> {
   size?: ActionButtonSize;
   variant?: ActionButtonVariant;
-  icon?: React.ReactNode;
-  children?: React.ReactNode;
+  icon?: ReactNode;
   style?: CSSProperties;
   hoverAnimation?: boolean;
 }
 
-export const ActionButton: React.FC<ActionButtonProps> = ({
+export function ActionButton({
   size = 'medium',
   variant = 'primary',
-  icon,
-  children,
   style,
+  className,
   hoverAnimation = true,
-  ...buttonProps
-}) => {
-  const [isPressed, setIsPressed] = useState(false);
-
-  const sizeMap: Record<ActionButtonSize, { height: string; padding: string; fontSize: string }> = {
-    small: {
-      height: '30px',
-      padding: '0 var(--space-3)',
-      fontSize: 'var(--font-size-sm)',
-    },
-    medium: {
-      height: '36px',
-      padding: '0 var(--space-4)',
-      fontSize: 'var(--font-size-base)',
-    },
-    large: {
-      height: '42px',
-      padding: '0 var(--space-5)',
-      fontSize: 'var(--font-size-md)',
-    },
+  ...props
+}: ActionButtonProps) {
+  const sizes = { small: 'small', medium: 'middle', large: 'large' } as const;
+  const heights = {
+    small: 'var(--control-height-sm)',
+    medium: 'var(--control-height-base)',
+    large: 'var(--control-height-lg)',
   };
-
-  const variantStyles: Record<ActionButtonVariant, CSSProperties> = {
-    primary: {
-      backgroundColor: CSS_COLORS.brandPrimary,
-      borderColor: CSS_COLORS.brandPrimary,
-      color: 'var(--color-onBrand)',
-      boxShadow: 'var(--shadow-sm)',
-    },
-    secondary: {
-      backgroundColor: CSS_COLORS.bgTertiary,
-      borderColor: CSS_COLORS.borderPrimary,
-      color: CSS_COLORS.textPrimary,
-    },
-    ghost: {
-      backgroundColor: 'transparent',
-      borderColor: CSS_COLORS.borderPrimary,
-      color: CSS_COLORS.textSecondary,
-    },
-    danger: {
-      backgroundColor: CSS_COLORS.error,
-      borderColor: CSS_COLORS.error,
-      color: 'var(--color-onError)',
-    },
-    text: {
-      backgroundColor: 'transparent',
-      borderColor: 'transparent',
-      color: CSS_COLORS.textSecondary,
-      boxShadow: 'none',
-    },
-  };
-
-  const antdTypeMap: Record<ActionButtonVariant, ButtonProps['type']> = {
-    primary: 'primary',
-    secondary: 'default',
-    ghost: 'default',
-    danger: 'primary',
-    text: 'text',
-  };
-
-  const sizeConfig = sizeMap[size];
-  const variantConfig = variantStyles[variant];
-
-  const buttonStyles: CSSProperties = {
-    height: sizeConfig.height,
-    padding: sizeConfig.padding,
-    fontSize: sizeConfig.fontSize,
-    borderRadius: 'var(--radius-md)',
-    fontWeight: variant === 'primary' ? 600 : 500,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 'var(--space-1)',
-    transition: hoverAnimation
-      ? 'transform var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out), background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out)'
-      : 'background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out)',
-    transform: isPressed ? 'scale(0.98)' : 'scale(1)',
-    ...variantConfig,
-    ...(buttonProps.disabled
-      ? {
-          backgroundColor: CSS_COLORS.bgTertiary,
-          borderColor: CSS_COLORS.borderSecondary,
-          color: CSS_COLORS.textDisabled,
-          boxShadow: 'none',
-        }
-      : {}),
-    ...style,
-  };
-
   return (
     <Button
-      type={antdTypeMap[variant]}
-      icon={icon}
-      style={buttonStyles}
-      className={hoverAnimation ? 'action-button-animated' : undefined}
-      onMouseDownCapture={() => setIsPressed(true)}
-      onMouseUp={() => setIsPressed(false)}
-      onMouseLeave={() => setIsPressed(false)}
-      {...buttonProps}
-    >
-      {children}
-    </Button>
+      {...props}
+      size={sizes[size]}
+      type={
+        variant === 'primary' || variant === 'danger'
+          ? 'primary'
+          : variant === 'text'
+            ? 'text'
+            : 'default'
+      }
+      danger={variant === 'danger' || props.danger}
+      className={[hoverAnimation && 'action-button-animated', className].filter(Boolean).join(' ')}
+      style={{ height: heights[size], fontWeight: 500, ...style }}
+    />
   );
-};
+}
 
 export default ActionButton;

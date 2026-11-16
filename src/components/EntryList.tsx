@@ -80,14 +80,13 @@ export const EntryList = memo(function EntryList({
   // 当前激活列
   const [activeColumn, setActiveColumn] = useState<ColumnType | null>(null);
 
-  const { selectedIndices, setSelectedIndices, clearSelection, handleRowClick } = useEntrySelection(
-    {
+  const { selectedIndices, setSelectedIndices, clearSelection, selectSingle, handleRowClick } =
+    useEntrySelection({
       entries,
       groupedEntries,
       activeColumn,
       onEntrySelect,
-    }
-  );
+    });
 
   const confirmEntries = useCallback(
     (indices: number[]) => {
@@ -133,22 +132,45 @@ export const EntryList = memo(function EntryList({
   // 精翻已选中条目
   const handleContextualRefine = useCallback(() => {
     if (onContextualRefine && selectedIndices.length > 0) {
-      onContextualRefine(selectedIndices);
+      onContextualRefine(
+        selectedIndices.filter(
+          (index) => entries[index] && getEntryStatus(entries[index]) === 'needs-review'
+        )
+      );
     }
-  }, [onContextualRefine, selectedIndices]);
+  }, [entries, getEntryStatus, onContextualRefine, selectedIndices]);
 
   // 移除指定列的所有翻译
   const handleRemoveAll = useCallback(
     (columnType: 'needsReview' | 'translated') => {
       const targetEntries = groupedEntries[columnType];
+      const currentIndex = targetEntries.find(({ entry }) => entry === currentEntry)?.index;
       clearTranslations(targetEntries.map(({ index }) => index));
-      clearSelection();
+      if (currentIndex !== undefined) {
+        selectSingle(currentIndex, 'untranslated');
+      } else {
+        clearSelection();
+      }
+      containerRef.current?.focus();
     },
-    [groupedEntries, clearTranslations, clearSelection]
+    [groupedEntries, currentEntry, clearTranslations, clearSelection, selectSingle]
   );
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey) return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+      ) {
+        event.preventDefault();
+        containerRef.current?.focus();
+        const state = useTranslationStore.getState();
+        if (event.key === 'ArrowUp') state.previousEntry();
+        else state.nextEntry();
+        return;
+      }
       // Ctrl+A 或 Cmd+A 全选当前列
       if ((event.ctrlKey || event.metaKey) && event.key === 'a') {
         event.preventDefault();
@@ -177,12 +199,16 @@ export const EntryList = memo(function EntryList({
 
           navigator.clipboard.writeText(selectedTexts).then(() => {
             log.info(`已复制条目到剪贴板`, { count: selectedIndices.length });
-            announceToScreenReader(`已复制 ${selectedIndices.length} 条翻译条目到剪贴板`, 'polite');
+            announceToScreenReader(
+              t('entryList.copied', { count: selectedIndices.length }),
+              'polite'
+            );
           });
         }
       }
       // Escape 取消选择
       else if (event.key === 'Escape') {
+        event.preventDefault();
         clearSelection();
       }
       // Ctrl+D 或 Cmd+D 取消选择
@@ -191,7 +217,11 @@ export const EntryList = memo(function EntryList({
         clearSelection();
       }
       // Ctrl+Shift+R 精翻选中的待确认条目
-      else if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === 'R') {
+      else if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'r'
+      ) {
         event.preventDefault();
         if (selectedIndices.length > 0 && !isTranslating) {
           const hasNeedsReview = selectedIndices.some((index) => {
@@ -202,7 +232,10 @@ export const EntryList = memo(function EntryList({
           if (hasNeedsReview) {
             handleContextualRefine();
             log.info('快捷键触发精翻', { count: selectedIndices.length });
-            announceToScreenReader(`正在精翻 ${selectedIndices.length} 条翻译`, 'polite');
+            announceToScreenReader(
+              t('entryList.refining', { count: selectedIndices.length }),
+              'polite'
+            );
           }
         }
       }
@@ -229,17 +262,19 @@ export const EntryList = memo(function EntryList({
     handleContextualRefine,
     setSelectedIndices,
     clearSelection,
+    t,
   ]);
 
   return (
     <div
       ref={containerRef}
       className={styles.container}
-      role="main"
-      aria-label="翻译条目列表"
+      role="region"
+      id="entry-list"
+      aria-label={t('entryList.title')}
       tabIndex={0}
     >
-      <div className={styles.header} role="banner">
+      <div className={styles.header}>
         <span className={styles.headerText} aria-live="polite" aria-atomic="true">
           {t('entryList.total', {
             count: entries.filter((entry) => !entry.obsolete && entry.msgid).length,
@@ -258,7 +293,7 @@ export const EntryList = memo(function EntryList({
                 onTranslateSelected={handleTranslateSelected}
                 isTranslating={isTranslating}
               />
-              <span className={styles.shortcutHint} aria-label="键盘快捷键">
+              <span className={styles.shortcutHint} aria-label={t('workspace.editor.shortcuts')}>
                 {t('entryList.shortcuts')}
               </span>
             </>
@@ -273,7 +308,7 @@ export const EntryList = memo(function EntryList({
           aria-valuenow={Math.round(progress)}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="翻译进度"
+          aria-label={t('aiWorkspace.translating')}
         >
           <Progress percent={Math.round(progress)} size="small" status="active" />
         </div>

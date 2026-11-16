@@ -7,6 +7,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { render } from '@testing-library/react';
 
 const getConfiguration = vi.hoisted(() => vi.fn());
+const flow = vi.hoisted(() => ({ save: vi.fn(), saveAs: vi.fn() }));
 vi.mock('../../services/aiCommands', () => ({
   modelConfigurationCommands: { get: getConfiguration },
 }));
@@ -14,7 +15,13 @@ vi.mock('../../hooks/useTheme', () => ({
   useThemeRuntime: () => ({ themeConfig: {}, appliedTheme: 'light', isDark: false }),
 }));
 vi.mock('../../hooks/useTranslationFlow', () => ({
-  useTranslationFlow: () => ({ entries: [], isTranslating: false, progress: 0 }),
+  useTranslationFlow: () => ({
+    entries: [],
+    isTranslating: false,
+    progress: 0,
+    saveFile: flow.save,
+    saveAsFile: flow.saveAs,
+  }),
 }));
 vi.mock('../../components/MenuBar', () => ({ MenuBar: () => <div>Menu</div> }));
 vi.mock('../../components/TranslationWorkspace', () => ({
@@ -27,6 +34,8 @@ vi.mock('../../components/SettingsModal', () => ({
 describe('model configuration startup', () => {
   beforeEach(async () => {
     getConfiguration.mockReset();
+    flow.save.mockReset();
+    flow.saveAs.mockReset();
     useAppStore.setState({ language: 'en-US' });
     await i18n.changeLanguage('en-US');
   });
@@ -60,5 +69,37 @@ describe('model configuration startup', () => {
     mount();
     expect(await screen.findByText('Settings')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent('Settings');
+  });
+  it('routes Ctrl+Shift+S to Save As and Ctrl+S to Save', async () => {
+    getConfiguration.mockResolvedValue({
+      providers: [],
+      defaultModel: { providerId: 'local', modelId: 'model' },
+    });
+    mount();
+    await screen.findByText('Workspace');
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}{Shift>}S{/Shift}{/Control}');
+    expect(flow.saveAs).toHaveBeenCalledOnce();
+    expect(flow.save).not.toHaveBeenCalled();
+    await user.keyboard('{Control>}s{/Control}');
+    expect(flow.save).toHaveBeenCalledOnce();
+  });
+  it('blocks desktop refresh shortcuts even while a dialog is open', async () => {
+    getConfiguration.mockResolvedValue({ providers: [], defaultModel: null });
+    mount();
+    await screen.findByRole('dialog');
+    const keys = [
+      { key: 'F5' },
+      { key: 'F5', ctrlKey: true },
+      { key: 'r', ctrlKey: true },
+      { key: 'R', ctrlKey: true, shiftKey: true },
+      { key: 'r', metaKey: true },
+    ];
+    for (const key of keys) {
+      const event = new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(flow.save).not.toHaveBeenCalled();
   });
 });

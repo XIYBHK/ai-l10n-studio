@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { App, Card, Form, Input, Button, Space } from 'antd';
-import { FileTextOutlined, UndoOutlined } from '@ant-design/icons';
+import { App, Form, Input, Button } from 'antd';
+import { UndoOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { systemPromptCommands } from '../../services/aiCommands';
 import { useSystemPrompt } from '../../hooks/useConfig';
 import { useAsync } from '../../hooks/useAsync';
 import { createModuleLogger } from '../../utils/logger';
-import { CSS_COLORS } from '../../hooks/useCssColors';
+import styles from './Preferences.module.css';
 
 const log = createModuleLogger('SystemPromptTab');
 
@@ -36,7 +36,8 @@ export function SystemPromptTab() {
       setIsModified(false);
       log.info('系统提示词已保存', { length: values.prompt.length });
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : '保存失败';
+      const errorMsg =
+        error instanceof Error ? error.message : t('settings.systemPrompt.saveFailed');
       message.error(errorMsg);
       log.error('保存系统提示词失败', { error });
     }
@@ -50,7 +51,8 @@ export function SystemPromptTab() {
       setIsModified(false);
       log.info('系统提示词已重置');
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : '重置失败';
+      const errorMsg =
+        error instanceof Error ? error.message : t('settings.systemPrompt.resetFailed');
       message.error(errorMsg);
       log.error('重置系统提示词失败', { error });
     }
@@ -63,47 +65,38 @@ export function SystemPromptTab() {
   }
 
   return (
-    <Card
-      title={
-        <span>
-          <FileTextOutlined /> 系统提示词
-        </span>
-      }
-      size="small"
-    >
-      <p
-        style={{
-          marginBottom: 'var(--space-4)',
-          color: CSS_COLORS.textSecondary,
-          fontSize: 'var(--font-size-base)',
-        }}
-      >
-        定义 AI 翻译时的系统行为和风格要求。这些提示词将作为翻译任务的前置上下文，影响所有翻译结果。
-      </p>
-
-      <Form form={form} layout="vertical" onFinish={handleSave}>
-        <Form.Item name="prompt" rules={[{ required: true, message: '请输入系统提示词' }]}>
+    <section className={styles.page} aria-labelledby="system-prompt-title">
+      <h3 id="system-prompt-title" className={styles.title}>
+        {t('settings.systemPrompt.title')}
+      </h3>
+      <p className={styles.description}>{t('settings.systemPrompt.description')}</p>
+      <Form form={form} layout="vertical" onFinish={handleSave} className={styles.form}>
+        <Form.Item
+          label={t('settings.systemPrompt.label')}
+          name="prompt"
+          rules={[{ required: true, message: t('settings.systemPrompt.required') }]}
+        >
           <Input.TextArea
             value={promptText}
             onChange={handlePromptChange}
-            placeholder="请输入系统提示词…"
+            placeholder={t('settings.systemPrompt.placeholder')}
             rows={12}
-            style={{ fontFamily: 'monospace', fontSize: 'var(--font-size-base)' }}
+            style={{ fontFamily: 'var(--mono-font)', fontSize: 'var(--font-size-sm)' }}
           />
         </Form.Item>
 
         <Form.Item>
-          <Space>
+          <div className={styles.actions}>
             <Button type="primary" htmlType="submit" loading={saving} disabled={!isModified}>
-              保存
+              {t('common.save')}
             </Button>
             <Button icon={<UndoOutlined />} onClick={handleReset} loading={resetting}>
-              重置为默认值
+              {t('settings.systemPrompt.reset')}
             </Button>
-          </Space>
+          </div>
         </Form.Item>
       </Form>
-    </Card>
+    </section>
   );
 }
 

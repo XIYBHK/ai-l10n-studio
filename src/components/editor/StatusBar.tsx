@@ -7,10 +7,10 @@ import styles from '../EditorPane.module.css';
 interface StatusBarProps {
   lineNumber?: number;
   charCount: number;
-  isTranslated: boolean;
+  status: 'translated' | 'untranslated' | 'needsReview';
 }
 
-export const StatusBar: React.FC<StatusBarProps> = ({ lineNumber, charCount, isTranslated }) => {
+export const StatusBar: React.FC<StatusBarProps> = ({ lineNumber, charCount, status }) => {
   const { t } = useTranslation();
   const shortcuts = (
     <div className={styles.shortcutHelp}>
@@ -33,9 +33,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({ lineNumber, charCount, isT
         )}
         <span>{t('workspace.editor.charCount', { count: charCount })}</span>
         <span
-          className={`${styles.translationStatus} ${isTranslated ? styles.translated : styles.untranslated}`}
+          className={`${styles.translationStatus} ${styles[status]}`}
+          role="status"
+          aria-live="polite"
+          data-testid="editor-review-status"
         >
-          {t(isTranslated ? 'workspace.editor.translated' : 'workspace.editor.untranslated')}
+          {t(`entryList.${status}`)}
         </span>
       </div>
       <Popover title={t('workspace.editor.shortcuts')} content={shortcuts} trigger="click">

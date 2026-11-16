@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Modal, Button, Alert, Space, Typography } from 'antd';
 import { BookOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
 import { TermDifference } from '../types/termLibrary';
 import { createModuleLogger } from '../utils/logger';
 
@@ -26,6 +27,7 @@ export function TermConfirmModal({
   onConfirm,
   onCancel,
 }: TermConfirmModalProps) {
+  const { t } = useTranslation();
   useEffect(() => {
     log.debug('TermConfirmModal 渲染', {
       visible,
@@ -47,26 +49,29 @@ export function TermConfirmModal({
     switch (difference.type) {
       case 'exact_match':
         return {
-          title: '检测到翻译修改',
-          description: '您的译文与AI翻译差异较大，可以作为精确匹配加入术语库。',
+          title: t('termConfirm.exactTitle'),
+          description: t('termConfirm.exactDescription'),
           color: 'info' as const,
         };
       case 'term_replacement':
         return {
-          title: '发现术语偏好',
-          description: `检测到术语偏好：${difference.ai_term} → ${difference.user_term}`,
+          title: t('termConfirm.termTitle'),
+          description: t('termConfirm.termDescription', {
+            ai: difference.ai_term,
+            user: difference.user_term,
+          }),
           color: 'success' as const,
         };
       case 'style_refinement':
         return {
-          title: '检测到风格调整',
-          description: '这似乎是一个风格上的微调，建议累积更多示例后再加入术语库。',
+          title: t('termConfirm.styleTitle'),
+          description: t('termConfirm.styleDescription'),
           color: 'warning' as const,
         };
       default:
         return {
-          title: '检测到修改',
-          description: '您修改了翻译，是否要记住这个偏好？',
+          title: t('termConfirm.changedTitle'),
+          description: t('termConfirm.changedDescription'),
           color: 'info' as const,
         };
     }
@@ -85,10 +90,10 @@ export function TermConfirmModal({
       }
       open={visible}
       onCancel={onCancel}
-      destroyOnClose
+      destroyOnHidden
       footer={[
         <Button key="cancel" onClick={() => onConfirm(false)}>
-          仅此一次
+          {t('termConfirm.applyOnce')}
         </Button>,
         <Button
           key="add"
@@ -96,17 +101,17 @@ export function TermConfirmModal({
           icon={<CheckCircleOutlined />}
           onClick={() => onConfirm(true)}
         >
-          加入术语库
+          {t('termConfirm.addToLibrary')}
         </Button>,
       ]}
       width={500}
     >
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
-        <Alert message={diffInfo.description} type={diffInfo.color} showIcon />
+      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+        <Alert title={diffInfo.description} type={diffInfo.color} showIcon />
 
         <div>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            原文：
+            {t('termConfirm.sourceLabel')}
           </Text>
           <Paragraph
             style={{
@@ -123,7 +128,7 @@ export function TermConfirmModal({
           </Paragraph>
 
           <Text type="secondary" style={{ fontSize: 12 }}>
-            AI译文：
+            {t('termConfirm.aiLabel')}
           </Text>
           <Paragraph
             delete
@@ -140,7 +145,7 @@ export function TermConfirmModal({
           </Paragraph>
 
           <Text type="secondary" style={{ fontSize: 12 }}>
-            您的译文：
+            {t('termConfirm.userLabel')}
           </Text>
           <Paragraph
             style={{
@@ -159,14 +164,15 @@ export function TermConfirmModal({
 
         {difference.type === 'term_replacement' && difference.ai_term && difference.user_term && (
           <Alert
-            message="术语对比"
+            title={t('termConfirm.comparisonTitle')}
             description={
               <div style={{ fontSize: 13 }}>
                 <div>
-                  AI译法：<Text code>{difference.ai_term}</Text>
+                  {t('termConfirm.aiTermLabel')}
+                  <Text code>{difference.ai_term}</Text>
                 </div>
                 <div>
-                  您的译法：
+                  {t('termConfirm.userTermLabel')}
                   <Text code type="success">
                     {difference.user_term}
                   </Text>
@@ -180,8 +186,8 @@ export function TermConfirmModal({
 
         {!shouldRecommendAdding && (
           <Alert
-            message="提示"
-            description="此修改的置信度较低，可能不适合加入术语库。您可以选择仅应用此次修改。"
+            title={t('termConfirm.lowConfidenceTitle')}
+            description={t('termConfirm.lowConfidenceDescription')}
             type="warning"
             showIcon
             closable
@@ -189,7 +195,7 @@ export function TermConfirmModal({
         )}
 
         <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 8 }}>
-          加入术语库后，相同原文将优先使用您的译法
+          {t('termConfirm.reuseHint')}
         </div>
       </Space>
     </Modal>

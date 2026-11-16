@@ -1,0 +1,104 @@
+.page {
+  min-height: 100%;
+  font-family: inherit;
+}
+:global(.settings-tabs) {
+  height: min(66vh, 600px);
+}
+:global(.settings-tabs .ant-tabs-content-holder),
+:global(.settings-tabs .ant-tabs-content),
+:global(.settings-tabs .ant-tabs-tabpane) {
+  min-height: 0;
+  height: 100%;
+}
+:global(.settings-tabs .ant-tabs-tabpane) {
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-5) var(--space-5);
+}
+.title {
+  margin: 0;
+  color: var(--color-textPrimary);
+  font-size: var(--font-size-lg);
+  line-height: 1.35;
+  font-weight: 650;
+}
+.description {
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--color-textSecondary);
+  font-size: var(--font-size-base);
+  line-height: 1.6;
+}
+.group {
+  border: 1px solid var(--color-borderPrimary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-bgPrimary);
+}
+.row + .row {
+  border-top: 1px solid var(--color-borderSecondary);
+}
+.rowLabel {
+  min-width: 0;
+  color: var(--color-textPrimary);
+  font-weight: 600;
+}
+.rowDescription {
+  margin-top: var(--space-1);
+  color: var(--color-textSecondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.control {
+  flex: 0 0 auto;
+}
+.form {
+  margin-top: var(--space-5);
+}
+.logForm {
+  padding: var(--space-4);
+  background: var(--color-bgSecondary);
+  border: 1px solid var(--color-borderSecondary);
+  border-radius: var(--radius-md);
+}
+.logForm :global(.ant-form-item:last-child) {
+  margin-bottom: 0;
+}
+.actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.modalIntro {
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--color-textSecondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+}
+:global(.settings-tabs .ant-tabs-nav .ant-tabs-tab) {
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-base);
+}
+:global(.settings-tabs .ant-tabs-nav .ant-tabs-tab-active) {
+  background: var(--color-selectedBg);
+}
+:global(.settings-tabs .ant-tabs-tabpane) {
+  padding-left: var(--space-5) !important;
+}
+@media (max-width: 640px) {
+  .row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .control {
+    width: 100%;
+  }
+}

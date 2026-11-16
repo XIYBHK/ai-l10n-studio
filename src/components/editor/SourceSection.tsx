@@ -2,6 +2,7 @@ import React from 'react';
 import { GlobalOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../../types/tauri';
+import { useSourceLanguage } from '../../store';
 import styles from '../EditorPane.module.css';
 
 interface SourceSectionProps {
@@ -13,6 +14,7 @@ interface SourceSectionProps {
  */
 export const SourceSection: React.FC<SourceSectionProps> = ({ entry }) => {
   const { t } = useTranslation();
+  const sourceLanguage = useSourceLanguage();
   const hasContext = entry.msgctxt || (entry.comments && entry.comments.length > 0);
 
   return (
@@ -24,6 +26,7 @@ export const SourceSection: React.FC<SourceSectionProps> = ({ entry }) => {
       <h3 className={styles.sectionHeader}>
         <GlobalOutlined aria-hidden="true" />
         {t('editor.original')}
+        {sourceLanguage && <span className={styles.languageBadge}>{sourceLanguage}</span>}
       </h3>
       <div className={styles.sourceContent}>
         <div

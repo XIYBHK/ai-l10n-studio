@@ -9,6 +9,7 @@ import { FileInfoBar } from './FileInfoBar';
 import { WelcomeState } from './WelcomeState';
 import styles from './TranslationWorkspace.module.css';
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
+import type { MemoryAdmissionPanelProps } from './MemoryAdmissionPanel';
 
 const AIWorkspace = lazy(() =>
   import('./AIWorkspace').then((module) => ({ default: module.AIWorkspace }))
@@ -26,6 +27,9 @@ interface TranslationWorkspaceProps {
   onContextualRefine: (indices: number[]) => void;
   onResetStats: () => void;
   onOpenFile?: () => void;
+  memoryCandidates?: MemoryAdmissionPanelProps['candidates'];
+  onConfirmMemoryCandidates?: MemoryAdmissionPanelProps['onConfirm'];
+  onDismissMemoryCandidates?: MemoryAdmissionPanelProps['onCancel'];
 }
 
 export function TranslationWorkspace({
@@ -40,6 +44,9 @@ export function TranslationWorkspace({
   onContextualRefine,
   onResetStats,
   onOpenFile,
+  memoryCandidates = [],
+  onConfirmMemoryCandidates,
+  onDismissMemoryCandidates,
 }: TranslationWorkspaceProps) {
   const { t } = useTranslation();
   const dirty = useTranslationStore(selectDocumentDirty);
@@ -96,7 +103,11 @@ export function TranslationWorkspace({
             {currentFilePath?.split(/[/\\]/).pop() || t('workspace.title')}
           </h2>
           <span className={styles.fileBadge}>PO</span>
-          {dirty && <span role="status">{t('document.unsaved')}</span>}
+          {dirty && (
+            <span className={styles.unsaved} role="status">
+              {t('document.unsaved')}
+            </span>
+          )}
         </div>
         <span className={styles.headingHint}>{t('workspace.editorHint')}</span>
         <Button
@@ -108,6 +119,11 @@ export function TranslationWorkspace({
           aria-controls="workspace-assistant"
         >
           {t('aiWorkspace.title')}
+          {memoryCandidates.length > 0 && (
+            <span className={styles.reviewCount}>
+              {t('memoryAdmission.pendingCount', { count: memoryCandidates.length })}
+            </span>
+          )}
         </Button>
       </header>
       <div className={styles.panels} ref={panelsRef}>
@@ -164,6 +180,9 @@ export function TranslationWorkspace({
               compact={compactAssistant}
               open={assistantOpen}
               onClose={() => setAssistantOpen(false)}
+              memoryCandidates={memoryCandidates}
+              onConfirmMemoryCandidates={onConfirmMemoryCandidates}
+              onDismissMemoryCandidates={onDismissMemoryCandidates}
             />
           </Suspense>
         </aside>

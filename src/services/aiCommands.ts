@@ -70,7 +70,7 @@ export const aiModelCommands = {
       'get_provider_models',
       { providerId },
       {
-        errorMessage: '获取模型列表失败',
+        errorMessage: i18n.t('errors.ipc.providerModels'),
       }
     );
   },
@@ -80,7 +80,7 @@ export const aiModelCommands = {
       'get_model_info',
       { providerId, modelId },
       {
-        errorMessage: '获取模型信息失败',
+        errorMessage: i18n.t('errors.ipc.modelInfo'),
       }
     );
   },
@@ -94,7 +94,7 @@ export const aiModelCommands = {
     return invoke<number>(
       'estimate_translation_cost',
       { providerId, modelId, totalChars, cacheHitRate: cacheHitRate ?? null },
-      { errorMessage: '估算成本失败' }
+      { errorMessage: i18n.t('errors.ipc.estimateCost') }
     );
   },
 
@@ -116,7 +116,7 @@ export const aiModelCommands = {
         cacheWriteTokens: cacheWriteTokens ?? null,
         cacheReadTokens: cacheReadTokens ?? null,
       },
-      { errorMessage: '计算成本失败' }
+      { errorMessage: i18n.t('errors.ipc.calculateCost') }
     );
   },
 };
@@ -124,13 +124,13 @@ export const aiModelCommands = {
 export const aiProviderCommands = {
   async getAll(): Promise<ProviderInfo[]> {
     return invoke<ProviderInfo[]>('get_all_providers', undefined, {
-      errorMessage: '获取供应商列表失败',
+      errorMessage: i18n.t('errors.ipc.providers'),
     });
   },
 
   async getAllModels(): Promise<ModelInfo[]> {
     return invoke<ModelInfo[]>('get_all_models', undefined, {
-      errorMessage: '获取所有模型列表失败',
+      errorMessage: i18n.t('errors.ipc.allModels'),
     });
   },
 
@@ -139,7 +139,7 @@ export const aiProviderCommands = {
       'find_provider_for_model',
       { modelId },
       {
-        errorMessage: '查找模型供应商失败',
+        errorMessage: i18n.t('errors.ipc.findProvider'),
       }
     );
   },
@@ -148,7 +148,7 @@ export const aiProviderCommands = {
 export const systemPromptCommands = {
   async get(): Promise<string> {
     return invoke<string>('get_system_prompt', undefined, {
-      errorMessage: '获取系统提示词失败',
+      errorMessage: i18n.t('errors.ipc.getSystemPrompt'),
     });
   },
 
@@ -157,14 +157,14 @@ export const systemPromptCommands = {
       'update_system_prompt',
       { prompt },
       {
-        errorMessage: '设置系统提示词失败',
+        errorMessage: i18n.t('errors.ipc.setSystemPrompt'),
       }
     );
   },
 
   async reset(): Promise<void> {
     return invoke<void>('reset_system_prompt', undefined, {
-      errorMessage: '重置系统提示词失败',
+      errorMessage: i18n.t('errors.ipc.resetSystemPrompt'),
     });
   },
 };

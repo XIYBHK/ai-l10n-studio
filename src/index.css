@@ -2,14 +2,14 @@
   color-scheme: light;
   /* 字体系统 */
   --display-font:
-    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI',
+    'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
     'Microsoft YaHei UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC',
     sans-serif;
   --body-font:
-    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI',
+    'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
     'Microsoft YaHei UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC',
     sans-serif;
-  --mono-font: 'Space Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --mono-font: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
 
   font-family: var(--body-font);
   line-height: 1.5;
@@ -27,14 +27,14 @@
      优化：使用 CSS 变量替代 Hook，避免每次渲染创建对象
      ============================================ */
   --color-bgPrimary: #ffffff;
-  --color-bgSecondary: #f4f6f8;
-  --color-bgTertiary: #edf1f4;
-  --color-textPrimary: #1d2935;
-  --color-textSecondary: #465565;
-  --color-textTertiary: #637284;
+  --color-bgSecondary: #f5f6f7;
+  --color-bgTertiary: #eceff1;
+  --color-textPrimary: #20282e;
+  --color-textSecondary: #4c5963;
+  --color-textTertiary: #63717b;
   --color-textDisabled: #8995a3;
-  --color-borderPrimary: #d5dde5;
-  --color-borderSecondary: #e4e9ee;
+  --color-borderPrimary: #d7dfe2;
+  --color-borderSecondary: #e7ebed;
 
   /* 状态颜色 */
   --color-statusUntranslated: #475569;
@@ -52,13 +52,13 @@
   --color-flashGlowSoft: rgba(15, 118, 110, 0.12);
 
   /* 交互状态 */
-  --color-selectedBg: #e8f5f2;
-  --color-hoverBg: #f0f4f6;
-  --color-activeBg: #d8eeea;
-  --color-selectedBorder: #0f766e;
+  --color-selectedBg: #e9f4f0;
+  --color-hoverBg: #f2f5f4;
+  --color-activeBg: #d9ece5;
+  --color-selectedBorder: #166d64;
 
   /* 品牌色 */
-  --color-brandPrimary: #0f766e;
+  --color-brandPrimary: #166d64;
   --color-brandSecondary: #0369a1;
 
   /* 翻译来源标识 */
@@ -74,7 +74,10 @@
   --color-overlayText: #ffffff;
   --color-onBrand: #ffffff;
   --color-onError: #ffffff;
-  --studio-header-height: 68px;
+  --studio-header-height: 64px;
+  --control-height-sm: 30px;
+  --control-height-base: 36px;
+  --control-height-lg: 44px;
 
   /* ============================================
      设计系统规范 - 字体层级
@@ -116,8 +119,8 @@
   /* ============================================
      设计系统规范 - 阴影
      ============================================ */
-  --shadow-sm: 0 2px 6px rgba(29, 41, 53, 0.04);
-  --shadow-base: 0 4px 16px rgba(29, 41, 53, 0.06);
+  --shadow-sm: 0 1px 3px rgba(29, 41, 53, 0.04);
+  --shadow-base: 0 4px 20px rgba(29, 41, 53, 0.05);
   --shadow-md: 0 12px 32px rgba(29, 41, 53, 0.1);
   --shadow-lg: 0 24px 64px rgba(29, 41, 53, 0.14);
   --shadow-focus: 0 0 0 2px rgba(15, 118, 110, 0.15);
@@ -127,6 +130,7 @@
      ============================================ */
   --duration-fast: 150ms;
   --duration-base: 200ms;
+  --motion-workspace-reveal: workspace-reveal var(--duration-base) var(--ease-out);
   --duration-slow: 300ms;
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
@@ -137,15 +141,15 @@
    ============================================ */
 [data-theme='dark'] {
   color-scheme: dark;
-  --color-bgPrimary: #182129;
-  --color-bgSecondary: #11181f;
-  --color-bgTertiary: #212d38;
+  --color-bgPrimary: #1b2227;
+  --color-bgSecondary: #141a1e;
+  --color-bgTertiary: #252e34;
   --color-textPrimary: #e8eef3;
   --color-textSecondary: #bcc9d5;
   --color-textTertiary: #97a9bb;
   --color-textDisabled: #687e90;
-  --color-borderPrimary: #344454;
-  --color-borderSecondary: #293743;
+  --color-borderPrimary: #39464e;
+  --color-borderSecondary: #2c373e;
 
   /* 状态颜色 - 暗色模式更亮 */
   --color-statusUntranslated: #b2c2d1;
@@ -169,7 +173,7 @@
   --color-selectedBorder: #5eead4;
 
   /* 深色面板上的操作强调色 */
-  --color-brandPrimary: #5eead4;
+  --color-brandPrimary: #7edac4;
   --color-brandSecondary: #7dd3fc;
 
   /* 翻译来源标识 - 暗色模式使用更高对比度 */
@@ -205,6 +209,64 @@ body {
   /* 移除 flex 布局，由应用组件控制布局 */
   line-height: 1.5;
   text-rendering: optimizeLegibility;
+  background: var(--color-bgSecondary);
+  color: var(--color-textPrimary);
+}
+
+/* Control labels behave as controls; editor and source text remain selectable. */
+button,
+[role='button'],
+.ant-segmented,
+.ant-tabs-tab,
+.ant-checkbox-wrapper {
+  user-select: none;
+}
+
+@keyframes workspace-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ant-btn:not(:disabled):not(.ant-btn-loading) {
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+.ant-btn:not(:disabled):not(.ant-btn-loading):active {
+  transform: translateY(1px);
+}
+
+.app-loader {
+  height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-5);
+  background: var(--color-bgSecondary);
+}
+.app-loader img {
+  width: 64px;
+  height: 64px;
+}
+.app-loader-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-borderPrimary);
+  border-top-color: var(--color-brandPrimary);
+  border-radius: var(--radius-full);
+  animation: loader-turn 1s linear infinite;
+}
+@keyframes loader-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 h1 {
@@ -251,5 +313,8 @@ html[data-theme='dark'] {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .ant-btn:not(:disabled):not(.ant-btn-loading):active {
+    transform: none;
   }
 }

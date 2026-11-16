@@ -15,6 +15,7 @@ vi.mock('@tanstack/react-virtual', () => ({
         size: 80,
         start: index * 80,
       })),
+    scrollToIndex: vi.fn(),
   })),
 }));
 
@@ -54,6 +55,55 @@ describe('EntryList', () => {
     useTranslationStore.getState().setEntries(entries);
   });
 
+  it.each([
+    ['zh-CN', '暂无未翻译条目', '待确认', '暂无待确认译文', '已翻译', '暂无已翻译条目'],
+    [
+      'en-US',
+      'No untranslated entries',
+      'Review',
+      'Nothing to review',
+      'Done',
+      'No translated entries yet',
+    ],
+  ])(
+    'localizes every empty status group in %s',
+    async (language, pending, reviewFilter, review, doneFilter, done) => {
+      await i18n.changeLanguage(language);
+      try {
+        const user = userEvent.setup();
+        const completed = [createEntry({ msgid: 'Settings', msgstr: '设置' })];
+        const { rerender, container } = renderWithProviders(
+          <EntryList
+            entries={completed}
+            currentEntry={null}
+            isTranslating={false}
+            progress={0}
+            onEntrySelect={vi.fn()}
+            onTranslateSelected={vi.fn()}
+          />
+        );
+        expect(screen.getByText(pending)).toBeInTheDocument();
+        await user.click(screen.getByText(reviewFilter, { selector: 'span' }));
+        expect(screen.getByText(review)).toBeInTheDocument();
+        await user.click(screen.getByText(doneFilter, { selector: 'span' }));
+        rerender(
+          <EntryList
+            entries={[createEntry({ msgid: 'Settings' })]}
+            currentEntry={null}
+            isTranslating={false}
+            progress={0}
+            onEntrySelect={vi.fn()}
+            onTranslateSelected={vi.fn()}
+          />
+        );
+        expect(screen.getByText(done)).toBeInTheDocument();
+        expect(container.textContent).not.toContain('emptyState.');
+      } finally {
+        await i18n.changeLanguage('zh-CN');
+      }
+    }
+  );
+
   it('localizes compact status filters and row descriptions in English', async () => {
     await i18n.changeLanguage('en-US');
     try {
@@ -74,7 +124,9 @@ describe('EntryList', () => {
       expect(screen.getByRole('listitem', { name: 'Item 2: Needs Review' })).toBeInTheDocument();
       await user.click(screen.getByText('Open project'));
       expect(screen.getByRole('group', { name: 'Batch actions' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Confirm selected entries/ })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Confirm selected entry \(1 item\)/ })
+      ).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage('zh-CN');
     }
@@ -176,8 +228,141 @@ describe('EntryList', () => {
     await user.click(screen.getByText('Open project'));
 
     const selectionActions = screen.getByRole('group', { name: '批量操作' });
-    await user.click(within(selectionActions).getByRole('button', { name: /精翻选中/ }));
+    await user.click(within(selectionActions).getByRole('button', { name: /重新翻译选中/ }));
 
     expect(onContextualRefine).toHaveBeenCalledWith([1]);
+  });
+
+  it('keeps the migrated current entry selected after removing translations', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(
+      <EntryList
+        entries={entries}
+        currentEntry={entries[2]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+        onTranslateSelected={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByLabelText(/已翻译: 1/));
+    await user.click(screen.getByText('Close window'));
+    await user.click(screen.getByRole('button', { name: /移除所有已翻译/ }));
+
+    const updatedEntries = useTranslationStore.getState().entries;
+    rerender(
+      <EntryList
+        entries={updatedEntries}
+        currentEntry={updatedEntries[2]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+        onTranslateSelected={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('listitem', { name: /已选中/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await user.keyboard('{Escape}');
+    expect(
+      screen.getAllByRole('listitem').find((item) => item.textContent?.includes('Close window'))
+    ).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('syncs store navigation to one selected row across status groups', () => {
+    const view = renderWithProviders(
+      <EntryList
+        entries={entries}
+        currentEntry={entries[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+
+    act(() => useTranslationStore.getState().nextEntry());
+    view.rerender(
+      <EntryList
+        entries={entries}
+        currentEntry={useTranslationStore.getState().currentEntry}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region', { name: /待确认列表/ })).toBeInTheDocument();
+
+    act(() => useTranslationStore.getState().nextEntry());
+    view.rerender(
+      <EntryList
+        entries={entries}
+        currentEntry={useTranslationStore.getState().currentEntry}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region', { name: /已翻译列表/ })).toBeInTheDocument();
+  });
+
+  it('preserves Ctrl/Shift multi-selection until Escape clears it', async () => {
+    const user = userEvent.setup();
+    const moreEntries = [...entries, createEntry({ msgid: 'Print file', line_start: 40 })];
+    renderWithProviders(
+      <EntryList
+        entries={moreEntries}
+        currentEntry={moreEntries[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+    await user.click(screen.getByText('Save file'));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByText('Print file'));
+    await user.keyboard('{/Control}');
+    expect(screen.getByText(/已选 2/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(
+      screen
+        .getAllByRole('listitem')
+        .every((item) => item.getAttribute('aria-selected') === 'false')
+    ).toBe(true);
+  });
+
+  it('keeps multi-selection when the current entry content is updated at the same index', async () => {
+    const user = userEvent.setup();
+    const moreEntries = [...entries, createEntry({ msgid: 'Print file', line_start: 40 })];
+    const view = renderWithProviders(
+      <EntryList
+        entries={moreEntries}
+        currentEntry={moreEntries[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+    await user.click(screen.getByText('Save file'));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByText('Print file'));
+    await user.keyboard('{/Control}');
+    const updated = moreEntries.map((entry, index) =>
+      index === 0 ? { ...entry, translator_comments: 'Draft note' } : entry
+    );
+    view.rerender(
+      <EntryList
+        entries={updated}
+        currentEntry={updated[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/已选 2/)).toBeInTheDocument();
   });
 });

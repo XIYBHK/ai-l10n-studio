@@ -5,6 +5,7 @@
   min-height: 0;
   background: var(--color-bgSecondary);
   color: var(--color-textPrimary);
+  font: var(--font-size-base) / 1.5 var(--body-font);
 }
 
 * {
@@ -101,11 +102,11 @@ textarea {
 }
 
 .action-button-animated:hover {
-  transform: translateY(-1px);
+  transform: none;
 }
 
 .action-button-animated:active {
-  transform: translateY(0) scale(0.98);
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,10 +1,11 @@
-import { screen, within, waitFor } from '@testing-library/react';
+import { act, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryManager } from '../../components/MemoryManager';
 import { TermLibraryManager } from '../../components/TermLibraryManager';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import type { TranslationMemory } from '../../types/tauri';
 import { buildMemoryKey } from '../../utils/translationMemory';
+import i18n from '../../i18n/config';
 
 const mocks = vi.hoisted(() => ({
   memory: null as TranslationMemory | null,
@@ -16,7 +17,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../hooks/useTranslationMemory', () => ({
   useTranslationMemory: () => ({ tm: mocks.memory, isLoading: false, mutate: mocks.mutate }),
 }));
-vi.mock('../../hooks/useLanguage', () => ({ useSupportedLanguages: () => ({ languages: [] }) }));
+vi.mock('../../hooks/useLanguage', () => ({
+  useSupportedLanguages: () => ({
+    languages: [
+      { code: 'en', display_name: 'English', english_name: 'English' },
+      { code: 'fr', display_name: 'Français', english_name: 'French' },
+      { code: 'ja', display_name: '日本語', english_name: 'Japanese' },
+    ],
+  }),
+}));
 vi.mock('../../hooks/useConfig', () => ({ useActiveAIConfig: () => ({ activeAIConfig: null }) }));
 vi.mock('../../store', () => ({
   useTargetLanguage: () => 'fr',
@@ -156,5 +165,49 @@ it('edits a same-source term only in the selected language and context', async (
       expectedRevision: 1,
     })
   );
-  expect(screen.getByText('Open EN')).toBeInTheDocument();
+  expect(screen.queryByText('Open EN')).not.toBeInTheDocument();
+}, 15000);
+
+it('filters memory entries to the current language and can show all languages', async () => {
+  const user = userEvent.setup();
+  mocks.memory = {
+    ...mocks.memory!,
+    memory: {
+      [buildMemoryKey('Open', 'menu', 'fr')]: 'Ouvrir FR',
+      [buildMemoryKey('Open', 'menu', 'ja')]: '開く',
+    },
+  };
+  renderWithProviders(<MemoryManager visible onClose={vi.fn()} />);
+  expect(await screen.findByDisplayValue('Ouvrir FR')).toBeInTheDocument();
+  expect(screen.queryByDisplayValue('開く')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('checkbox'));
+  expect(await screen.findByDisplayValue('開く')).toBeInTheDocument();
+});
+
+it('updates open library dialogs on language change without losing memory edits', async () => {
+  const user = userEvent.setup();
+  const memoryView = renderWithProviders(<MemoryManager visible onClose={vi.fn()} />);
+  const input = await screen.findByDisplayValue('Before');
+  await user.clear(input);
+  await user.type(input, 'Retained draft');
+  await act(async () => {
+    await i18n.changeLanguage('en-US');
+  });
+  expect(screen.getByRole('dialog', { name: i18n.t('memoryManager.title') })).toBeInTheDocument();
+  expect(screen.getByDisplayValue('Retained draft')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Save/ })).toBeInTheDocument();
+  memoryView.unmount();
+
+  const termView = renderWithProviders(<TermLibraryManager visible onClose={vi.fn()} />);
+  expect(
+    screen.getByRole('dialog', { name: new RegExp(i18n.t('terms.title')) })
+  ).toBeInTheDocument();
+  await act(async () => {
+    await i18n.changeLanguage('zh-CN');
+  });
+  expect(
+    screen.getByRole('dialog', { name: new RegExp(i18n.t('terms.title')) })
+  ).toBeInTheDocument();
+  expect(screen.getByText('Ouvrir FR')).toBeInTheDocument();
+  termView.unmount();
 }, 15000);

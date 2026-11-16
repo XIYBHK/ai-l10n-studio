@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { App, Button, Card, Form, Input, Space } from 'antd';
+import { CheckCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { MODEL_PRESETS, createPresetProfile } from '../../config/modelPresets';
 import { modelConfigurationCommands } from '../../services/aiCommands';
@@ -56,7 +57,8 @@ export function QuickProviderSetup({
           <Button
             key={item.id}
             className={styles.presetButton}
-            type={selectedId === item.id ? 'primary' : 'default'}
+            type="default"
+            data-selected={selectedId === item.id}
             aria-pressed={selectedId === item.id}
             disabled={disabled}
             onClick={() => {
@@ -66,6 +68,9 @@ export function QuickProviderSetup({
           >
             <span>{t(item.labelKey)}</span>
             <span className={styles.presetModel}>{item.modelId}</span>
+            {selectedId === item.id && (
+              <CheckCircleOutlined className={styles.presetCheck} aria-hidden="true" />
+            )}
           </Button>
         ))}
       </div>

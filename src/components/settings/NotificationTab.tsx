@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Alert, App, Card, Form, Switch, Button } from 'antd';
-import { BellOutlined } from '@ant-design/icons';
+import { Alert, App, Form, Switch, Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { notificationManager } from '../../utils/notificationManager';
 import { createModuleLogger } from '../../utils/logger';
-import { CSS_COLORS } from '../../hooks/useCssColors';
+import styles from './Preferences.module.css';
 
 const log = createModuleLogger('NotificationTab');
 
@@ -71,23 +70,11 @@ export function NotificationTab() {
   }
 
   return (
-    <Card
-      title={
-        <span>
-          <BellOutlined /> {t('notifications.title')}
-        </span>
-      }
-      size="small"
-    >
-      <p
-        style={{
-          marginBottom: 'var(--space-4)',
-          color: CSS_COLORS.textSecondary,
-          fontSize: 'var(--font-size-base)',
-        }}
-      >
-        {t('notifications.description')}
-      </p>
+    <section className={styles.page} aria-labelledby="notifications-title">
+      <h3 id="notifications-title" className={styles.title}>
+        {t('notifications.title')}
+      </h3>
+      <p className={styles.description}>{t('notifications.description')}</p>
 
       {loadError && (
         <Alert
@@ -99,20 +86,28 @@ export function NotificationTab() {
           }
         />
       )}
-      <Form form={form} layout="vertical">
-        <Form.Item label={t('notifications.enabled')}>
-          <Switch
-            checked={notificationEnabled}
-            onChange={handleNotificationToggle}
-            disabled={!ready}
-          />
-        </Form.Item>
-
-        <Form.Item>
-          <Button onClick={handleRequestPermission}>{t('notifications.permission')}</Button>
-        </Form.Item>
+      <Form form={form} layout="vertical" className={styles.group}>
+        <div className={styles.row}>
+          <div className={styles.rowLabel}>{t('notifications.enabled')}</div>
+          <div className={styles.control}>
+            <Switch
+              aria-label={t('notifications.enabled')}
+              checked={notificationEnabled}
+              onChange={handleNotificationToggle}
+              disabled={!ready}
+            />
+          </div>
+        </div>
+        <div className={styles.row}>
+          <div>
+            <div className={styles.rowLabel}>{t('notifications.permission')}</div>
+          </div>
+          <div className={styles.control}>
+            <Button onClick={handleRequestPermission}>{t('notifications.permission')}</Button>
+          </div>
+        </div>
       </Form>
-    </Card>
+    </section>
   );
 }
 

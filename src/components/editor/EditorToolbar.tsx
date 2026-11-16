@@ -1,19 +1,20 @@
 import React from 'react';
 import {
   CopyOutlined,
-  SaveOutlined,
+  CheckOutlined,
   UpOutlined,
   DownOutlined,
-  CloseOutlined,
+  UndoOutlined,
 } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { CSS_COLORS } from '../../hooks/useCssColors';
 import styles from '../EditorPane.module.css';
 
 interface EditorToolbarProps {
+  entryNumber: number;
   saving?: boolean;
   hasUnsavedChanges: boolean;
+  canConfirm: boolean;
   onSave: () => void;
   onCancel: () => void;
   onCopyOriginal: () => void;
@@ -27,8 +28,10 @@ interface EditorToolbarProps {
  * 编辑器工具栏组件
  */
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
+  entryNumber,
   saving = false,
   hasUnsavedChanges,
+  canConfirm,
   onSave,
   onCancel,
   onCopyOriginal,
@@ -50,7 +53,12 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label={t('workspace.editor.toolbar')}>
-      <div className={styles.toolbarStatus}>{getStatusIndicator()}</div>
+      <div className={styles.toolbarStatus}>
+        <span className={styles.entryNumber}>
+          {t('workspace.editor.entryNumber', { index: entryNumber })}
+        </span>
+        {getStatusIndicator()}
+      </div>
 
       <div className={styles.toolbarActions}>
         {/* 导航按钮组 */}
@@ -84,6 +92,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         {/* 操作按钮 */}
         <Button
           size="small"
+          type="text"
           icon={<CopyOutlined />}
           onClick={onCopyOriginal}
           disabled={hasUnsavedChanges}
@@ -96,7 +105,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         {hasUnsavedChanges && (
           <Button
             size="small"
-            icon={<CloseOutlined />}
+            type="text"
+            icon={<UndoOutlined />}
             onMouseDown={(event) => {
               event.preventDefault();
             }}
@@ -110,21 +120,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <Button
           size="small"
           type="primary"
-          icon={<SaveOutlined />}
+          icon={<CheckOutlined />}
           onClick={onSave}
           loading={saving}
-          disabled={!hasUnsavedChanges}
+          disabled={!canConfirm}
           aria-label={t('workspace.editor.confirmTranslation')}
-          style={
-            hasUnsavedChanges
-              ? {
-                  backgroundColor: CSS_COLORS.brandPrimary,
-                  borderColor: CSS_COLORS.brandPrimary,
-                }
-              : undefined
-          }
         >
-          {t('common.confirm')}
+          {t('workspace.editor.confirmShort')}
         </Button>
       </div>
     </div>

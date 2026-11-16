@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { App, Modal, Table, Input, Button, Space, Popconfirm, Tag, Select, Form } from 'antd';
+import { App, Modal, Table, Input, Button, Space, Popconfirm, Tag, Form, Checkbox } from 'antd';
 import { useTranslation } from 'react-i18next';
 import {
   DeleteOutlined,
@@ -15,10 +15,16 @@ import { translationMemoryCommands } from '../services/termCommands';
 import { createModuleLogger } from '../utils/logger';
 import { useTranslationMemory } from '../hooks/useTranslationMemory';
 import { useSupportedLanguages } from '../hooks/useLanguage';
-import { buildMemoryKey, parseMemoryKey } from '../utils/translationMemory';
+import {
+  buildMemoryKey,
+  canonicalTargetLanguage,
+  parseMemoryKey,
+} from '../utils/translationMemory';
 import { useTargetLanguage } from '../store';
 import { useStatsStore } from '../store';
 import type { TranslationMemory } from '../types/tauri';
+import styles from './LibraryManager.module.css';
+import { LanguageSelector } from './LanguageSelector';
 
 const log = createModuleLogger('MemoryManager');
 
@@ -96,11 +102,16 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
   const [newSource, setNewSource] = useState('');
   const [newTarget, setNewTarget] = useState('');
   const [tableHeight, setTableHeight] = useState(400);
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
+
+  useEffect(() => {
+    setNewLanguage(targetLanguage || 'zh-Hans');
+  }, [targetLanguage]);
 
   const languageConfig = useMemo(() => {
     const config: Record<string, string> = {};
     languages.forEach((lang) => {
-      config[lang.code] = lang.display_name;
+      config[canonicalTargetLanguage(lang.code)] = lang.display_name;
     });
     return config;
   }, [languages]);
@@ -308,9 +319,10 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
   const handleExport = async () => {
     try {
       const filePath = await save({
+        title: t('fileDialogs.exportMemory'),
         filters: [
           {
-            name: 'JSON',
+            name: t('fileDialogs.jsonFiles'),
             extensions: ['json'],
           },
         ],
@@ -351,9 +363,10 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
   const handleImport = async () => {
     try {
       const filePath = await open({
+        title: t('fileDialogs.importMemory'),
         filters: [
           {
-            name: 'JSON',
+            name: t('fileDialogs.jsonFiles'),
             extensions: ['json'],
           },
         ],
@@ -425,12 +438,15 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
   const deferredSearchText = useDeferredValue(searchText);
   const filteredMemories = useMemo(() => {
     const lower = deferredSearchText.toLowerCase();
-    if (!lower) return memories;
     return memories.filter(
       (entry) =>
-        entry.source.toLowerCase().includes(lower) || entry.target.toLowerCase().includes(lower)
+        (showAllLanguages ||
+          canonicalTargetLanguage(entry.language) === canonicalTargetLanguage(targetLanguage)) &&
+        (!lower ||
+          entry.source.toLowerCase().includes(lower) ||
+          entry.target.toLowerCase().includes(lower))
     );
-  }, [memories, deferredSearchText]);
+  }, [memories, deferredSearchText, showAllLanguages, targetLanguage]);
 
   const columns = [
     {
@@ -476,7 +492,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
         if (!language) {
           return null;
         }
-        const languageName = languageConfig[language];
+        const languageName = languageConfig[canonicalTargetLanguage(language)];
         if (languageName) {
           return <Tag color="blue">{languageName}</Tag>;
         }
@@ -504,6 +520,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
 
   return (
     <Modal
+      className={styles.manager}
       title={t('memoryManager.title')}
       open={visible}
       onCancel={requestClose}
@@ -526,10 +543,8 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
       }}
     >
       <div style={{ marginBottom: 'var(--space-4)' }}>
-        <Space
-          style={{ marginBottom: 'var(--space-3)', width: '100%', justifyContent: 'space-between' }}
-        >
-          <Space>
+        <div className={styles.tools}>
+          <Space wrap>
             <Button icon={<ImportOutlined />} onClick={handleImport}>
               {t('memoryManager.import')}
             </Button>
@@ -552,7 +567,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
               </Button>
             </Popconfirm>
           </Space>
-        </Space>
+        </div>
 
         <Input
           aria-label={t('memoryManager.search')}
@@ -563,26 +578,18 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
           style={{ marginBottom: 'var(--space-3)' }}
         />
 
-        <Select
-          aria-label={t('memoryManager.language')}
-          value={newLanguage}
-          onChange={setNewLanguage}
-          options={languages.map((language) => ({
-            value: language.code,
-            label: language.display_name,
-          }))}
-          style={{ minWidth: 180, marginBottom: 'var(--space-3)' }}
-        />
-        <Form
-          layout="vertical"
-          component="div"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr auto',
-            gap: 'var(--space-3)',
-            alignItems: 'end',
-          }}
-        >
+        <Space align="center" wrap style={{ marginBottom: 'var(--space-3)' }}>
+          <LanguageSelector value={newLanguage} onChange={(code) => setNewLanguage(code)} />
+          <Checkbox
+            checked={!showAllLanguages}
+            onChange={(event) => setShowAllLanguages(!event.target.checked)}
+          >
+            {t('library.currentLanguageOnly', {
+              language: languageConfig[canonicalTargetLanguage(targetLanguage)] ?? targetLanguage,
+            })}
+          </Checkbox>
+        </Space>
+        <Form className={styles.newEntry} layout="vertical" component="div">
           <Form.Item
             label={t('memoryManager.original')}
             htmlFor="memory-new-source"

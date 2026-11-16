@@ -14,6 +14,7 @@ import { bindUiFeedback } from './services/uiFeedback';
 import { shouldIgnoreBackgroundShortcut } from './utils/accessibility';
 import zhCN from 'antd/locale/zh_CN';
 import enUS from 'antd/locale/en_US';
+import { preventDesktopRefresh } from './utils/desktopShortcuts';
 
 import i18n from './i18n/config';
 import './App.css';
@@ -73,6 +74,7 @@ function AppShellContent({
   const hasCheckedAIConfig = useRef(false);
   const openFileRef = useRef<() => Promise<void> | void>(() => undefined);
   const saveFileRef = useRef<() => Promise<boolean> | void>(() => undefined);
+  const saveAsFileRef = useRef<() => Promise<boolean> | void>(() => undefined);
 
   const {
     entries,
@@ -90,6 +92,9 @@ function AppShellContent({
     confirmEntries,
     changeTargetLanguage,
     cancelTranslation,
+    memoryCandidates,
+    confirmMemoryCandidates,
+    dismissMemoryCandidates,
   } = useTranslationFlow();
 
   const {
@@ -117,17 +122,20 @@ function AppShellContent({
   useEffect(() => {
     openFileRef.current = openFile;
     saveFileRef.current = saveFile;
-  }, [openFile, saveFile]);
+    saveAsFileRef.current = saveAsFile;
+  }, [openFile, saveFile, saveAsFile]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      preventDesktopRefresh(event);
       if (shouldIgnoreBackgroundShortcut(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key === 'o') {
         event.preventDefault();
         openFileRef.current();
-      } else if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        saveFileRef.current();
+        if (event.shiftKey) saveAsFileRef.current();
+        else saveFileRef.current();
       }
     };
 
@@ -263,6 +271,9 @@ function AppShellContent({
           onContextualRefine={handleContextualRefineWrapper}
           onResetStats={resetSessionStats}
           onOpenFile={openFile}
+          memoryCandidates={memoryCandidates}
+          onConfirmMemoryCandidates={confirmMemoryCandidates}
+          onDismissMemoryCandidates={dismissMemoryCandidates}
         />
       </Suspense>
 

@@ -16,6 +16,7 @@
     "devTools": "Developer tools",
     "import": "Import PO File",
     "save": "Save",
+    "saveHint": "Save (Ctrl+S) · Save as (Ctrl+Shift+S or Shift+click)",
     "batchTranslate": "Batch Translate",
     "translating": "Translating…",
     "settings": "Settings"
@@ -41,10 +42,31 @@
     "discardTitle": "Discard unsaved library changes?",
     "discardDescription": "This library has unsaved changes. Closing will discard them."
   },
+  "library": {
+    "currentLanguageOnly": "Show only the current target language ({{language}})"
+  },
+  "memoryAdmission": {
+    "title": "Add phrases to memory",
+    "description": "Review the translations before adding them. Dismiss to keep them awaiting review and continue editing.",
+    "selectAll": "Select all",
+    "selectCandidate": "Select entry {{index}}: {{source}}",
+    "pendingCount": "{{count}} to review",
+    "confirm": "Confirm and learn",
+    "cancel": "Not now",
+    "selectedCount": "{{count}} selected",
+    "empty": "No eligible phrases",
+    "failed": "Could not learn translations: {{error}}",
+    "changed": "Changed entries were removed from the candidates. Review the remaining entries before trying again."
+  },
   "entryList": {
-    "compact": { "untranslated": "Pending", "needsReview": "Review", "translated": "Done" },
+    "compact": {
+      "untranslated": "Pending",
+      "needsReview": "Review",
+      "translated": "Done"
+    },
     "batchActions": "Batch actions",
-    "refineSelected": "Refine selected (Ctrl+Shift+R)",
+    "refineSelected": "Retranslate selected (Ctrl+Shift+R)",
+    "retranslateDescription": "Retranslate selected entries awaiting review, bypass memory and refer to neighboring translations. Normal translation already includes PO context and comments. Review the new results before confirming.",
     "filterStatus": "Filter by translation status",
     "total": "Total: {{count}}",
     "selected": "({{count}} selected)",
@@ -55,7 +77,14 @@
     "confirmSelected": "Confirm Selected",
     "translateSelected": "Translate Selected",
     "shortcuts": "Ctrl+A Select All | Ctrl+C Copy | Esc Cancel",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "title": "Translation entries",
+    "copied": "Copied {{count}} translation entries to the clipboard",
+    "refining": "Retranslating {{count}} entries",
+    "copied_one": "Copied {{count}} translation entry to the clipboard",
+    "copied_other": "Copied {{count}} translation entries to the clipboard",
+    "refining_one": "Retranslating {{count}} entry",
+    "refining_other": "Retranslating {{count}} entries"
   },
   "editor": {
     "context": "Context",
@@ -70,10 +99,10 @@
   },
   "aiWorkspace": {
     "configureService": "Translation service not configured",
-    "session": "Session statistics",
-    "cumulative": "Cumulative statistics",
+    "session": "Current file · Activity",
+    "cumulative": "All-time activity",
     "noStats": "No statistics yet",
-    "resetConfirm": "Reset cumulative statistics?",
+    "resetConfirm": "Clear current-file and all-time activity? Translations and memory will be kept.",
     "cachePricing": "The current catalog model lists cache support, with cache reads about {{savings}}% below regular input prices. Actual hits depend on the service.",
     "description": "Translation, memory and quality",
     "readyTitle": "Ready when you are",
@@ -82,21 +111,31 @@
     "terms": "Glossary",
     "memoryDescription": "Reuse reviewed translations",
     "termsDescription": "Keep names and terms consistent",
-    "title": "AI Workspace",
+    "title": "Translation assistant",
     "translating": "Translating…",
     "memory": "Memory",
     "currentBatch": "Current Batch - Efficiency",
-    "memoryHits": "Memory Hits",
-    "deduplication": "Deduplication",
-    "aiTranslated": "AI-translated entries",
-    "tmLearned": "Confirmed to memory",
-    "tokenUsage": "Token Usage",
+    "memoryHits": "Memory reuse",
+    "deduplication": "Duplicate reuse",
+    "aiTranslated": "AI translated",
+    "tmLearned": "Added to memory",
+    "tokenUsage": "Token usage",
     "input": "Input",
     "output": "Output",
     "total": "Total",
     "estimatedCost": "Estimated Cost",
     "efficiency": "Avoided repeated AI translation for {{count}} entries through memory and deduplication",
-    "reset": "Reset"
+    "reset": "Reset all activity",
+    "sessionScope": "Since opening this file. Resets on file or target-language changes.",
+    "processingScope": "Counts processing results since this file was opened. Translating an entry again counts again; these are separate from the entry statuses on the left. Added to memory counts translations learned after manual confirmation.",
+    "cumulativeScope": "Includes previous files and persists after closing the app. Translating an entry again counts again.",
+    "entriesUnit": "items",
+    "entriesUnit_one": "item",
+    "entriesUnit_other": "items",
+    "partialEstimate": "Priced requests only",
+    "estimateBasis": "Catalog rates in USD, excluding time-based discounts. Your provider bill is authoritative.",
+    "efficiency_one": "Avoided repeated AI translation for {{count}} entry through memory and deduplication",
+    "efficiency_other": "Avoided repeated AI translation for {{count}} entries through memory and deduplication"
   },
   "memoryManager": {
     "loadFailed": "Could not load translation memory. Check the library file format.",
@@ -127,6 +166,7 @@
   },
   "settings": {
     "title": "Settings",
+    "description": "Configure translation behavior and workspace preferences.",
     "apiKey": "API Key",
     "apiKeyPlaceholder": "Enter Moonshot API Key",
     "model": "Translation Model",
@@ -161,8 +201,21 @@
     },
     "appearance": {
       "title": "Appearance settings",
+      "description": "Choose how the app looks and which language it uses.",
       "language": "App language",
-      "theme": "Theme mode"
+      "languageHelp": "Change the language used throughout the app.",
+      "theme": "Theme mode",
+      "themeHelp": "Follow the system setting or choose a fixed theme."
+    },
+    "systemPrompt": {
+      "title": "System prompt",
+      "description": "Define the behavior and style guidance used before each translation.",
+      "label": "Prompt content",
+      "placeholder": "Enter the system prompt…",
+      "required": "Enter a system prompt",
+      "reset": "Reset to default",
+      "saveFailed": "Failed to save the system prompt",
+      "resetFailed": "Failed to reset the system prompt"
     }
   },
   "common": {
@@ -176,14 +229,15 @@
     "warning": "Warning",
     "error": "Error",
     "success": "Success",
-    "retry": "Retry"
+    "retry": "Retry",
+    "loading": "Loading…"
   },
   "workspace": {
     "list": {
       "selected": "Selected",
       "batchTranslate": "Translate selected entries ({{count}} items)",
       "batchConfirm": "Confirm selected entries ({{count}} items)",
-      "batchRefine": "Refine selected entries ({{count}} items)",
+      "batchRefine": "Retranslate selected entries ({{count}} items)",
       "region": "{{title}} list ({{count}} items)",
       "count": "{{count}} items",
       "items": "{{title}} entries",
@@ -192,7 +246,19 @@
       "remove": "Remove",
       "sourceAI": "AI",
       "confirmItem": "Confirm translation {{index}}",
-      "itemLabel": "Item {{index}}: {{status}}"
+      "itemLabel": "Item {{index}}: {{status}}",
+      "batchTranslate_one": "Translate selected entry ({{count}} item)",
+      "batchTranslate_other": "Translate selected entries ({{count}} items)",
+      "batchConfirm_one": "Confirm selected entry ({{count}} item)",
+      "batchConfirm_other": "Confirm selected entries ({{count}} items)",
+      "batchRefine_one": "Retranslate selected entry ({{count}} item)",
+      "batchRefine_other": "Retranslate selected entries ({{count}} items)",
+      "region_one": "{{title}} list ({{count}} item)",
+      "region_other": "{{title}} list ({{count}} items)",
+      "count_one": "{{count}} item",
+      "count_other": "{{count}} items",
+      "confirmAll_one": "Confirm {{title}} ({{count}} item)",
+      "confirmAll_other": "Confirm all {{title}} ({{count}} items)"
     },
     "editor": {
       "region": "Translation editor",
@@ -223,7 +289,11 @@
       "translated": "Translated",
       "untranslated": "Untranslated",
       "toolbar": "Editor toolbar",
-      "translationEditor": "Translation editor"
+      "translationEditor": "Translation editor",
+      "entryNumber": "Entry {{index}}",
+      "confirmShort": "Confirm",
+      "charCount_one": "{{count}} character",
+      "charCount_other": "{{count}} characters"
     },
     "entryCount": "{{count}} entries",
     "title": "Translation workspace",
@@ -247,7 +317,9 @@
     "resizeList": "Resize entry list",
     "editorHint": "Context first. Every word considered.",
     "file": "File",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "entryCount_one": "{{count}} entry",
+    "entryCount_other": "{{count}} entries"
   },
   "messages": {
     "saveSuccess": "Saved successfully",
@@ -295,7 +367,11 @@
     "notificationDisabled": "disabled",
     "notificationPermissionGranted": "Notification permission granted",
     "notificationPermissionDenied": "Notification permission denied",
-    "logSettingsSaved": "Log settings saved"
+    "logSettingsSaved": "Log settings saved",
+    "memoryImported_one": "Imported {{count}} memory entry",
+    "memoryImported_other": "Imported {{count}} memory entries",
+    "builtinLoaded_one": "Built-in library loaded, {{count}} phrase added",
+    "builtinLoaded_other": "Built-in library loaded, {{count}} phrases added"
   },
   "errors": {
     "invalidPluralForms": "Valid Plural-Forms metadata is required to translate plural entries.",
@@ -331,7 +407,17 @@
       "clearLogs": "Failed to clear backend logs",
       "frontendLogs": "Failed to load frontend logs",
       "promptLogs": "Failed to load prompt logs",
-      "clearPromptLogs": "Failed to clear prompt logs"
+      "clearPromptLogs": "Failed to clear prompt logs",
+      "providerModels": "Failed to load provider models",
+      "modelInfo": "Failed to load model information",
+      "estimateCost": "Failed to estimate cost",
+      "calculateCost": "Failed to calculate cost",
+      "providers": "Failed to load providers",
+      "allModels": "Failed to load all models",
+      "findProvider": "Failed to find model provider",
+      "getSystemPrompt": "Failed to load system prompt",
+      "setSystemPrompt": "Failed to save system prompt",
+      "resetSystemPrompt": "Failed to reset system prompt"
     }
   },
   "errorBoundary": {
@@ -373,7 +459,41 @@
     "summaryVersion": "Style summary · {{language}} · v{{version}}",
     "summaryDate": "Based on {{count}} terms · Updated {{date}}",
     "empty": "No terms yet",
-    "emptyHelp": "When confirming a manual revision in the editor, you can add the difference to the glossary."
+    "emptyHelp": "When confirming a manual revision in the editor, you can add the difference to the glossary.",
+    "count_one": "{{count}} term",
+    "count_other": "{{count}} terms",
+    "summaryDate_one": "Based on {{count}} term · Updated {{date}}",
+    "summaryDate_other": "Based on {{count}} terms · Updated {{date}}"
+  },
+  "termConfirm": {
+    "exactTitle": "Translation change detected",
+    "exactDescription": "Your revision differs substantially from the AI translation and can be added to the glossary as an exact match.",
+    "termTitle": "Terminology preference detected",
+    "termDescription": "Terminology preference: {{ai}} → {{user}}",
+    "styleTitle": "Style adjustment detected",
+    "styleDescription": "This appears to be a small style adjustment. Consider collecting more examples before adding it to the glossary.",
+    "changedTitle": "Change detected",
+    "changedDescription": "You revised the translation. Would you like to remember this preference?",
+    "applyOnce": "Apply once",
+    "addToLibrary": "Add to glossary",
+    "sourceLabel": "Source:",
+    "aiLabel": "AI translation:",
+    "userLabel": "Your revision:",
+    "comparisonTitle": "Term comparison",
+    "aiTermLabel": "AI wording:",
+    "userTermLabel": "Preferred wording:",
+    "lowConfidenceTitle": "Note",
+    "lowConfidenceDescription": "This change has low confidence and may not be suitable for the glossary. You can apply it only this time.",
+    "reuseHint": "When added to the glossary, your wording is preferred for the same source text."
+  },
+  "fileDialogs": {
+    "importPo": "Import PO file",
+    "savePo": "Save PO file",
+    "poFiles": "PO files",
+    "allFiles": "All files",
+    "importMemory": "Import translation memory",
+    "exportMemory": "Export translation memory",
+    "jsonFiles": "JSON files"
   },
   "notifications": {
     "loadFailed": "Could not load notification settings. Please retry.",
@@ -415,8 +535,8 @@
     "proxyHost": "Proxy host",
     "proxyPort": "Proxy port",
     "knownPriceEstimate": "Estimate from known prices",
-    "unpricedRequests": "{{count}} requests could not be priced",
-    "costUnknown": "Cost unknown",
+    "unpricedRequests": "{{count}} requests missing pricing",
+    "costUnknown": "No pricing",
     "priceUnknown": "Price unavailable",
     "title": "AI model settings",
     "description": "Manage APIs and models by provider, then choose a default model for translation.",
@@ -457,6 +577,50 @@
     "testModel": "Test model",
     "clearKey": "Clear the saved key",
     "discovered": "Discovered {{count}} models",
-    "connected": "Connected ({{ms}} ms)"
+    "connected": "Connected ({{ms}} ms)",
+    "unpricedRequests_one": "{{count}} request missing pricing",
+    "unpricedRequests_other": "{{count}} requests missing pricing",
+    "discovered_one": "Discovered {{count}} model",
+    "discovered_other": "Discovered {{count}} models"
+  },
+  "emptyState": {
+    "title": {
+      "noFile": "No file open",
+      "noEntries": "No editable entries",
+      "columnEmpty": "No entries in this group",
+      "default": "Nothing here yet",
+      "selectEntry": "Select an entry"
+    },
+    "description": {
+      "noFile": "Import a PO file to start translating.",
+      "noEntries": "Check the file contents or import another PO file.",
+      "columnEmpty": "Choose another group to view entries.",
+      "default": "Content will appear here when it is ready.",
+      "selectEntry": "Select an entry on the left to review its source, context and translation."
+    },
+    "columns": {
+      "untranslated": {
+        "title": "No untranslated entries",
+        "description": "Switch to Review to check the generated translations."
+      },
+      "needsReview": {
+        "title": "Nothing to review",
+        "description": "Generated or reused translations appear here first. Confirm them to move them to Done."
+      },
+      "translated": {
+        "title": "No translated entries yet",
+        "description": "Confirmed translations will appear here."
+      }
+    },
+    "shortcuts": {
+      "header": "Keyboard shortcuts",
+      "switchEntry": "Switch entry",
+      "confirmEdit": "Confirm edit",
+      "nextField": "Next field",
+      "cancelEdit": "Cancel edit",
+      "openFile": "Open file",
+      "saveFile": "Save file",
+      "saveTranslation": "Confirm translation"
+    }
   }
 }

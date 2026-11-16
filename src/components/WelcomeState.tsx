@@ -3,7 +3,7 @@ import {
   ArrowRightOutlined,
   FileTextOutlined,
   FolderOpenOutlined,
-  BulbOutlined,
+  DatabaseOutlined,
   AuditOutlined,
   GlobalOutlined,
 } from '@ant-design/icons';
@@ -31,7 +31,7 @@ export function WelcomeState({ onOpenFile }: { onOpenFile?: () => void }) {
         <div className={styles.features}>
           {[
             { key: 'contextFeature', icon: <GlobalOutlined /> },
-            { key: 'memoryFeature', icon: <BulbOutlined /> },
+            { key: 'memoryFeature', icon: <DatabaseOutlined /> },
             { key: 'reviewFeature', icon: <AuditOutlined /> },
           ].map(({ key, icon }) => (
             <span key={key}>

@@ -1,200 +1,118 @@
 .container {
   height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  outline: none;
-  background: var(--color-bgPrimary);
+  background: var(--color-bgSecondary);
+  font-family: var(--body-font);
 }
-
 .header {
-  padding: var(--space-4);
-  border-bottom: 1px solid var(--color-borderSecondary);
-  background: var(--color-bgPrimary);
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  flex-shrink: 0;
+  justify-content: space-between;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: var(--space-2);
 }
-
 .headerText {
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-textPrimary);
-  white-space: nowrap;
-  flex-shrink: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-textSecondary);
 }
-
 .headerActions {
   display: flex;
-  gap: var(--space-2);
-  align-items: center;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
 }
-
 .shortcutHint {
   font-size: var(--font-size-xs);
   color: var(--color-textTertiary);
-  margin-left: var(--space-2);
 }
-
 .progressContainer {
   padding: var(--space-2) var(--space-4);
-  background: var(--color-bgPrimary);
   flex-shrink: 0;
 }
-
 .columnsContainer {
   flex: 1;
   height: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  min-height: 0;
 }
-
 .statusFilters {
-  padding: 12px 12px 6px;
+  padding: 0 var(--space-3) var(--space-3);
 }
 .statusFilters :global(.ant-segmented) {
-  background: var(--color-bgSecondary);
   padding: 3px;
 }
 .statusFilters :global(.ant-segmented-item-label) {
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 0 5px;
 }
 .filterLabel {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
+.filterText,
 .filterCount {
   font-size: var(--font-size-xs);
+}
+.filterCount {
   font-variant-numeric: tabular-nums;
   color: var(--color-textTertiary);
 }
-.filterText {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-}
-
-.column {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  min-height: 0;
-  flex: none;
-}
-
-.resizeHandle {
-  position: absolute;
-  right: -3px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
-  background-color: transparent;
-  z-index: 10;
-}
-
-/* ============================================
-   VirtualColumn styles
-   ============================================ */
-
 .virtualColumnContainer {
-  width: 100%;
   flex: 1;
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  background-color: var(--color-bgPrimary);
-}
-
-/* 列标题样式 */
-.columnHeader {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-bgPrimary);
-  border-bottom: 1px solid var(--color-borderSecondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-textPrimary);
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 38px;
-  flex-shrink: 0;
-  box-shadow: none;
+  flex-direction: column;
+  overflow: hidden;
 }
-
+.columnHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  min-height: 38px;
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-textSecondary);
+}
 .columnHeaderLeft {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  white-space: nowrap;
-  overflow: hidden;
+  min-width: 0;
 }
-
-/* 状态指示器 - 圆点 */
-.columnHeaderLeft .ant-badge {
-  display: flex;
-  align-items: center;
-}
-
-.columnHeaderLeft .ant-badge-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px var(--color-bgTertiary),
-    0 0 8px currentColor;
-}
-
-/* 计数徽章 */
 .countBadge {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-normal);
   color: var(--color-textTertiary);
-  background-color: var(--color-bgSecondary);
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-  border: 1px solid var(--color-borderSecondary);
-  font-family: var(--mono-font);
+  font-variant-numeric: tabular-nums;
 }
-
-/* 列操作按钮 */
 .columnActions {
   display: flex;
   gap: var(--space-2);
 }
-
 .actionButton {
   font-size: var(--font-size-xs);
   padding: 0;
   height: auto;
   white-space: nowrap;
-  flex-shrink: 0;
-  font-weight: var(--font-weight-medium);
 }
-
 .scrollContainer {
   flex: 1;
-  width: 100%;
+  min-height: 0;
   overflow: auto;
   position: relative;
+  padding: 0 var(--space-2);
 }
-
-/* ============================================
-   Virtual Item styles - 增强版
-   ============================================ */
-
 .virtualItem {
   position: absolute;
   top: 0;
@@ -202,194 +120,108 @@
   width: 100%;
   padding: var(--space-2) var(--space-3);
   cursor: pointer;
-  background-color: var(--color-bgPrimary);
-  border-bottom: 1px solid var(--color-borderSecondary);
-  border-left: 2px solid transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-textPrimary);
   user-select: none;
-  box-sizing: border-box;
   overflow: hidden;
-  transition: background-color var(--duration-fast) var(--ease-out);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
-
-/* 悬停效果 - 现代化 */
 .virtualItem:hover {
-  background-color: var(--color-hoverBg);
+  background: var(--color-hoverBg);
 }
-
-/* 选中状态 - 增强 */
-.virtualItem.selected {
-  border-left-color: var(--color-brandPrimary);
-  background-color: var(--color-selectedBg);
-  box-shadow: inset 2px 0 0 var(--color-brandPrimary);
-}
-
-/* 状态颜色标记 */
-.virtualItem.untranslated {
-  border-left-color: var(--color-statusUntranslated);
-}
-
-.virtualItem.needsReview {
-  border-left-color: var(--color-statusNeedsReview);
-}
-
-.virtualItem.translated {
-  border-left-color: var(--color-statusTranslated);
-}
-
-/* 当前激活项 */
+.virtualItem.selected,
 .virtualItem.current {
-  background-color: var(--color-selectedBg);
+  background: var(--color-selectedBg);
+  border-color: color-mix(in srgb, var(--color-brandPrimary) 25%, transparent);
 }
-
-.virtualItem.justUpdated {
-  animation: highlight-flash 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+.virtualItem.current::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-brandPrimary);
 }
-
-@keyframes highlight-flash {
-  0% {
-    background-color: var(--color-activeBg);
-    transform: translateX(0) scale(1);
-    box-shadow: 0 0 0 0 var(--color-flashGlow);
-  }
-  25% {
-    background-color: var(--color-activeBg);
-    transform: translateX(4px) scale(1.01);
-    box-shadow: 0 0 12px 2px var(--color-flashGlowSoft);
-  }
-  50% {
-    background-color: var(--color-selectedBg);
-    transform: translateX(2px) scale(1.005);
-  }
-  100% {
-    background-color: transparent;
-    transform: translateX(0) scale(1);
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-/* 焦点样式 - 无障碍支持 */
 .virtualItem:focus-visible {
   outline: 2px solid var(--color-brandPrimary);
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 2px var(--color-brandPrimary);
 }
-
-/* 元信息区域 */
 .virtualItemMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 16px;
+  margin-bottom: var(--space-1);
   font-size: var(--font-size-xs);
   color: var(--color-textTertiary);
-  margin-bottom: var(--space-1);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 16px;
 }
-
 .indexLabel {
-  font-family: var(--mono-font);
   font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
 }
-
-/* 翻译来源徽章 - 药丸形状 */
+.entryContext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: auto;
+  max-width: 65%;
+}
+.stateDot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+  background: var(--color-statusUntranslated);
+}
+.needsReview .stateDot {
+  background: var(--color-statusNeedsReview);
+}
+.translated .stateDot {
+  background: var(--color-statusTranslated);
+}
 .sourceBadge {
-  font-size: 11px;
-  padding: 2px 5px;
+  font-size: var(--font-size-xs);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
   white-space: nowrap;
-  font-weight: var(--font-weight-semibold);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  line-height: 1.2;
-  box-shadow: none;
-  letter-spacing: 0.02em;
+  line-height: 1.3;
 }
-
-/* 原文和译文文字 */
 .msgidText {
-  font-size: var(--font-size-base);
-  line-height: 1.4;
-  margin-bottom: var(--space-1);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  margin-bottom: 2px;
   font-weight: var(--font-weight-medium);
 }
-
 .msgstrText {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  padding-right: 40px;
   color: var(--color-textSecondary);
 }
-
-/* 确认按钮容器 */
 .confirmButtonWrapper {
   position: absolute;
-  right: var(--space-3);
+  right: var(--space-2);
   bottom: var(--space-2);
 }
-
-/* ============================================
-   选中行操作栏
-   ============================================ */
-
 .selectionActions {
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
   align-items: center;
-  padding: var(--space-1) 0;
+  gap: var(--space-2);
 }
-
 .selectionActions button {
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
 }
-
-/* ============================================
-   空状态样式
-   ============================================ */
-
 .emptyState {
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-content: center;
   padding: var(--space-6) var(--space-4);
-  background-color: var(--color-bgPrimary);
-}
-
-/* ============================================
-   全局过渡动画
-   ============================================ */
-
-.container,
-.header,
-.headerText,
-.shortcutHint,
-.progressContainer,
-.virtualColumnContainer,
-.columnHeader,
-.countBadge,
-.scrollContainer,
-.emptyState,
-.virtualItem,
-.virtualItemMeta,
-.indexLabel,
-.sourceBadge,
-.msgidText,
-.msgstrText {
-  transition:
-    background-color var(--duration-base) var(--ease-out),
-    color var(--duration-base) var(--ease-out),
-    border-color var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out),
-    transform 200ms var(--ease-out);
-}
-
-/* ============================================
-   减少动画偏好支持
-   ============================================ */
-
-@media (prefers-reduced-motion: reduce) {
-  .virtualItem {
-    transition: none !important;
-    transform: none !important;
-  }
 }

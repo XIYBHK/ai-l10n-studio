@@ -1,14 +1,12 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Dropdown, Tooltip, Typography } from 'antd';
-import type { MenuProps } from 'antd';
+import { Tooltip, Typography } from 'antd';
 import {
   ArrowRightOutlined,
   BugOutlined,
-  BulbFilled,
-  BulbOutlined,
+  ApiOutlined,
   FileAddOutlined,
-  GlobalOutlined,
-  MoreOutlined,
+  MoonOutlined,
+  SunOutlined,
   SaveOutlined,
   SettingOutlined,
   StopOutlined,
@@ -24,6 +22,7 @@ import { createModuleLogger } from '../utils/logger';
 import { ActionButton } from './ui';
 import { LanguageSelector } from './LanguageSelector';
 import styles from './MenuBar.module.css';
+import studioMark from '../../assets/icon/studio.svg';
 const { Text } = Typography;
 const log = createModuleLogger('MenuBar');
 interface MenuBarProps {
@@ -76,32 +75,15 @@ export const MenuBar = memo(function MenuBar({
     },
     [onTargetLanguageChange]
   );
-  const fileMenu: MenuProps['items'] = [
-    { key: 'open', icon: <FileAddOutlined />, label: t('menu.import'), onClick: onOpenFile },
-    { type: 'divider' },
-    {
-      key: 'save',
-      icon: <SaveOutlined />,
-      label: t('menu.save'),
-      disabled: !hasEntries,
-      onClick: onSaveFile,
-    },
-    {
-      key: 'saveAs',
-      icon: <SaveOutlined />,
-      label: t('menu.saveAs'),
-      disabled: !hasEntries,
-      onClick: onSaveAsFile,
-    },
-  ];
   const themeLabel = isDarkMode ? t('theme.light') : t('theme.dark');
   return (
     <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
       <div className={styles.brand}>
-        <span className={styles.brandMark} aria-hidden="true">
-          <GlobalOutlined />
+        <img className={styles.brandMark} src={studioMark} alt="" />
+        <span className={styles.brandName}>
+          <strong>{isCompact ? t('app.nameShort') : t('app.name')}</strong>
+          <small>{t('workspace.eyebrow')}</small>
         </span>
-        <span className={styles.brandName}>{isCompact ? t('app.nameShort') : t('app.name')}</span>
       </div>
       {hasEntries && (
         <div className={styles.language}>
@@ -121,9 +103,27 @@ export const MenuBar = memo(function MenuBar({
       <div className={styles.spacer} />
       {!activeAIConfig && (
         <Tooltip title={t('menu.configureAI')}>
-          <BulbFilled className={styles.warning} aria-label={t('menu.configureAI')} />
+          <ActionButton
+            variant="text"
+            size="small"
+            icon={<ApiOutlined />}
+            className={styles.warning}
+            onClick={onSettings}
+            aria-label={t('menu.configureAI')}
+          />
         </Tooltip>
       )}
+      <Tooltip title={t('menu.import')}>
+        <ActionButton
+          variant="text"
+          size="small"
+          icon={<FileAddOutlined />}
+          onClick={onOpenFile}
+          aria-label={t('menu.import')}
+        >
+          {isCompact ? null : t('menu.import')}
+        </ActionButton>
+      </Tooltip>
       <Tooltip title={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}>
         <ActionButton
           className={styles.translate}
@@ -138,22 +138,25 @@ export const MenuBar = memo(function MenuBar({
           {isCompact ? null : isTranslating ? t('menu.translating') : t('menu.batchTranslate')}
         </ActionButton>
       </Tooltip>
-      <Dropdown menu={{ items: fileMenu }} trigger={['click']} placement="bottomRight">
+      <Tooltip title={t('menu.saveHint')}>
         <ActionButton
           variant="ghost"
           size="small"
-          icon={isCompact ? <MoreOutlined /> : <SaveOutlined />}
-          aria-label={t('menu.fileActions')}
+          icon={<SaveOutlined />}
+          onClick={(event) => (event.shiftKey ? onSaveAsFile() : onSaveFile())}
+          disabled={!hasEntries}
+          data-testid="menu-save-button"
+          aria-label={t('menu.save')}
         >
-          {isCompact ? null : t('menu.file')}
+          {isCompact ? null : t('menu.save')}
         </ActionButton>
-      </Dropdown>
+      </Tooltip>
       <div className={styles.actions}>
         <Tooltip title={themeLabel}>
           <ActionButton
             variant="text"
             size="small"
-            icon={isDarkMode ? <BulbFilled /> : <BulbOutlined />}
+            icon={isDarkMode ? <SunOutlined /> : <MoonOutlined />}
             onClick={toggleTheme}
             data-testid="menu-theme-toggle"
             aria-label={themeLabel}

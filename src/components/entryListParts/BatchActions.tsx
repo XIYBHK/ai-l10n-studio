@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from 'antd';
+import { Button, Tooltip } from 'antd';
 import { CheckOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { POEntry } from '../../types/tauri';
 import { getBatchActionAriaLabel } from '../../utils/accessibility';
@@ -51,16 +51,18 @@ export const BatchActions = memo(function BatchActions({
           >
             {t('entryList.confirmSelected')}
           </Button>
-          <Button
-            type="default"
-            size="small"
-            onClick={onContextualRefine}
-            icon={<ThunderboltOutlined />}
-            disabled={isTranslating}
-            aria-label={getBatchActionAriaLabel('refine', selectedIndices.length)}
-          >
-            {t('entryList.refineSelected')}
-          </Button>
+          <Tooltip title={t('entryList.retranslateDescription')}>
+            <Button
+              type="default"
+              size="small"
+              onClick={onContextualRefine}
+              icon={<ThunderboltOutlined />}
+              disabled={isTranslating}
+              aria-label={getBatchActionAriaLabel('refine', selectedIndices.length)}
+            >
+              {t('entryList.refineSelected')}
+            </Button>
+          </Tooltip>
         </>
       )}
       {hasUntranslated && (

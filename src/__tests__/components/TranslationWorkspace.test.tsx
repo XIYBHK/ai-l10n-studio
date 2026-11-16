@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TranslationWorkspace } from '../../components/TranslationWorkspace';
 import { useTranslationStore } from '../../store/useTranslationStore';
@@ -7,6 +7,7 @@ import type { POEntry } from '../../types/tauri';
 
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: vi.fn(({ count }: { count: number }) => ({
+    scrollToIndex: vi.fn(),
     getTotalSize: () => count * 80,
     getVirtualItems: () =>
       Array.from({ length: count }, (_, index) => ({
@@ -108,6 +109,54 @@ const renderWorkspace = (overrides: Partial<Parameters<typeof TranslationWorkspa
 describe('TranslationWorkspace', () => {
   beforeEach(() => {
     useTranslationStore.getState().reset();
+  });
+
+  it('unifies real keyboard and toolbar navigation across status groups without stealing editor focus', async () => {
+    const user = userEvent.setup();
+    useTranslationStore.getState().setEntries(entries);
+    useTranslationStore.getState().setCurrentEntry(entries[0]);
+    function StatefulWorkspace() {
+      const currentEntries = useTranslationStore((state) => state.entries);
+      const currentEntry = useTranslationStore((state) => state.currentEntry);
+      const selectEntry = useTranslationStore((state) => state.setCurrentEntry);
+      return (
+        <TranslationWorkspace
+          entries={currentEntries}
+          currentEntry={currentEntry}
+          isTranslating={false}
+          progress={0}
+          currentFilePath="test.po"
+          onEntrySelect={selectEntry}
+          onConfirmEntries={vi.fn().mockResolvedValue(undefined)}
+          onTranslateSelected={vi.fn()}
+          onContextualRefine={vi.fn()}
+          onResetStats={vi.fn()}
+        />
+      );
+    }
+    renderWithProviders(<StatefulWorkspace />);
+    await user.click(screen.getByRole('listitem'));
+    for (const expectedIndex of [1, 2]) {
+      await user.keyboard('{Control>}{ArrowDown}{/Control}');
+      await waitFor(() => expect(useTranslationStore.getState().currentIndex).toBe(expectedIndex));
+      const row = screen.getByRole('listitem');
+      expect(row).toHaveAttribute('data-global-index', String(expectedIndex));
+      expect(row).toHaveAttribute('aria-selected', 'true');
+      await waitFor(() => expect(row).toHaveFocus());
+    }
+    const editor = screen.getByRole('textbox', { name: '译文编辑' });
+    await user.click(editor);
+    await user.keyboard('{Control>}{ArrowUp}{/Control}');
+    expect(useTranslationStore.getState().currentIndex).toBe(1);
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
+    expect(editor).toHaveFocus();
+    const previous = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
+    await user.click(previous);
+    expect(useTranslationStore.getState().currentIndex).toBe(0);
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('listitem'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'false');
   });
 
   it('offers file import before a document is opened', async () => {

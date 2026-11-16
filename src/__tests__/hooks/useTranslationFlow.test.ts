@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   getDefaultTargetLanguage: vi.fn(),
   mutate: vi.fn(),
   askTargetDocument: vi.fn(),
+  confirm: vi.fn(),
 }));
 vi.mock('swr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('swr')>()),
@@ -86,6 +87,7 @@ describe('useTranslationFlow document boundaries', () => {
     mocks.cancelTranslation.mockResolvedValue(undefined);
     mocks.cancelAndWait.mockResolvedValue(undefined);
     mocks.askTargetDocument.mockResolvedValue(true);
+    mocks.confirm.mockReset().mockResolvedValue(0);
   });
 
   it('ignores a stale parse and saves the complete newer document', async () => {
@@ -182,6 +184,7 @@ describe('useTranslationFlow document boundaries', () => {
 
   it('accounts for contextual refinement using its generated result statistics', async () => {
     const doc = document('File');
+    doc.entries[0].comments = ['Toolbar label'];
     useTranslationStore.getState().setDocument(doc, 'refine.po');
     useTranslationStore.getState().updateEntry(0, { needsReview: true, msgstr: 'Old translation' });
     const stats: TranslationStats = {
@@ -207,7 +210,11 @@ describe('useTranslationFlow document boundaries', () => {
     await act(() => result.current.handleContextualRefine([0]));
     expect(result.current.entries[0].msgstr).toBe('Fichier');
     expect(useSessionStore.getState().sessionStats).toEqual(stats);
-    expect(mocks.translateBatch.mock.calls[0][3][0].msgctxt).toContain('menu');
+    expect(mocks.translateBatch.mock.calls[0][3][0]).toMatchObject({
+      msgctxt: 'menu',
+      comment: 'Toolbar label',
+      context: JSON.stringify(['menu', ['Toolbar label']]),
+    });
     expect(mocks.mutate).toHaveBeenCalledWith('translation_memory');
     expect(mocks.mutate).toHaveBeenCalledWith('term_library');
   });
@@ -234,8 +241,123 @@ describe('useTranslationFlow document boundaries', () => {
   });
 });
 vi.mock('../../services/documentActions', () => ({
-  confirmDocumentEntries: vi.fn().mockResolvedValue(false),
+  confirmDocumentEntries: mocks.confirm,
 }));
+
+describe('post-translation memory admission', () => {
+  const stats: TranslationStats = {
+    total: 1,
+    tm_hits: 0,
+    deduplicated: 0,
+    ai_translated: 1,
+    tm_learned: 0,
+    token_stats: {
+      input_tokens: 1,
+      output_tokens: 1,
+      total_tokens: 2,
+      cost: 0,
+      unpriced_requests: 1,
+    },
+  };
+  function setup(cancelled = false, source: 'ai' | 'tm' = 'ai') {
+    useTranslationStore.getState().reset();
+    useSessionStore.getState().resetSessionStats();
+    useSessionStore.getState().setTranslating(false);
+    useTranslationStore.getState().setDocument(document('Open'), 'phrase.po');
+    mocks.confirm.mockReset().mockResolvedValue(1);
+    mocks.translateBatch.mockImplementation(async (_inputs, _language, callbacks) => {
+      const items = [{ index: 0, translation: 'Ouvrir', source }];
+      callbacks.onItems(items);
+      callbacks.onStats(stats);
+      return { task_id: 1, items, cancelled, stats };
+    });
+    return renderHook(useTranslationFlow, { wrapper: TestProviders });
+  }
+  it('offers AI phrases without learning until explicitly confirmed', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    expect(result.current.memoryCandidates).toMatchObject([
+      { source: 'Open', translation: 'Ouvrir', language: 'fr', context: 'menu' },
+    ]);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    await act(() => result.current.confirmMemoryCandidates([0]));
+    expect(mocks.confirm).toHaveBeenCalledWith([0]);
+    expect(result.current.memoryCandidates).toEqual([]);
+    expect(useSessionStore.getState().sessionStats.tm_learned).toBe(1);
+  });
+  it.each([
+    [true, 'ai'],
+    [false, 'tm'],
+  ] as const)('does not offer cancelled runs or TM hits (%s, %s)', async (cancelled, source) => {
+    const { result } = setup(cancelled, source);
+    await act(() => result.current.translateAll());
+    expect(result.current.memoryCandidates).toEqual([]);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(result.current.entries[0].needsReview).toBe(true);
+  });
+  it('cancels admission without confirming and removes it on a file switch', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    act(() => result.current.dismissMemoryCandidates());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(result.current.entries[0].needsReview).toBe(true);
+    useTranslationStore.getState().updateEntry(0, { msgstr: '' });
+    await act(() => result.current.translateAll());
+    act(() => useTranslationStore.getState().setDocument(document('New'), 'new.po'));
+    expect(result.current.memoryCandidates).toEqual([]);
+  });
+  it('rejects a candidate changed while the review panel was visible', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    act(() => useTranslationStore.getState().updateEntry(0, { msgstr: 'Edited' }));
+    await act(async () => {
+      await expect(result.current.confirmMemoryCandidates([0])).rejects.toThrow();
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(result.current.entries[0].msgstr).toBe('Edited');
+  });
+  it('removes candidates immediately when a draft is edited without committing it', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    act(() => useTranslationStore.getState().setDraft(0, null, 'Manual draft'));
+    expect(result.current.memoryCandidates).toEqual([]);
+    expect(result.current.entries[0].msgstr).toBe('Ouvrir');
+    expect(result.current.entries[0].needsReview).toBe(true);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+  it('keeps unchecked candidates and merges later translations into the pending queue', async () => {
+    const { result } = setup();
+    const doc = document('Open');
+    doc.entries = ['Open', 'Save', 'Close'].map((msgid) => ({ ...doc.entries[0], msgid }));
+    act(() => useTranslationStore.getState().setDocument(doc, 'queue.po'));
+    mocks.translateBatch.mockImplementation(async (inputs, _language, callbacks) => {
+      const items = inputs.map((input: { text: string }, index: number) => ({
+        index,
+        translation: `${input.text} translated`,
+        source: 'ai',
+      }));
+      callbacks.onItems(items);
+      return { task_id: 1, items, cancelled: false, stats };
+    });
+    await act(() => result.current.handleTranslateSelected([0, 1]));
+    expect(result.current.memoryCandidates.map((item) => item.entryIndex)).toEqual([0, 1]);
+    await act(() => result.current.confirmMemoryCandidates([0]));
+    expect(result.current.memoryCandidates.map((item) => item.entryIndex)).toEqual([1]);
+    await act(() => result.current.handleTranslateSelected([2]));
+    expect(result.current.memoryCandidates.map((item) => item.entryIndex)).toEqual([1, 2]);
+    expect(mocks.confirm).toHaveBeenCalledWith([0]);
+  });
+  it('keeps candidates when memory persistence fails', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    mocks.confirm.mockRejectedValueOnce(new Error('write failed'));
+    await act(async () => {
+      await expect(result.current.confirmMemoryCandidates([0])).rejects.toThrow('write failed');
+    });
+    expect(result.current.memoryCandidates).toHaveLength(1);
+    expect(result.current.entries[0].needsReview).toBe(true);
+  });
+});
 vi.mock('../../components/UnsavedDocumentDialog', () => ({
   askUnsavedDocument: vi.fn().mockResolvedValue('discard'),
   askTargetDocument: mocks.askTargetDocument,

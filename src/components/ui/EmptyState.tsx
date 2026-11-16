@@ -88,27 +88,27 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 'var(--space-8)',
+    padding: type === 'column-empty' ? 'var(--space-6) var(--space-4)' : 'var(--space-8)',
     textAlign: 'center',
     ...style,
   };
 
   const iconStyles: CSSProperties = {
-    fontSize: '64px',
+    fontSize: type === 'column-empty' ? '32px' : '64px',
     color: CSS_COLORS.textTertiary,
     marginBottom: 'var(--space-4)',
     opacity: 0.6,
   };
 
   const titleStyles: CSSProperties = {
-    fontSize: 'var(--font-size-lg)',
+    fontSize: type === 'column-empty' ? 'var(--font-size-sm)' : 'var(--font-size-lg)',
     fontWeight: 600,
     color: CSS_COLORS.textPrimary,
     marginBottom: 'var(--space-2)',
   };
 
   const descriptionStyles: CSSProperties = {
-    fontSize: 'var(--font-size-base)',
+    fontSize: type === 'column-empty' ? 'var(--font-size-xs)' : 'var(--font-size-base)',
     color: CSS_COLORS.textSecondary,
     marginBottom: action ? 'var(--space-4)' : undefined,
     maxWidth: '400px',

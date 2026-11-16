@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { POEntry } from '../types/tauri';
 import { useTranslationStore } from '../store/useTranslationStore';
 
@@ -19,14 +19,20 @@ export function useEntrySelection({
   onEntrySelect,
 }: UseEntrySelectionProps) {
   const revision = useTranslationStore((state) => state.documentRevision);
+  const currentIndex = useTranslationStore((state) => state.currentIndex);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
   const [lastClickedColumn, setLastClickedColumn] = useState<ColumnType | null>(null);
+  const observedCurrentIndex = useRef(currentIndex);
+  const mouseHandledIndex = useRef<number | null>(null);
 
   useEffect(() => {
     setSelectedIndices([]);
     setLastClickedIndex(null);
     setLastClickedColumn(null);
+    observedCurrentIndex.current = useTranslationStore.getState().currentIndex;
+    mouseHandledIndex.current = null;
+    // A new document resets selection; navigation within it is handled below.
   }, [revision]);
 
   const clearSelection = useCallback(() => {
@@ -34,6 +40,24 @@ export function useEntrySelection({
     setLastClickedIndex(null);
     setLastClickedColumn(null);
   }, []);
+
+  const selectSingle = useCallback((index: number, columnType: ColumnType) => {
+    setSelectedIndices([index]);
+    setLastClickedIndex(index);
+    setLastClickedColumn(columnType);
+  }, []);
+
+  useEffect(() => {
+    if (currentIndex === observedCurrentIndex.current) return;
+    observedCurrentIndex.current = currentIndex;
+    const handledByMouse = mouseHandledIndex.current === currentIndex;
+    mouseHandledIndex.current = null;
+    if (handledByMouse) return;
+    const column = (Object.keys(groupedEntries) as ColumnType[]).find((columnType) =>
+      groupedEntries[columnType].some(({ index }) => index === currentIndex)
+    );
+    if (column) selectSingle(currentIndex, column);
+  }, [currentIndex, groupedEntries, selectSingle]);
 
   const selectAll = useCallback(() => {
     if (activeColumn) {
@@ -68,20 +92,25 @@ export function useEntrySelection({
           const end = Math.max(lastIndexInColumn, currentIndexInColumn);
           const rangeKeys = columnIndices.slice(start, end + 1);
           setSelectedIndices(rangeKeys);
+          return;
         }
       }
+      selectSingle(index, columnType);
     },
-    [lastClickedIndex, lastClickedColumn, groupedEntries]
+    [lastClickedIndex, lastClickedColumn, groupedEntries, selectSingle]
   );
 
   const handleRowClick = useCallback(
     (record: POEntry, index: number, event: React.MouseEvent, columnType: ColumnType) => {
+      mouseHandledIndex.current = index;
       onEntrySelect(record);
 
       if (event.shiftKey) {
         selectRange(index, columnType);
       } else if (event.ctrlKey || event.metaKey) {
         toggleSelection(index);
+        setLastClickedIndex(index);
+        setLastClickedColumn(columnType);
       } else {
         setSelectedIndices([index]);
         setLastClickedIndex(index);
@@ -101,6 +130,7 @@ export function useEntrySelection({
     setSelectedIndices,
     toggleSelection,
     clearSelection,
+    selectSingle,
     selectAll,
     selectRange,
     isSelected,

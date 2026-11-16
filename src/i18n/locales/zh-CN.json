@@ -16,6 +16,7 @@
     "devTools": "开发者工具",
     "import": "导入PO文件",
     "save": "保存",
+    "saveHint": "保存 (Ctrl+S) · 另存为 (Ctrl+Shift+S 或 Shift+点击)",
     "batchTranslate": "批量翻译",
     "translating": "翻译中…",
     "settings": "设置"
@@ -41,10 +42,31 @@
     "discardTitle": "放弃库中的未保存修改？",
     "discardDescription": "当前库包含尚未保存的修改。关闭会丢弃这些修改。"
   },
+  "library": {
+    "currentLanguageOnly": "仅显示当前目标语言（{{language}}）"
+  },
+  "memoryAdmission": {
+    "title": "短语入库",
+    "description": "核对译文后选择入库。取消保留待确认，可以继续编辑。",
+    "selectAll": "全选",
+    "selectCandidate": "选择第 {{index}} 条：{{source}}",
+    "pendingCount": "待入库 {{count}}",
+    "confirm": "确认并入库",
+    "cancel": "暂不入库",
+    "selectedCount": "已选 {{count}} 条",
+    "empty": "暂无可入库的短语",
+    "failed": "入库失败：{{error}}",
+    "changed": "部分条目已变化，已从候选中移除；请重新核对其余条目。"
+  },
   "entryList": {
-    "compact": { "untranslated": "未翻译", "needsReview": "待确认", "translated": "已翻译" },
+    "compact": {
+      "untranslated": "未翻译",
+      "needsReview": "待确认",
+      "translated": "已翻译"
+    },
     "batchActions": "批量操作",
-    "refineSelected": "精翻选中 (Ctrl+Shift+R)",
+    "refineSelected": "重新翻译选中 (Ctrl+Shift+R)",
+    "retranslateDescription": "只重新翻译选中的待确认条目，绕过记忆库，并参考相邻译文。普通翻译已携带 PO 上下文和注释；重翻结果仍需审核。",
     "filterStatus": "按翻译状态筛选",
     "total": "共 {{count}} 条",
     "selected": "(已选 {{count}})",
@@ -55,7 +77,10 @@
     "confirmSelected": "确认已选中",
     "translateSelected": "翻译选中",
     "shortcuts": "Ctrl+A 全选 | Ctrl+C 复制 | Esc 取消",
-    "confirm": "确认"
+    "confirm": "确认",
+    "title": "翻译条目",
+    "copied": "已复制 {{count}} 条翻译条目到剪贴板",
+    "refining": "正在重新翻译 {{count}} 条译文"
   },
   "editor": {
     "context": "上下文",
@@ -70,10 +95,10 @@
   },
   "aiWorkspace": {
     "configureService": "尚未配置翻译服务",
-    "session": "本次会话统计",
-    "cumulative": "累计统计",
+    "session": "当前文件 · 处理记录",
+    "cumulative": "历史累计",
     "noStats": "暂无统计数据",
-    "resetConfirm": "重置累计统计数据？",
+    "resetConfirm": "清空当前文件和历史累计的统计？译文与记忆库不受影响。",
     "cachePricing": "当前模型目录注明支持缓存，缓存读取单价比普通输入约低 {{savings}}%。实际命中由服务决定。",
     "description": "翻译、记忆与质量控制",
     "readyTitle": "准备好开始了",
@@ -82,21 +107,27 @@
     "terms": "术语库",
     "memoryDescription": "复用已经确认的译文",
     "termsDescription": "保持名称与术语一致",
-    "title": "AI 工作区",
+    "title": "翻译助手",
     "translating": "翻译中…",
     "memory": "记忆库",
     "currentBatch": "本次翻译 - 处理效率",
-    "memoryHits": "记忆库命中",
-    "deduplication": "去重优化",
-    "aiTranslated": "AI翻译条目",
+    "memoryHits": "记忆复用",
+    "deduplication": "重复复用",
+    "aiTranslated": "AI 翻译",
     "tmLearned": "确认入库",
-    "tokenUsage": "Token消耗",
+    "tokenUsage": "Token 用量",
     "input": "输入",
     "output": "输出",
     "total": "总计",
     "estimatedCost": "预估费用",
     "efficiency": "通过记忆库和去重，避免了 {{count}} 条重复AI翻译",
-    "reset": "重置"
+    "reset": "重置全部统计",
+    "sessionScope": "从打开文件起累计，切换文件或目标语言后重置。",
+    "processingScope": "记录本文件打开期间的处理结果，重复翻译会再次计数；与左侧条目的当前状态独立。确认入库只统计经人工确认后写入记忆库的译文。",
+    "cumulativeScope": "包含此前文件的处理记录，关闭软件后保留。重复翻译会再次计数。",
+    "entriesUnit": "条",
+    "partialEstimate": "仅含已有价格的请求",
+    "estimateBasis": "使用目录单价（USD），未计时段折扣；实际费用以服务账单为准。"
   },
   "memoryManager": {
     "loadFailed": "无法读取记忆库，请检查库文件格式。",
@@ -127,6 +158,7 @@
   },
   "settings": {
     "title": "设置",
+    "description": "配置翻译行为和工作区偏好。",
     "apiKey": "API密钥",
     "apiKeyPlaceholder": "请输入Moonshot API密钥",
     "model": "翻译模型",
@@ -161,8 +193,21 @@
     },
     "appearance": {
       "title": "外观设置",
+      "description": "选择应用的显示方式和使用的语言。",
       "language": "应用语言",
-      "theme": "主题模式"
+      "languageHelp": "更改应用界面使用的语言。",
+      "theme": "主题模式",
+      "themeHelp": "跟随系统设置，或选择固定主题。"
+    },
+    "systemPrompt": {
+      "title": "系统提示词",
+      "description": "定义每次翻译前使用的行为和风格要求。",
+      "label": "提示词内容",
+      "placeholder": "请输入系统提示词…",
+      "required": "请输入系统提示词",
+      "reset": "重置为默认值",
+      "saveFailed": "系统提示词保存失败",
+      "resetFailed": "系统提示词重置失败"
     }
   },
   "common": {
@@ -176,14 +221,15 @@
     "warning": "警告",
     "error": "错误",
     "success": "成功",
-    "retry": "重试"
+    "retry": "重试",
+    "loading": "加载中…"
   },
   "workspace": {
     "list": {
       "selected": "已选中",
       "batchTranslate": "翻译选中条目 ({{count}} 项)",
       "batchConfirm": "确认选中条目 ({{count}} 项)",
-      "batchRefine": "精翻选中条目 ({{count}} 项)",
+      "batchRefine": "重新翻译选中条目 ({{count}} 项)",
       "region": "{{title}}列表（{{count}}项）",
       "count": "{{count}}项",
       "items": "{{title}}条目",
@@ -223,7 +269,9 @@
       "translated": "已翻译",
       "untranslated": "未翻译",
       "toolbar": "编辑器工具栏",
-      "translationEditor": "译文编辑"
+      "translationEditor": "译文编辑",
+      "entryNumber": "条目 {{index}}",
+      "confirmShort": "确认译文"
     },
     "entryCount": "共 {{count}} 条条目",
     "title": "翻译工作台",
@@ -331,7 +379,17 @@
       "clearLogs": "清空后端日志失败",
       "frontendLogs": "获取前端日志失败",
       "promptLogs": "获取提示词日志失败",
-      "clearPromptLogs": "清空提示词日志失败"
+      "clearPromptLogs": "清空提示词日志失败",
+      "providerModels": "获取模型列表失败",
+      "modelInfo": "获取模型信息失败",
+      "estimateCost": "估算成本失败",
+      "calculateCost": "计算成本失败",
+      "providers": "获取供应商列表失败",
+      "allModels": "获取所有模型列表失败",
+      "findProvider": "查找模型供应商失败",
+      "getSystemPrompt": "获取系统提示词失败",
+      "setSystemPrompt": "设置系统提示词失败",
+      "resetSystemPrompt": "重置系统提示词失败"
     }
   },
   "errorBoundary": {
@@ -357,7 +415,7 @@
     "lastUpdate": "最后更新: {{time}}",
     "backendLogsEmpty": "暂无后端日志",
     "promptLogsEmpty": "等待提示词日志输出…\n提示:\n- 执行精翻或批量翻译时会自动记录\n- 包含完整的输入提示词和AI响应\n- 便于调试和优化翻译质量",
-    "promptLogsHelp": "捕获精翻（Contextual Refine）和批量翻译时发送给 AI 的提示词及响应\n每个日志包含：时间、类型、完整提示词、AI响应、元数据\n最多保留最近 100 条记录，可手动清空"
+    "promptLogsHelp": "捕获重新翻译和批量翻译时发送给 AI 的提示词及响应\n每个日志包含：时间、类型、完整提示词、AI响应、元数据\n最多保留最近 100 条记录，可手动清空"
   },
   "terms": {
     "loadFailed": "无法读取术语库，请检查库文件格式。",
@@ -374,6 +432,36 @@
     "summaryDate": "基于 {{count}} 条术语 · 更新于 {{date}}",
     "empty": "暂无术语",
     "emptyHelp": "在编辑器中确认人工修订时，可选择将差异加入术语库。"
+  },
+  "termConfirm": {
+    "exactTitle": "检测到翻译修改",
+    "exactDescription": "您的译文与 AI 翻译差异较大，可以作为精确匹配加入术语库。",
+    "termTitle": "发现术语偏好",
+    "termDescription": "检测到术语偏好：{{ai}} → {{user}}",
+    "styleTitle": "检测到风格调整",
+    "styleDescription": "这似乎是一个风格上的微调，建议累积更多示例后再加入术语库。",
+    "changedTitle": "检测到修改",
+    "changedDescription": "您修改了翻译，是否要记住这个偏好？",
+    "applyOnce": "仅此一次",
+    "addToLibrary": "加入术语库",
+    "sourceLabel": "原文：",
+    "aiLabel": "AI 译文：",
+    "userLabel": "您的译文：",
+    "comparisonTitle": "术语对比",
+    "aiTermLabel": "AI 译法：",
+    "userTermLabel": "您的译法：",
+    "lowConfidenceTitle": "提示",
+    "lowConfidenceDescription": "此修改的置信度较低，可能不适合加入术语库。您可以选择仅应用此次修改。",
+    "reuseHint": "加入术语库后，相同原文将优先使用您的译法"
+  },
+  "fileDialogs": {
+    "importPo": "导入 PO 文件",
+    "savePo": "保存 PO 文件",
+    "poFiles": "PO 文件",
+    "allFiles": "所有文件",
+    "importMemory": "导入翻译记忆库",
+    "exportMemory": "导出翻译记忆库",
+    "jsonFiles": "JSON 文件"
   },
   "notifications": {
     "loadFailed": "通知设置读取失败，请重试。",
@@ -415,8 +503,8 @@
     "proxyHost": "代理主机",
     "proxyPort": "代理端口",
     "knownPriceEstimate": "已知价格的预估成本",
-    "unpricedRequests": "{{count}} 次请求无法估价",
-    "costUnknown": "费用未知",
+    "unpricedRequests": "{{count}} 次请求缺少价格",
+    "costUnknown": "缺少价格",
     "priceUnknown": "价格未配置",
     "title": "AI 模型配置",
     "description": "按供应商管理 API 和模型，再选择用于翻译的默认模型。",
@@ -458,5 +546,45 @@
     "clearKey": "清除已保存的密钥",
     "discovered": "已发现 {{count}} 个模型",
     "connected": "连接成功（{{ms}} ms）"
+  },
+  "emptyState": {
+    "title": {
+      "noFile": "还没有打开文件",
+      "noEntries": "文件中暂无可编辑条目",
+      "columnEmpty": "此分组暂无条目",
+      "default": "暂无内容",
+      "selectEntry": "选择一个条目"
+    },
+    "description": {
+      "noFile": "导入 PO 文件后即可开始翻译。",
+      "noEntries": "检查文件内容，或导入另一份 PO 文件。",
+      "columnEmpty": "切换其他分组查看条目。",
+      "default": "内容准备好后会显示在这里。",
+      "selectEntry": "从左侧选择条目，查看原文、语境和译文。"
+    },
+    "columns": {
+      "untranslated": {
+        "title": "暂无未翻译条目",
+        "description": "可以切换到“待确认”，检查生成的译文。"
+      },
+      "needsReview": {
+        "title": "暂无待确认译文",
+        "description": "自动生成或复用的译文会先显示在这里，确认后进入“已翻译”。"
+      },
+      "translated": {
+        "title": "暂无已翻译条目",
+        "description": "确认译文后会显示在这里。"
+      }
+    },
+    "shortcuts": {
+      "header": "快捷键",
+      "switchEntry": "切换条目",
+      "confirmEdit": "确认编辑",
+      "nextField": "下一个输入项",
+      "cancelEdit": "取消编辑",
+      "openFile": "打开文件",
+      "saveFile": "保存文件",
+      "saveTranslation": "确认译文"
+    }
   }
 }

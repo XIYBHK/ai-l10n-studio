@@ -3,7 +3,7 @@
  * 将 DevToolsModal 的内容提取为独立页面，可以在独立窗口中运行
  */
 import React, { useRef, useEffect, useLayoutEffect } from 'react';
-import { Input, Button, Space, Tabs, App, Alert } from 'antd';
+import { Input, Button, Tabs, App, Alert } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { useTranslation } from 'react-i18next';
 import {
@@ -53,13 +53,7 @@ export function DevToolsPage() {
   const promptLogText = promptLogs;
 
   // 日志文本框样式（根据主题动态调整）
-  const logTextAreaStyle: React.CSSProperties = {
-    fontFamily: 'Consolas, Monaco, "Courier New", monospace',
-    fontSize: '12px',
-    backgroundColor: 'var(--color-bgPrimary)',
-    color: 'var(--color-textPrimary)',
-    border: `1px solid ${colors.borderPrimary}`,
-  };
+  const logTextAreaStyle: React.CSSProperties = { border: `1px solid ${colors.borderPrimary}` };
 
   // 日志自动滚动 refs
   const backendLogRef = useRef<TextAreaRef>(null);
@@ -187,8 +181,8 @@ export function DevToolsPage() {
                     }
                   />
                 )}
-                <Space style={{ marginBottom: 12, width: '100%', justifyContent: 'space-between' }}>
-                  <Space>
+                <div className={styles.toolbar}>
+                  <div className={styles.toolbarGroup}>
                     <Button
                       icon={backendEnabled ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
                       onClick={handleToggleBackendLog}
@@ -199,19 +193,19 @@ export function DevToolsPage() {
                     <Button icon={<ClearOutlined />} onClick={handleClearBackendLogs}>
                       {t('devTools.clear')}
                     </Button>
-                    <span style={{ fontSize: '12px', color: colors.textSecondary }}>
+                    <span className={styles.status}>
                       {backendEnabled ? t('devTools.updateInterval') : t('devTools.paused')}
                     </span>
-                  </Space>
-                  <Space>
+                  </div>
+                  <div className={styles.toolbarGroup}>
                     <Button icon={<DownloadOutlined />} onClick={handleExportBackendLogs}>
                       {t('devTools.export')}
                     </Button>
                     <Button icon={<CopyOutlined />} onClick={handleCopy} type="primary">
                       {t('devTools.copy')}
                     </Button>
-                  </Space>
-                </Space>
+                  </div>
+                </div>
 
                 <TextArea
                   className={styles.logTextArea}
@@ -223,15 +217,7 @@ export function DevToolsPage() {
                   style={logTextAreaStyle}
                 />
 
-                <div
-                  style={{
-                    marginTop: 12,
-                    fontSize: '12px',
-                    color: colors.textSecondary,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
+                <div className={styles.stats}>
                   <span>
                     {t('devTools.linesCount', {
                       count: backendLogText.split('\n').filter((l) => l.trim()).length,
@@ -264,16 +250,16 @@ export function DevToolsPage() {
                     }
                   />
                 )}
-                <Space style={{ marginBottom: 12, width: '100%', justifyContent: 'space-between' }}>
-                  <Space>
+                <div className={styles.toolbar}>
+                  <div className={styles.toolbarGroup}>
                     <Button icon={<ClearOutlined />} onClick={handleClearPromptLogs}>
                       {t('devTools.clear')}
                     </Button>
-                    <span style={{ fontSize: '12px', color: colors.textSecondary }}>
+                    <span className={styles.status}>
                       {promptEnabled ? t('devTools.updateInterval') : t('devTools.paused')}
                     </span>
-                  </Space>
-                  <Space>
+                  </div>
+                  <div className={styles.toolbarGroup}>
                     <Button
                       icon={<CopyOutlined />}
                       onClick={() => {
@@ -290,23 +276,10 @@ export function DevToolsPage() {
                     >
                       {t('devTools.copy')}
                     </Button>
-                  </Space>
-                </Space>
-
-                <div
-                  style={{
-                    fontSize: '12px',
-                    color: 'var(--color-textPrimary)',
-                    marginBottom: 12,
-                    padding: '8px 12px',
-                    background: 'var(--color-bgSecondary)',
-                    borderRadius: 4,
-                    border: '1px solid var(--color-borderSecondary)',
-                    whiteSpace: 'pre-wrap',
-                  }}
-                >
-                  {t('devTools.promptLogsHelp')}
+                  </div>
                 </div>
+
+                <div className={styles.promptHelp}>{t('devTools.promptLogsHelp')}</div>
 
                 <TextArea
                   className={styles.logTextArea}
@@ -321,15 +294,7 @@ export function DevToolsPage() {
                   }}
                 />
 
-                <div
-                  style={{
-                    marginTop: 12,
-                    fontSize: '12px',
-                    color: colors.textSecondary,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
+                <div className={styles.stats}>
                   <span>
                     {t('devTools.linesCount', {
                       count: promptLogText.split('\n').filter((l) => l.trim()).length,

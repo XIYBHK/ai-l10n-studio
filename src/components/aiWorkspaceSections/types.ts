@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { TranslationStats } from '../../types/tauri';
-import type { ModelInfo } from '../../types/generated/ModelInfo';
 
 export interface StatCardProps {
   title: string;
@@ -13,7 +12,6 @@ export interface StatCardProps {
 
 export interface SessionStatsSectionProps {
   sessionStats: TranslationStats;
-  modelInfo: ModelInfo | null;
   language: string;
 }
 

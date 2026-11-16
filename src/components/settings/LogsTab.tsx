@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Card, Form, Select, InputNumber, Button, Alert, App } from 'antd';
-import { InfoCircleOutlined } from '@ant-design/icons';
+import { Form, Select, InputNumber, Button, Alert, App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { configCommands } from '../../services/configCommands';
 import { createModuleLogger } from '../../utils/logger';
-import { CSS_COLORS } from '../../hooks/useCssColors';
+import styles from './Preferences.module.css';
 
 const log = createModuleLogger('LogsTab');
 
@@ -74,23 +73,11 @@ export function LogsTab() {
   }
 
   return (
-    <Card
-      title={
-        <span>
-          <InfoCircleOutlined /> {t('settings.tabs.logs')}
-        </span>
-      }
-      size="small"
-    >
-      <p
-        style={{
-          marginBottom: 'var(--space-4)',
-          color: CSS_COLORS.textSecondary,
-          fontSize: 'var(--font-size-base)',
-        }}
-      >
-        {t('settings.logs.description')}
-      </p>
+    <section className={styles.page} aria-labelledby="logs-title">
+      <h3 id="logs-title" className={styles.title}>
+        {t('settings.tabs.logs')}
+      </h3>
+      <p className={styles.description}>{t('settings.logs.description')}</p>
       {loadError && (
         <Alert
           type="error"
@@ -105,7 +92,13 @@ export function LogsTab() {
         />
       )}
 
-      <Form form={form} layout="vertical" onFinish={handleSave} disabled={!loaded}>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={handleSave}
+        disabled={!loaded}
+        className={styles.logForm}
+      >
         <Form.Item
           label={t('settings.logs.level')}
           name="log_level"
@@ -149,7 +142,7 @@ export function LogsTab() {
           </Button>
         </Form.Item>
       </Form>
-    </Card>
+    </section>
   );
 }
 

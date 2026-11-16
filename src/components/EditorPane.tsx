@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect, memo, useCallback } from 'react';
-import { App } from 'antd';
+import { App, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../types/tauri';
 import { useTranslationStore } from '../store';
@@ -63,6 +63,7 @@ export const EditorPane = memo(function EditorPane({
     cancel,
   } = useEditorState(entryIndex, entry?.msgid_plural ? pluralIndex : null, savedTranslation);
   const [saving, setSaving] = useState(false);
+  const canConfirm = hasUnsavedChanges || (!!translation.trim() && !!entry?.needsReview);
 
   const handleSaveTranslation = useCallback(async () => {
     if (!entry || entryIndex < 0 || saving) return;
@@ -97,23 +98,40 @@ export const EditorPane = memo(function EditorPane({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (shouldIgnoreBackgroundShortcut(e)) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const isEditor = !!target?.closest('#main-editor');
+      const canNavigate = isEditor || target === window.document.body;
       // Ctrl+Enter: 保存
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && hasUnsavedChanges) {
+      if (isEditor && (e.ctrlKey || e.metaKey) && e.key === 'Enter' && canConfirm) {
         e.preventDefault();
         handleSaveTranslation();
       }
       // Esc: 取消
-      if (e.key === 'Escape' && hasUnsavedChanges) {
+      if (isEditor && e.key === 'Escape' && hasUnsavedChanges) {
         e.preventDefault();
         handleCancel();
       }
       // Ctrl+↑: 上一项
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowUp' && onNavigatePrev) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        canNavigate &&
+        e.key === 'ArrowUp' &&
+        onNavigatePrev
+      ) {
         e.preventDefault();
         onNavigatePrev();
       }
       // Ctrl+↓: 下一项
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowDown' && onNavigateNext) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        canNavigate &&
+        e.key === 'ArrowDown' &&
+        onNavigateNext
+      ) {
         e.preventDefault();
         onNavigateNext();
       }
@@ -121,7 +139,14 @@ export const EditorPane = memo(function EditorPane({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasUnsavedChanges, handleSaveTranslation, handleCancel, onNavigatePrev, onNavigateNext]);
+  }, [
+    canConfirm,
+    hasUnsavedChanges,
+    handleSaveTranslation,
+    handleCancel,
+    onNavigatePrev,
+    onNavigateNext,
+  ]);
 
   if (!entry) {
     return (
@@ -153,7 +178,9 @@ export const EditorPane = memo(function EditorPane({
     >
       {/* 工具栏 */}
       <EditorToolbar
+        entryNumber={entryIndex + 1}
         hasUnsavedChanges={hasUnsavedChanges}
+        canConfirm={canConfirm}
         saving={saving}
         onSave={handleSaveTranslation}
         onCancel={handleCancel}
@@ -165,24 +192,26 @@ export const EditorPane = memo(function EditorPane({
       />
 
       {entry.msgid_plural && (
-        <div>
-          <select
-            aria-label={t('editor.pluralForm', { index: pluralIndex })}
-            value={pluralIndex}
-            onChange={(event) => {
-              setPluralSelection({ identity, index: Number(event.target.value) });
-            }}
-          >
-            {Array.from({ length: pluralCount(entry, document?.metadata ?? {}) }, (_, index) => (
-              <option key={index} value={index}>
-                {t('editor.pluralForm', { index })}
-              </option>
-            ))}
-          </select>
-          <span>
-            {t('editor.pluralRule')}: {document?.metadata['Plural-Forms'] ?? ''}
-          </span>
-          <div>{entry.msgid_plural}</div>
+        <div className={styles.pluralPanel}>
+          <div className={styles.pluralControls}>
+            <Select
+              size="small"
+              aria-label={t('editor.pluralForm', { index: pluralIndex })}
+              value={pluralIndex}
+              onChange={(index: number) => setPluralSelection({ identity, index })}
+              options={Array.from(
+                { length: pluralCount(entry, document?.metadata ?? {}) },
+                (_, index) => ({
+                  value: index,
+                  label: t('editor.pluralForm', { index }),
+                })
+              )}
+            />
+            <span className={styles.pluralRule}>
+              {t('editor.pluralRule')}: {document?.metadata['Plural-Forms'] ?? ''}
+            </span>
+          </div>
+          <div className={styles.pluralSource}>{entry.msgid_plural}</div>
         </div>
       )}
 
@@ -205,7 +234,13 @@ export const EditorPane = memo(function EditorPane({
       <StatusBar
         lineNumber={entry.line_start}
         charCount={translation.length}
-        isTranslated={!!translation}
+        status={
+          translation
+            ? entry.needsReview || hasUnsavedChanges
+              ? 'needsReview'
+              : 'translated'
+            : 'untranslated'
+        }
       />
 
       {termModalVisible && detectedDifference && detectedDifference.difference && (

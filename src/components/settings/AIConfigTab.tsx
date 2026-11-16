@@ -154,8 +154,26 @@ export function AIConfigTab({ onProviderChange }: Props) {
         credential()
       );
       const current = readProfile().models.filter((model) => model.id);
-      const ids = new Set(current.map((model) => model.id));
-      const merged = [...current, ...discovered.filter((model) => !ids.has(model.id))];
+      const discoveredById = new Map(discovered.map((model) => [model.id, model]));
+      const currentIds = new Set(current.map((model) => model.id));
+      const merged = [
+        ...current.map((model) => {
+          const found = discoveredById.get(model.id);
+          const contextWindow = model.contextWindow ?? found?.contextWindow ?? null;
+          const maxTokens = found?.maxTokens ?? null;
+          return found
+            ? {
+                ...model,
+                name: model.name || found.name,
+                contextWindow,
+                maxTokens:
+                  model.maxTokens ??
+                  (maxTokens === null ? null : Math.min(maxTokens, contextWindow ?? maxTokens)),
+              }
+            : model;
+        }),
+        ...discovered.filter((model) => !currentIds.has(model.id)),
+      ];
       form.setFieldValue('models', merged);
       setTestModel((previous) => previous || merged[0]?.id);
       message.success(t('modelSettings.discovered', { count: discovered.length }));
