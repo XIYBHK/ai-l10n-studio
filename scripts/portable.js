@@ -26,21 +26,9 @@ export function createPortable({
   if (!fs.existsSync(releaseDir))
     throw new Error(`Could not find the release directory: ${releaseDir}`);
   const exePath = path.join(releaseDir, 'po-translator-gui.exe');
-  const pluginsDir = path.join(releaseDir, '_up_', 'plugins');
   if (!fs.existsSync(exePath)) throw new Error(`Could not find executable: ${exePath}`);
-  if (!fs.statSync(pluginsDir).isDirectory())
-    throw new Error(`Could not find plugins directory: ${pluginsDir}`);
-  const catalogs = fs
-    .readdirSync(pluginsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => ({ name: entry.name, file: path.join(pluginsDir, entry.name, 'plugin.toml') }))
-    .filter((catalog) => fs.existsSync(catalog.file) && fs.statSync(catalog.file).isFile());
-  if (catalogs.length === 0) throw new Error(`No plugin catalogs found: ${pluginsDir}`);
   const zip = new AdmZip();
   zip.addLocalFile(exePath);
-  for (const catalog of catalogs) {
-    zip.addLocalFile(catalog.file, `_up_/plugins/${catalog.name}`);
-  }
   zip.addFile('.config/PORTABLE', Buffer.alloc(0));
   const require = createRequire(import.meta.url);
   const { version } = require('../package.json');

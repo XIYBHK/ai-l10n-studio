@@ -353,11 +353,10 @@ mod cost_tests {
 
     #[test]
     fn quick_deepseek_profile_resolves_catalog_and_prices_cached_usage() {
-        use crate::services::ai::plugin_loader::PluginLoader;
+        use crate::services::ai::builtin_catalog::register_builtin_providers;
         use crate::services::model_config::{ModelApi, ModelDefinition, ModelProviderProfile};
         use crate::services::response_validator::parse_api_response;
-        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
-        PluginLoader::new(plugins).load_all_plugins().unwrap();
+        register_builtin_providers().unwrap();
         let mut profile = ModelProviderProfile {
             id: "quick-deepseek-test".into(),
             display_name: "My API".into(),

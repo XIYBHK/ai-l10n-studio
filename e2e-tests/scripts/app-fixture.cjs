@@ -19,10 +19,6 @@ function createIsolatedApp(sourcePath, fixtureRoot) {
 
   try {
     fs.copyFileSync(source, fixture.appPath);
-    const plugins = path.join(path.dirname(source), '_up_', 'plugins');
-    if (fs.existsSync(plugins)) {
-      fs.cpSync(plugins, path.join(directory, '_up_', 'plugins'), { recursive: true });
-    }
     fs.mkdirSync(path.join(directory, '.config'));
     fs.writeFileSync(path.join(directory, '.config', 'PORTABLE'), '');
     fixture.poPath = path.join(directory, 'ui-sample.po');

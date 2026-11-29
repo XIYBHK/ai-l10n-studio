@@ -629,9 +629,8 @@ mod tests {
 
     #[test]
     fn official_discovery_enriches_missing_metadata_without_overriding_or_adding_models() {
-        use crate::services::ai::plugin_loader::PluginLoader;
-        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
-        PluginLoader::new(plugins).load_all_plugins().unwrap();
+        use crate::services::ai::builtin_catalog::register_builtin_providers;
+        register_builtin_providers().unwrap();
         let mut official = profile();
         official.base_url = "https://api.deepseek.com".into();
         let discovered = vec![ModelDefinition {

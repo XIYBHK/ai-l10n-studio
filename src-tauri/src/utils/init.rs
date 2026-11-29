@@ -1,27 +1,31 @@
-use crate::services::ai::plugin_loader;
+use crate::services::ai::builtin_catalog::register_builtin_providers;
 use crate::services::{AppConfig, ConfigDraft};
 use crate::utils::logging::NoModuleFilter;
 use crate::utils::logging::Type as LogType;
 use crate::utils::paths;
 use crate::{logging, logging_error};
-#[cfg(not(debug_assertions))]
-use anyhow::Context;
 use anyhow::Result;
 use flexi_logger::{
     Cleanup, Criterion, Duplicate, FileSpec, LogSpecBuilder, LogSpecification, Logger, WriteMode,
 };
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 pub static LOGGER_HANDLE: OnceLock<flexi_logger::LoggerHandle> = OnceLock::new();
 
-pub async fn init_app(resource_dir: Option<&Path>) -> Result<()> {
+pub async fn init_app() -> Result<()> {
     paths::init_portable_flag()?;
     paths::init_app_directories()?;
     let config = (**ConfigDraft::global().await.data()).clone();
     init_logger(&config)?;
     delete_old_logs(config.log_retention_days).await?;
-    init_ai_providers(resource_dir)?;
+    let count = register_builtin_providers()?;
+    logging!(
+        info,
+        LogType::Init,
+        "Registered {} built-in AI providers",
+        count
+    );
 
     logging!(info, LogType::Init, "Application initialized successfully");
     logging!(
@@ -38,45 +42,6 @@ pub async fn init_app(resource_dir: Option<&Path>) -> Result<()> {
     );
 
     Ok(())
-}
-
-fn init_ai_providers(resource_dir: Option<&Path>) -> Result<()> {
-    logging!(info, LogType::Init, "Initializing AI providers...");
-
-    let plugins_dir = get_plugins_dir(resource_dir)?;
-
-    logging!(info, LogType::Init, "Plugin directory: {:?}", plugins_dir);
-
-    if !plugins_dir.exists() {
-        anyhow::bail!("Plugin directory is missing: {:?}", plugins_dir);
-    }
-
-    plugin_loader::init_global_plugin_loader(&plugins_dir)?;
-
-    let count = plugin_loader::load_all_plugins()?;
-    anyhow::ensure!(
-        count > 0,
-        "No AI providers were loaded from {:?}",
-        plugins_dir
-    );
-    logging!(info, LogType::Init, "Loaded {} AI providers", count);
-
-    Ok(())
-}
-
-fn get_plugins_dir(resource_dir: Option<&Path>) -> anyhow::Result<PathBuf> {
-    #[cfg(debug_assertions)]
-    {
-        let _ = resource_dir;
-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        Ok(manifest_dir.join("..").join("plugins"))
-    }
-
-    #[cfg(not(debug_assertions))]
-    {
-        let resource_dir = resource_dir.context("resource_dir is required in release builds")?;
-        Ok(resource_dir.join("_up_").join("plugins"))
-    }
 }
 
 pub fn validate_log_settings(config: &AppConfig) -> Result<()> {
@@ -252,14 +217,6 @@ mod tests {
         assert!(!dir.path().join("app_old.log").exists());
         assert!(dir.path().join("app_latest.log").exists());
         assert!(dir.path().join("unrelated.log").exists());
-    }
-
-    #[cfg(debug_assertions)]
-    #[test]
-    fn debug_plugins_dir_is_repository_plugins() {
-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let expected = manifest_dir.join("..").join("plugins");
-        assert_eq!(get_plugins_dir(None).unwrap(), expected);
     }
 
     #[test]

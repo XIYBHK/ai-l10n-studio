@@ -218,19 +218,16 @@ mod protocol_tests {
 
     #[tokio::test]
     async fn builtin_catalog_protocols_reach_request_path_once() {
-        use crate::services::ai::plugin_config::PluginConfig;
-        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        use crate::services::ai::{
+            builtin_catalog::register_builtin_providers, provider::with_global_registry,
+        };
+        register_builtin_providers().unwrap();
         for id in [
-            "openai",
-            "deepseek",
-            "moonshot",
-            "zhipu",
-            "gemini-ai",
-            "minimax",
+            "openai", "deepseek", "moonshot", "zhipu", "gemini", "minimax",
         ] {
-            let config = PluginConfig::from_file(plugins.join(id).join("plugin.toml")).unwrap();
-            let url = reqwest::Url::parse(&config.provider.default_url).unwrap();
-            let (suffix, response) = if config.provider.api == ModelApi::AnthropicMessages {
+            let provider = with_global_registry(|registry| registry.get_provider_info(id)).unwrap();
+            let url = reqwest::Url::parse(&provider.default_url).unwrap();
+            let (suffix, response) = if provider.api == ModelApi::AnthropicMessages {
                 (
                     "/messages",
                     r#"{"content":[{"type":"thinking","thinking":"private reasoning"},{"type":"text","text":"[\"完成\"]"}]}"#,
@@ -244,10 +241,10 @@ mod protocol_tests {
             let (origin, server) = mock(response);
             let base = format!("{}{}", origin, url.path().trim_end_matches('/'));
             let mut client = ProviderClient::for_test(base);
-            client.api = config.provider.api;
+            client.api = provider.api;
             let mut translator = AITranslator::for_test_with_client(
                 client,
-                config.provider.default_model,
+                provider.default_model,
                 Some("zh-CN"),
                 None,
             );

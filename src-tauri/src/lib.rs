@@ -27,9 +27,8 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .setup(|app| {
-            let resource_dir = app.path().resource_dir()?;
-            tauri::async_runtime::block_on(utils::init::init_app(Some(&resource_dir)))?;
+        .setup(|_| {
+            tauri::async_runtime::block_on(utils::init::init_app())?;
             Ok(())
         })
         .on_window_event(|window, event| {
