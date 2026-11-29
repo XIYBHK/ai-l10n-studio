@@ -6,6 +6,7 @@ import { useSWRConfig } from 'swr';
 import { TRANSLATION_MEMORY_KEY } from './useTranslationMemory';
 import { TERM_LIBRARY_KEY } from './useTermLibrary';
 import { useChannelTranslation } from './useChannelTranslation';
+import { useDocumentPersistence } from './useDocumentPersistence';
 import {
   useEntries,
   useCurrentEntry,
@@ -30,8 +31,7 @@ import { createModuleLogger } from '../utils/logger';
 import { statsDelta, translationSlots } from '../utils/poDocument';
 import { createTargetDocument } from '../utils/poDocument';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
-import { selectDocumentDirty } from '../store/useTranslationStore';
-import { askUnsavedDocument, askTargetDocument } from '../components/UnsavedDocumentDialog';
+import { askTargetDocument } from '../components/UnsavedDocumentDialog';
 import { confirmDocumentEntries } from '../services/documentActions';
 import { notificationManager } from '../utils/notificationManager';
 import type { TranslationItem } from '../types/generated/TranslationItem';
@@ -68,9 +68,6 @@ export function useTranslationFlow() {
   const generation = useRef(0);
   const mounted = useRef(true);
   const running = useRef(false);
-  const saving = useRef(false);
-  const leavePrompt = useRef<Promise<boolean> | null>(null);
-  const prepareLeave = useRef<() => Promise<boolean>>(async () => true);
   const closing = useRef(false);
   const {
     translateBatch,
@@ -162,6 +159,18 @@ export function useTranslationFlow() {
     };
   }, []);
 
+  const { persistFile, prepareLeave, saving } = useDocumentPersistence({
+    mounted,
+    running,
+    cancelAndWait,
+    setTranslating,
+    confirmEntries,
+    modal,
+    message: msg,
+    t,
+    logError: log.logError,
+  });
+
   const loadFile = useCallback(
     async (path: string) => {
       if (!(await prepareLeave.current())) return;
@@ -188,7 +197,7 @@ export function useTranslationFlow() {
         log.logError(error, 'Language detection failed');
       }
     },
-    [reset, resetSessionStats, setProgress, setTranslating]
+    [prepareLeave, reset, resetSessionStats, setProgress, setTranslating]
   );
 
   useEffect(() => {
@@ -219,89 +228,6 @@ export function useTranslationFlow() {
       if (mounted.current && path) await loadFile(path);
     } catch (error) {
       msg.error(t('errors.openFailed', { error: String(error) }));
-    }
-  };
-
-  const persistFile = async (saveAs: boolean) => {
-    if (running.current || saving.current) {
-      msg.warning(t('messages.translatingCannotSave'));
-      return false;
-    }
-    const state = useTranslationStore.getState();
-    if (!state.document) {
-      msg.warning(t('messages.noFileToSave'));
-      return false;
-    }
-    saving.current = true;
-    try {
-      const path =
-        saveAs || !state.currentFilePath ? await dialogCommands.saveFile() : state.currentFilePath;
-      if (!path || useTranslationStore.getState().documentRevision !== state.documentRevision)
-        return false;
-      const draftedIndices = [
-        ...new Set(
-          Object.values(useTranslationStore.getState().drafts).map((draft) => draft.entryIndex)
-        ),
-      ];
-      if (draftedIndices.length) {
-        try {
-          await confirmEntries(draftedIndices);
-        } catch (error) {
-          // A library failure must not prevent preserving the document on disk.
-          log.logError(error, 'Manual translation confirmation failed');
-          msg.warning(t('document.memorySaveFailed'));
-        }
-      }
-      // Include edits made while the memory transaction was pending; they stay under review.
-      useTranslationStore.getState().commitDrafts();
-      const snapshot = useTranslationStore.getState();
-      if (snapshot.documentRevision !== state.documentRevision || !snapshot.document) return false;
-      const persistedEntries = snapshot.entries.map(
-        ({ needsReview: _review, translationSource: _source, justUpdated: _updated, ...entry }) =>
-          entry
-      );
-      await poFileCommands.save(path, {
-        ...snapshot.document,
-        metadata: { ...snapshot.document.metadata, Language: snapshot.targetLanguage },
-        entries: persistedEntries,
-      });
-      if (
-        mounted.current &&
-        useTranslationStore.getState().documentRevision === state.documentRevision
-      ) {
-        useTranslationStore
-          .getState()
-          .markSaved(snapshot.documentRevision, snapshot.contentRevision, path);
-        msg.success(t('messages.saveSuccess'));
-      }
-      return true;
-    } catch (error) {
-      msg.error(t('errors.saveFailed', { error: String(error) }));
-      return false;
-    } finally {
-      saving.current = false;
-    }
-  };
-
-  prepareLeave.current = async () => {
-    if (saving.current) return false;
-    if (leavePrompt.current) return leavePrompt.current;
-    leavePrompt.current = (async () => {
-      if (running.current) {
-        await cancelAndWait();
-        running.current = false;
-        setTranslating(false);
-      }
-      if (!selectDocumentDirty(useTranslationStore.getState())) return true;
-      const choice = await askUnsavedDocument(modal);
-      if (choice === 'cancel') return false;
-      if (choice === 'discard') return true;
-      return (await persistFile(false)) && !selectDocumentDirty(useTranslationStore.getState());
-    })();
-    try {
-      return await leavePrompt.current;
-    } finally {
-      leavePrompt.current = null;
     }
   };
 
