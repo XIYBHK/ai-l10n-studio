@@ -7,6 +7,7 @@ use crate::services::ai::{
 use crate::services::ai_translator::{AIConfig, AITranslator, parse_translations, preview};
 use crate::services::batch_progress_channel::{TranslationInput, TranslationSource};
 use crate::services::model_config::ModelApi;
+use crate::services::placeholder_validator::validate_placeholders;
 use crate::services::prompt_builder::build_inputs_prompt;
 use crate::services::translation_memory::{
     TranslationMemory, canonical_target_language, memory_key,
@@ -147,6 +148,43 @@ fn structured_response_preserves_newlines_numbers_and_whitespace() {
 }
 
 #[test]
+fn recognizes_supported_placeholders_and_allows_reordering() {
+    for token in [
+        "%s", "%d", "%f", "%u", "%i", "%x", "%X", "%1$s", "%.2f", "%(name)s", "{0}", "{name}",
+        "{{name}}",
+    ] {
+        validate_placeholders(token, token).unwrap();
+        assert!(validate_placeholders(token, "译文").is_err(), "{token}");
+    }
+    validate_placeholders(
+        "File {name}: %1$s and %1$s, rounded to %.2f",
+        "%.2f 是文件 {name} 中 %1$s 和 %1$s 的舍入结果",
+    )
+    .unwrap();
+}
+
+#[test]
+fn ignores_literal_percent_signs_and_braces() {
+    validate_placeholders("50% discount, %%s and {plain text}", "售价为原价的一半").unwrap();
+    validate_placeholders("%%%d remaining", "剩余 %d").unwrap();
+    validate_placeholders("{{name} and {{{name}}}", "普通文本").unwrap();
+}
+
+#[test]
+fn reports_missing_extra_and_changed_placeholders() {
+    for (source, translation, expected) in [
+        ("%s %s", "%s", "缺少 %s ×1"),
+        ("{0}", "{0} {0} {0}", "多出 {0} ×2"),
+        ("%.2f", "%.3f", "缺少 %.2f ×1；多出 %.3f ×1"),
+        ("{name}", "{{name}}", "缺少 {name} ×1；多出 {{name}} ×1"),
+    ] {
+        let error = validate_placeholders(source, translation).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+        assert!(!error.is_retryable());
+    }
+}
+
+#[test]
 fn prompt_keeps_context_and_text_in_separate_json_fields() {
     let prompt = build_inputs_prompt(&[input("a\nb", Some("menu\"title"))], "zh-TW", None);
     let body: serde_json::Value = serde_json::from_str(prompt.split_once('\n').unwrap().1).unwrap();
@@ -158,37 +196,89 @@ fn prompt_keeps_context_and_text_in_separate_json_fields() {
 fn serve_once(content: &str) -> (String, std::thread::JoinHandle<serde_json::Value>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let body = serde_json::json!({"choices":[{"message":{"role":"assistant","content":content}}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}).to_string();
-    let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        let mut bytes = Vec::new();
-        let mut buffer = [0; 2048];
-        let request = loop {
-            let count = stream.read(&mut buffer).unwrap();
-            assert_ne!(count, 0);
-            bytes.extend_from_slice(&buffer[..count]);
-            if let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") {
-                let headers = String::from_utf8_lossy(&bytes[..end]);
-                let size: usize = headers
-                    .lines()
-                    .find_map(|line| {
-                        line.to_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|value| value.trim().parse().unwrap())
-                    })
-                    .unwrap();
-                if bytes.len() >= end + 4 + size {
-                    break serde_json::from_slice(&bytes[end + 4..end + 4 + size]).unwrap();
-                }
-            }
-        };
-        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
-        request
-    });
+    let content = content.to_owned();
+    let server = std::thread::spawn(move || serve_response(&listener, &content));
     (url, server)
+}
+
+fn serve_response(listener: &TcpListener, content: &str) -> serde_json::Value {
+    let body = serde_json::json!({"choices":[{"message":{"role":"assistant","content":content}}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}).to_string();
+    let (mut stream, _) = listener.accept().unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut bytes = Vec::new();
+    let mut buffer = [0; 2048];
+    let request = loop {
+        let count = stream.read(&mut buffer).unwrap();
+        assert_ne!(count, 0);
+        bytes.extend_from_slice(&buffer[..count]);
+        if let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") {
+            let headers = String::from_utf8_lossy(&bytes[..end]);
+            let size: usize = headers
+                .lines()
+                .find_map(|line| {
+                    line.to_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|value| value.trim().parse().unwrap())
+                })
+                .unwrap();
+            if bytes.len() >= end + 4 + size {
+                break serde_json::from_slice(&bytes[end + 4..end + 4 + size]).unwrap();
+            }
+        }
+    };
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+    request
+}
+
+#[tokio::test]
+async fn batch_rejects_a_translation_with_a_changed_placeholder() {
+    let (url, server) = serve_once(r#"["打开 %s", "已保存 {other}"]"#);
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    let error = translator
+        .translate_inputs(vec![input("Open %s", None), input("Saved {name}", None)])
+        .await
+        .unwrap_err();
+    server.join().unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("缺少 {name} ×1；多出 {other} ×1")
+    );
+    assert!(!error.is_retryable());
+    assert_eq!(translator.batch_stats.ai_translated, 0);
+    assert_eq!(translator.get_token_stats().total_tokens, 6);
+}
+
+#[tokio::test]
+async fn caps_each_request_at_twenty_five_entries() {
+    let cases: [&'static [usize]; 2] = [&[25], &[25, 1]];
+    for expected_batches in cases {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            expected_batches
+                .iter()
+                .map(|&size| {
+                    let response = serde_json::to_string(&vec!["翻译"; size]).unwrap();
+                    let request = serve_response(&listener, &response);
+                    let prompt = request["messages"][1]["content"].as_str().unwrap();
+                    let payload: serde_json::Value =
+                        serde_json::from_str(prompt.split_once('\n').unwrap().1).unwrap();
+                    payload["entries"].as_array().unwrap().len()
+                })
+                .collect::<Vec<_>>()
+        });
+        let total = expected_batches.iter().sum();
+        let inputs = (0..total)
+            .map(|index| input(&format!("Entry {index}"), None))
+            .collect();
+        let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+        let items = translator.translate_inputs(inputs).await.unwrap();
+        assert_eq!(items.len(), total);
+        assert_eq!(server.join().unwrap(), expected_batches);
+    }
 }
 
 #[tokio::test]

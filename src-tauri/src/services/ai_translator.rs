@@ -6,6 +6,7 @@ use crate::services::batch_progress_channel::{
     TranslationInput, TranslationItem, TranslationSource,
 };
 use crate::services::config_draft::ConfigDraft;
+use crate::services::placeholder_validator::validate_placeholders;
 use crate::services::prompt_builder;
 use crate::services::term_library::TermLibrary;
 use crate::services::translation_memory::{TranslationMemory, canonical_target_language};
@@ -22,6 +23,8 @@ pub use super::model_config::AIConfig;
 use ts_rs::TS;
 
 pub use crate::services::prompt_builder::DEFAULT_SYSTEM_PROMPT;
+
+pub const MAX_BATCH_SIZE: usize = 25;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -182,12 +185,15 @@ impl AITranslator {
             }
         }
         self.batch_stats.deduplicated = groups.values().map(|indices| indices.len() - 1).sum();
-        for chunk in unique.chunks(25) {
+        for chunk in unique.chunks(MAX_BATCH_SIZE) {
             let prompt =
                 prompt_builder::build_inputs_prompt(chunk, &target, self.term_library.as_ref());
             let response = self.request(prompt, "批量翻译").await?;
             let translations = parse_translations(&response, chunk.len())?;
             self.validate_phrase_rules(chunk, &translations, &target)?;
+            for (input, translation) in chunk.iter().zip(&translations) {
+                validate_placeholders(&input.text, translation)?;
+            }
             self.batch_stats.ai_translated += translations.len();
             for (input, translation) in chunk.iter().zip(translations) {
                 let key = (input.text.clone(), input.context.clone());

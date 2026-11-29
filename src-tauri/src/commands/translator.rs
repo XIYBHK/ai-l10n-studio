@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::services::ai_translator::MAX_BATCH_SIZE;
 use crate::services::translation_memory::ConfirmedTranslation;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -226,10 +227,10 @@ pub async fn update_app_config(config: serde_json::Value) -> Result<(), String> 
             let mut updated: crate::services::AppConfig = serde_json::from_value(value)?;
             updated.model_providers = current.model_providers.clone();
             crate::utils::init::validate_log_settings(&updated)?;
-            if !(1..=25).contains(&updated.batch_size) || updated.timeout_seconds == 0 {
-                return Err(crate::error::AppError::validation(
-                    "批次必须为 1–25，超时必须大于 0",
-                ));
+            if !(1..=MAX_BATCH_SIZE).contains(&updated.batch_size) || updated.timeout_seconds == 0 {
+                return Err(crate::error::AppError::validation(format!(
+                    "批次必须为 1–{MAX_BATCH_SIZE}，超时必须大于 0"
+                )));
             }
             *current = updated;
             Ok(())
@@ -463,7 +464,7 @@ pub async fn translate_batch_with_channel(
                 target_language,
             )
             .map_err(|e| e.to_string())?,
-            config.batch_size.clamp(1, 25) as usize,
+            config.batch_size.clamp(1, MAX_BATCH_SIZE),
         )
     };
     let mut items = Vec::with_capacity(inputs.len());
