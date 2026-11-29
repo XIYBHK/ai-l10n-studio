@@ -1,9 +1,8 @@
 //! AI requests, structured translation, and context-aware translation memory.
 
-use super::model_config::ModelApi;
+use super::provider_client::{ChatRequest, ProviderClient};
 use super::response_validator::{
-    ChatResponse, Usage, parse_api_response, validate_batch_response, validate_phrase_rules,
-    validate_response_content,
+    Usage, validate_batch_response, validate_phrase_rules, validate_response_content,
 };
 use crate::error::AppError;
 use crate::services::batch_progress_channel::{
@@ -15,7 +14,6 @@ use crate::services::term_library::TermLibrary;
 use crate::services::translation_memory::{TranslationMemory, canonical_target_language};
 use crate::services::translation_stats::{BatchStats, TokenStats};
 use crate::utils::paths::get_translation_memory_path;
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -43,29 +41,12 @@ pub struct ProxyConfig {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct ChatMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Serialize)]
-struct ChatRequest {
-    model: String,
-    messages: Vec<ChatMessage>,
-    temperature: f32,
-}
-
 #[derive(Debug, Clone)]
 pub struct AITranslator {
-    client: Client,
-    api_key: String,
-    base_url: String,
+    client: ProviderClient,
     model: String,
     provider_id: String,
     catalog_provider_id: Option<String>,
-    api: ModelApi,
-    max_tokens: Option<u32>,
     system_prompt: String,
     token_stats: TokenStats,
     tm: Option<TranslationMemory>,
@@ -83,15 +64,7 @@ impl AITranslator {
         custom_system_prompt: Option<&str>,
         target_language: Option<String>,
     ) -> Result<Self, AppError> {
-        let mut builder = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none());
-        if let Some(proxy) = config.proxy.filter(|proxy| proxy.enabled) {
-            builder = builder.proxy(reqwest::Proxy::all(format!(
-                "http://{}:{}",
-                proxy.host, proxy.port
-            ))?);
-        }
+        let builder = ProviderClient::builder(config.proxy.as_ref())?;
         let term_path = crate::utils::paths::get_term_library_path();
         let terms = if term_path.exists() {
             Some(TermLibrary::load_from_file(term_path)?)
@@ -99,14 +72,16 @@ impl AITranslator {
             None
         };
         Ok(Self {
-            client: builder.build()?,
-            api_key: config.api_key,
-            base_url: config.base_url.trim_end_matches('/').to_string(),
+            client: ProviderClient::new(
+                builder,
+                config.api_key,
+                config.base_url,
+                config.api,
+                config.max_tokens,
+            )?,
             model: config.model,
             provider_id: config.provider_id,
             catalog_provider_id: config.catalog_provider_id,
-            api: config.api,
-            max_tokens: config.max_tokens,
             system_prompt: prompt_builder::build_system_prompt(custom_system_prompt),
             term_library: terms,
             token_stats: TokenStats::default(),
@@ -252,7 +227,6 @@ impl AITranslator {
         Ok(translation)
     }
 
-    /// No spawned request tasks: dropping this future cancels send, body reads and retry sleeps.
     async fn request(&mut self, user_prompt: String, log_type: &str) -> Result<String, AppError> {
         #[cfg(test)]
         let timeout = match self.test_timeout {
@@ -264,25 +238,14 @@ impl AITranslator {
         if timeout == 0 {
             return Err(AppError::config("请求超时必须大于 0 秒"));
         }
-        let mut messages = vec![ChatMessage {
-            role: "system".into(),
-            content: self.system_prompt.clone(),
-        }];
-        messages.push(ChatMessage {
-            role: "user".into(),
-            content: user_prompt.clone(),
-        });
-        let request = ChatRequest {
-            model: self.model.clone(),
-            messages,
-            temperature: 1.0,
-        };
+        let request = ChatRequest::new(&self.model, &self.system_prompt, user_prompt);
         let id = crate::services::log_prompt(
             log_type,
             serde_json::to_string_pretty(&request)?,
             Some(serde_json::json!({"provider": self.provider_id, "model": self.model})),
         );
         let outcome = self
+            .client
             .send_request(&request, Duration::from_secs(timeout))
             .await;
         match outcome {
@@ -310,71 +273,6 @@ impl AITranslator {
                 Err(error)
             }
         }
-    }
-
-    async fn send_request(
-        &self,
-        request: &ChatRequest,
-        timeout: Duration,
-    ) -> Result<ChatResponse, AppError> {
-        for attempt in 0..3 {
-            let outcome = async {
-                let (url, mut body) = match self.api {
-                    ModelApi::OpenaiCompletions => {
-                        let mut body = serde_json::to_value(request)?;
-                        if let Some(limit) = self.max_tokens { body["max_tokens"] = limit.into(); }
-                        (format!("{}/chat/completions", self.base_url), body)
-                    },
-                    ModelApi::OpenaiResponses => (
-                        format!("{}/responses", self.base_url),
-                        serde_json::json!({
-                            "model": self.model,
-                            "instructions": request.messages.iter().find(|m| m.role == "system").map(|m| m.content.clone()).unwrap_or_default(),
-                            "input": request.messages.iter().filter(|m| m.role != "system").collect::<Vec<_>>(),
-                            "max_output_tokens": self.max_tokens,
-                        }),
-                    ),
-                    ModelApi::AnthropicMessages => (
-                        format!("{}/messages", self.base_url),
-                        serde_json::json!({
-                            "model": self.model,
-                            "system": request.messages.iter().find(|m| m.role == "system").map(|m| m.content.clone()).unwrap_or_default(),
-                            "messages": request.messages.iter().filter(|m| m.role != "system").collect::<Vec<_>>(),
-                            "max_tokens": self.max_tokens.unwrap_or(4096),
-                        }),
-                    ),
-                };
-                if self.api == ModelApi::OpenaiResponses && self.max_tokens.is_none() {
-                    if let Some(object) = body.as_object_mut() { object.remove("max_output_tokens"); }
-                }
-                let mut builder = self.client.post(url).timeout(timeout);
-                builder = match self.api {
-                    ModelApi::AnthropicMessages => builder.bearer_auth(&self.api_key).header("x-api-key", &self.api_key).header("anthropic-version", "2023-06-01"),
-                    _ if !self.api_key.is_empty() => builder.bearer_auth(&self.api_key),
-                    _ => builder,
-                };
-                let response = builder.json(&body).send().await?;
-                let status = response.status();
-                let body = response.text().await?;
-                if !status.is_success() {
-                    return Err(AppError::translation(
-                        format!("API请求失败({}): {}", status.as_u16(), preview(&body, 500)),
-                        status.as_u16() == 429 || status.is_server_error(),
-                    ));
-                }
-                parse_api_response(self.api, &body).map_err(|error| {
-                    AppError::parse(format!("无法解析AI响应: {error}; {}", preview(&body, 500)))
-                })
-            }
-            .await;
-            match outcome {
-                Err(error) if error.is_retryable() && attempt < 2 => {
-                    tokio::time::sleep(Duration::from_secs(1 << attempt)).await
-                }
-                result => return result,
-            }
-        }
-        Err(AppError::translation("翻译请求重试耗尽", false))
     }
 
     fn record_usage(&mut self, usage: Usage) -> Result<(), AppError> {
@@ -417,15 +315,26 @@ impl AITranslator {
         target: Option<&str>,
         tm: Option<TranslationMemory>,
     ) -> Self {
+        Self::for_test_with_client(
+            ProviderClient::for_test(base_url),
+            "local-test".into(),
+            target,
+            tm,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_test_with_client(
+        client: ProviderClient,
+        model: String,
+        target: Option<&str>,
+        tm: Option<TranslationMemory>,
+    ) -> Self {
         Self {
-            client: Client::builder().no_proxy().build().unwrap_or_default(),
-            api_key: "local-test".into(),
-            base_url,
-            model: "local-test".into(),
+            client,
+            model,
             provider_id: "local-test".into(),
             catalog_provider_id: Some("local-test".into()),
-            api: ModelApi::OpenaiCompletions,
-            max_tokens: None,
             system_prompt: DEFAULT_SYSTEM_PROMPT.into(),
             token_stats: TokenStats::default(),
             tm,
@@ -437,225 +346,16 @@ impl AITranslator {
     }
 }
 
-pub(crate) fn preview(text: &str, limit: usize) -> String {
-    let mut chars = text.chars();
-    let prefix: String = chars.by_ref().take(limit).collect();
-    if chars.next().is_some() {
-        format!("{prefix}…")
-    } else {
-        prefix
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod protocol_tests {
+mod cost_tests {
     use super::*;
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-    use std::thread;
-
-    fn mock(response: &'static str) -> (String, thread::JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut bytes = Vec::new();
-            loop {
-                let mut chunk = [0; 4096];
-                let count = stream.read(&mut chunk).unwrap();
-                assert!(count > 0);
-                bytes.extend_from_slice(&chunk[..count]);
-                if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
-                    let headers = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
-                    let length: usize = headers
-                        .lines()
-                        .find_map(|line| line.strip_prefix("content-length:"))
-                        .unwrap()
-                        .trim()
-                        .parse()
-                        .unwrap();
-                    if bytes.len() >= end + 4 + length {
-                        break;
-                    }
-                }
-            }
-            let request = String::from_utf8(bytes).unwrap();
-            let reply = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
-                response.len(),
-                response
-            );
-            stream.write_all(reply.as_bytes()).unwrap();
-            request
-        });
-        (address, handle)
-    }
-
-    #[tokio::test]
-    async fn builtin_catalog_protocols_reach_request_path_once() {
-        use crate::services::ai::plugin_config::PluginConfig;
-        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
-        for id in [
-            "openai",
-            "deepseek",
-            "moonshot",
-            "zhipu",
-            "gemini-ai",
-            "minimax",
-        ] {
-            let config = PluginConfig::from_file(plugins.join(id).join("plugin.toml")).unwrap();
-            let url = reqwest::Url::parse(&config.provider.default_url).unwrap();
-            let (suffix, response) = if config.provider.api == ModelApi::AnthropicMessages {
-                (
-                    "/messages",
-                    r#"{"content":[{"type":"thinking","thinking":"private reasoning"},{"type":"text","text":"[\"完成\"]"}]}"#,
-                )
-            } else {
-                (
-                    "/chat/completions",
-                    r#"{"choices":[{"message":{"content":"[\"完成\"]"}}]}"#,
-                )
-            };
-            let (origin, server) = mock(response);
-            let base = format!("{}{}", origin, url.path().trim_end_matches('/'));
-            let mut translator = AITranslator::for_test(base, Some("zh-CN"), None);
-            translator.api = config.provider.api;
-            translator.model = config.provider.default_model;
-            let result = translator
-                .translate_with_ai(vec!["Complete".into()])
-                .await
-                .unwrap();
-            assert_eq!(result, ["完成"]);
-            let request = server.join().unwrap();
-            let expected_path = format!("{}{suffix}", url.path().trim_end_matches('/'));
-            assert!(
-                request.starts_with(&format!("POST {expected_path} HTTP/1.1")),
-                "{id}: {}",
-                request.lines().next().unwrap()
-            );
-            assert_eq!(expected_path.matches(suffix).count(), 1);
-            if id == "minimax" {
-                assert_eq!(expected_path, "/anthropic/v1/messages");
-                assert!(request.contains("anthropic-version:"));
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn protocol_requests_and_usage_are_normalized() {
-        let cases = [
-            (
-                ModelApi::OpenaiCompletions,
-                "/chat/completions",
-                r#"{"choices":[{"message":{"content":"[\"完成\"]"}}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}"#,
-            ),
-            (
-                ModelApi::OpenaiResponses,
-                "/responses",
-                r#"{"output":[{"type":"message","content":[{"type":"output_text","text":"[\"响应\"]"}]}],"usage":{"input_tokens":4,"output_tokens":5}}"#,
-            ),
-            (
-                ModelApi::AnthropicMessages,
-                "/messages",
-                r#"{"content":[{"type":"text","text":"[\"消息\"]"}],"usage":{"input_tokens":6,"output_tokens":7}}"#,
-            ),
-        ];
-        for (api, path, response) in cases {
-            let (base, server) = mock(response);
-            let mut translator = AITranslator::for_test(base, Some("zh-CN"), None);
-            translator.api = api;
-            translator.model = "unknown-custom-model".into();
-            translator.max_tokens = Some(123);
-            translator.api_key = "test-key".into();
-            let output = translator
-                .translate_with_ai(vec!["source".into()])
-                .await
-                .unwrap();
-            let expected = match api {
-                ModelApi::OpenaiCompletions => "完成",
-                ModelApi::OpenaiResponses => "响应",
-                ModelApi::AnthropicMessages => "消息",
-            };
-            assert_eq!(output, vec![expected.to_string()]);
-            let stats = translator.get_token_stats();
-            let expected_tokens = match api {
-                ModelApi::OpenaiCompletions => (2, 3),
-                ModelApi::OpenaiResponses => (4, 5),
-                ModelApi::AnthropicMessages => (6, 7),
-            };
-            assert_eq!(stats.input_tokens, expected_tokens.0);
-            assert_eq!(stats.output_tokens, expected_tokens.1);
-            assert_eq!(stats.total_tokens, expected_tokens.0 + expected_tokens.1);
-            assert_eq!(stats.cost, 0.0);
-            assert_eq!(stats.unpriced_requests, 1);
-            let request = server.join().unwrap();
-            assert!(request.starts_with(&format!("POST {path} HTTP/1.1")));
-            assert!(request.contains("unknown-custom-model"));
-            assert!(request.contains("source"));
-            match api {
-                ModelApi::AnthropicMessages => assert!(
-                    request.contains("x-api-key: test-key")
-                        && request.contains("authorization: Bearer test-key")
-                        && request.contains("anthropic-version: 2023-06-01")
-                        && request.contains("\"max_tokens\":123")
-                ),
-                ModelApi::OpenaiResponses => assert!(
-                    request.contains("\"instructions\"")
-                        && request.contains("\"input\"")
-                        && request.contains("\"max_output_tokens\":123")
-                ),
-                _ => assert!(
-                    request.contains("authorization: Bearer test-key")
-                        && request.contains("\"max_tokens\":123")
-                ),
-            }
-        }
-    }
-
-    #[test]
-    fn empty_protocol_text_is_rejected_by_response_validation() {
-        let empty = parse_api_response(
-            ModelApi::AnthropicMessages,
-            r#"{"content":[{"type":"image","source":{}}]}"#,
-        )
-        .unwrap();
-        assert!(empty.content.is_empty());
-    }
-
-    #[test]
-    fn usage_cache_fields_are_normalized_for_all_protocols() {
-        let deepseek = parse_api_response(
-            ModelApi::OpenaiCompletions,
-            r#"{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_cache_hit_tokens":7}}"#,
-        ).unwrap().usage.unwrap();
-        assert_eq!((deepseek.input_tokens, deepseek.cache_read_tokens), (10, 7));
-        let responses = parse_api_response(
-            ModelApi::OpenaiResponses,
-            r#"{"output":[],"usage":{"input_tokens":10,"output_tokens":2,"input_tokens_details":{"cached_tokens":4}}}"#,
-        ).unwrap().usage.unwrap();
-        assert_eq!(responses.cache_read_tokens, 4);
-        let anthropic = parse_api_response(
-            ModelApi::AnthropicMessages,
-            r#"{"content":[],"usage":{"input_tokens":10,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}"#,
-        ).unwrap().usage.unwrap();
-        assert_eq!(
-            (
-                anthropic.input_tokens,
-                anthropic.cache_read_tokens,
-                anthropic.cache_write_tokens
-            ),
-            (15, 3, 2)
-        );
-    }
 
     #[test]
     fn quick_deepseek_profile_resolves_catalog_and_prices_cached_usage() {
         use crate::services::ai::plugin_loader::PluginLoader;
-        use crate::services::model_config::{ModelDefinition, ModelProviderProfile};
+        use crate::services::model_config::{ModelApi, ModelDefinition, ModelProviderProfile};
+        use crate::services::response_validator::parse_api_response;
         let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
         PluginLoader::new(plugins).load_all_plugins().unwrap();
         let mut profile = ModelProviderProfile {

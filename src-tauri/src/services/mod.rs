@@ -15,6 +15,7 @@ pub mod ai;
 pub mod language_detector;
 pub mod placeholder_validator;
 pub mod prompt_builder;
+pub(crate) mod provider_client;
 pub(crate) mod response_validator;
 pub mod translation_memory;
 

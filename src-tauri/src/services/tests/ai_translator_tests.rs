@@ -4,11 +4,12 @@ use crate::services::ai::{
     ModelInfo,
     provider::{AIProvider, with_global_registry_mut},
 };
-use crate::services::ai_translator::{AIConfig, AITranslator, parse_translations, preview};
+use crate::services::ai_translator::{AIConfig, AITranslator, parse_translations};
 use crate::services::batch_progress_channel::{TranslationInput, TranslationSource};
 use crate::services::model_config::ModelApi;
 use crate::services::placeholder_validator::validate_placeholders;
 use crate::services::prompt_builder::build_inputs_prompt;
+use crate::services::provider_client::preview;
 use crate::services::translation_memory::{
     TranslationMemory, canonical_target_language, memory_key,
 };
