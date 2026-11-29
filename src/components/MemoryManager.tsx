@@ -1,14 +1,7 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { App, Modal, Table, Input, Button, Space, Popconfirm, Tag, Form, Checkbox } from 'antd';
+import { App, Modal, Input, Button, Space, Form, Checkbox } from 'antd';
 import { useTranslation } from 'react-i18next';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-  SearchOutlined,
-  ClearOutlined,
-  ExportOutlined,
-  ImportOutlined,
-} from '@ant-design/icons';
+import { PlusOutlined } from '@ant-design/icons';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { translationMemoryCommands } from '../services/termCommands';
@@ -25,16 +18,10 @@ import { useStatsStore } from '../store';
 import type { TranslationMemory } from '../types/tauri';
 import styles from './LibraryManager.module.css';
 import { LanguageSelector } from './LanguageSelector';
+import { MemoryEntriesTable, type MemoryEntry } from './MemoryEntriesTable';
+import { MemoryManagerToolbar } from './MemoryManagerToolbar';
 
 const log = createModuleLogger('MemoryManager');
-
-interface MemoryEntry {
-  key: string;
-  source: string;
-  target: string;
-  language: string;
-  context: string | null;
-}
 
 const isTranslationMemory = (value: unknown): value is TranslationMemory => {
   if (
@@ -448,76 +435,6 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
     );
   }, [memories, deferredSearchText, showAllLanguages, targetLanguage]);
 
-  const columns = [
-    {
-      title: t('memoryManager.original'),
-      dataIndex: 'source',
-      key: 'source',
-      width: '35%',
-      render: (text: string, record: MemoryEntry) => (
-        <Input
-          aria-label={t('memoryManager.original')}
-          value={text}
-          onChange={(e) => handleEdit(record.key, 'source', e.target.value)}
-          size="small"
-        />
-      ),
-    },
-    {
-      title: t('memoryManager.translation'),
-      dataIndex: 'target',
-      key: 'target',
-      width: '35%',
-      render: (text: string, record: MemoryEntry) => (
-        <Input
-          aria-label={t('memoryManager.translation')}
-          value={text}
-          onChange={(e) => handleEdit(record.key, 'target', e.target.value)}
-          size="small"
-        />
-      ),
-    },
-    {
-      title: t('memoryManager.context'),
-      dataIndex: 'context',
-      key: 'context',
-      ellipsis: true,
-    },
-    {
-      title: t('memoryManager.language'),
-      dataIndex: 'language',
-      key: 'language',
-      width: '15%',
-      render: (language?: string) => {
-        if (!language) {
-          return null;
-        }
-        const languageName = languageConfig[canonicalTargetLanguage(language)];
-        if (languageName) {
-          return <Tag color="blue">{languageName}</Tag>;
-        }
-        return <Tag color="blue">{language}</Tag>;
-      },
-    },
-    {
-      title: t('memoryManager.actions'),
-      key: 'action',
-      width: '15%',
-      render: (_: unknown, record: MemoryEntry) => (
-        <Popconfirm
-          title={t('memoryManager.deleteConfirm')}
-          onConfirm={() => handleDelete(record.key)}
-          okText={t('common.confirm')}
-          cancelText={t('common.cancel')}
-        >
-          <Button type="text" danger icon={<DeleteOutlined />} size="small">
-            {t('common.delete')}
-          </Button>
-        </Popconfirm>
-      ),
-    },
-  ];
-
   return (
     <Modal
       className={styles.manager}
@@ -543,39 +460,14 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
       }}
     >
       <div style={{ marginBottom: 'var(--space-4)' }}>
-        <div className={styles.tools}>
-          <Space wrap>
-            <Button icon={<ImportOutlined />} onClick={handleImport}>
-              {t('memoryManager.import')}
-            </Button>
-            <Button icon={<ExportOutlined />} onClick={handleExport}>
-              {t('memoryManager.export')}
-            </Button>
-            <Button icon={<PlusOutlined />} onClick={handleLoadBuiltin}>
-              {t('memoryManager.builtin')}
-            </Button>
-            <Popconfirm
-              title={t('memoryManager.clearConfirm')}
-              description={t('memoryManager.clearDescription')}
-              onConfirm={handleClearAll}
-              okText={t('common.confirm')}
-              cancelText={t('common.cancel')}
-              okButtonProps={{ danger: true }}
-            >
-              <Button danger icon={<ClearOutlined />}>
-                {t('memoryManager.clear')}
-              </Button>
-            </Popconfirm>
-          </Space>
-        </div>
-
-        <Input
-          aria-label={t('memoryManager.search')}
-          placeholder={t('memoryManager.search')}
-          prefix={<SearchOutlined />}
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          style={{ marginBottom: 'var(--space-3)' }}
+        <MemoryManagerToolbar
+          searchText={searchText}
+          onSearchChange={setSearchText}
+          onImport={handleImport}
+          onExport={handleExport}
+          onLoadBuiltin={handleLoadBuiltin}
+          onClearAll={handleClearAll}
+          t={t}
         />
 
         <Space align="center" wrap style={{ marginBottom: 'var(--space-3)' }}>
@@ -624,18 +516,14 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
         </Form>
       </div>
 
-      <Table
-        columns={columns}
-        dataSource={filteredMemories}
+      <MemoryEntriesTable
+        entries={filteredMemories}
         loading={loading}
-        size="middle"
-        pagination={{
-          pageSize: 10,
-          showSizeChanger: true,
-          showTotal: (total) => t('memoryManager.total', { count: total }),
-          placement: ['bottomCenter'],
-        }}
-        scroll={{ x: 900, y: tableHeight }}
+        tableHeight={tableHeight}
+        languageConfig={languageConfig}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        t={t}
       />
     </Modal>
   );
