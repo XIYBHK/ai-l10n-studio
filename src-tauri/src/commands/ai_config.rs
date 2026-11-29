@@ -150,6 +150,14 @@ pub async fn set_default_model(selection: Option<ModelSelection>) -> Result<(), 
     })
 }
 
+fn active_proxy(profile: &ModelProviderProfile) -> Option<(&str, u16)> {
+    profile
+        .proxy
+        .as_ref()
+        .filter(|proxy| proxy.enabled)
+        .map(|proxy| (proxy.host.as_str(), proxy.port))
+}
+
 fn hydrate_credential(
     profile: &mut ModelProviderProfile,
     key: Option<String>,
@@ -166,10 +174,11 @@ fn hydrate_credential(
             if !existing.api_key.is_empty()
                 && (existing.base_url.trim_end_matches('/')
                     != profile.base_url.trim_end_matches('/')
-                    || existing.api != profile.api)
+                    || existing.api != profile.api
+                    || active_proxy(existing) != active_proxy(profile))
             {
                 return Err(AppError::validation(
-                    "测试新的 API 地址或协议前，请输入凭据或先保存供应商",
+                    "使用新的 API 地址、协议或代理前，请输入凭据或先保存供应商",
                 ));
             }
             existing.api_key.clone()
@@ -213,31 +222,49 @@ pub async fn discover_provider_models(
 ) -> Result<Vec<ModelDefinition>, AppError> {
     let mut profile = request.profile;
     profile.validate_endpoint()?;
-    if let Some(catalog_id) = &profile.catalog_provider_id {
-        return crate::services::ai::provider::with_global_registry(|registry| {
-            registry
-                .get_provider(catalog_id)
-                .map(|provider| {
-                    provider
-                        .get_models()
-                        .into_iter()
-                        .map(|model| ModelDefinition {
-                            id: model.id,
-                            name: Some(model.name),
-                            context_window: u32::try_from(model.context_window).ok(),
-                            max_tokens: u32::try_from(model.max_output_tokens).ok(),
-                        })
-                        .collect()
-                })
-                .ok_or_else(|| AppError::config("内置供应商目录不存在"))
-        });
-    }
     hydrate_credential(
         &mut profile,
         request.api_key,
         &ConfigDraft::global().await.data(),
     )?;
-    fetch_models(&profile).await
+    discover_models(&profile).await
+}
+
+async fn discover_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinition>, AppError> {
+    if let Some(catalog_id) = &profile.catalog_provider_id {
+        let local_models = crate::services::ai::provider::with_global_registry(|registry| {
+            let provider = registry
+                .get_provider(catalog_id)
+                .ok_or_else(|| AppError::config("内置供应商目录不存在"))?;
+            if !profile.api_key.is_empty() {
+                return Ok::<_, AppError>(None);
+            }
+            let mut models: Vec<_> = provider
+                .get_models()
+                .into_iter()
+                .map(|model| ModelDefinition {
+                    id: model.id,
+                    name: Some(model.name),
+                    context_window: u32::try_from(model.context_window).ok(),
+                    max_tokens: u32::try_from(model.max_output_tokens).ok(),
+                })
+                .collect();
+            // Connection presets can have a default model without pricing or limits.
+            if models.is_empty() {
+                models.push(ModelDefinition {
+                    id: provider.default_model().to_string(),
+                    name: None,
+                    context_window: None,
+                    max_tokens: None,
+                });
+            }
+            Ok(Some(models))
+        })?;
+        if let Some(models) = local_models {
+            return Ok(models);
+        }
+    }
+    fetch_models(profile).await
 }
 
 async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinition>, AppError> {
@@ -271,7 +298,11 @@ async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinit
         if profile.api == ModelApi::AnthropicMessages {
             request = request.header("anthropic-version", "2023-06-01");
             if !profile.api_key.is_empty() {
-                request = request.header("x-api-key", &profile.api_key);
+                request = if profile.catalog_provider_id.as_deref() == Some("minimax") {
+                    request.bearer_auth(&profile.api_key)
+                } else {
+                    request.header("x-api-key", &profile.api_key)
+                };
             }
         } else if !profile.api_key.is_empty() {
             request = request.bearer_auth(&profile.api_key);
@@ -320,11 +351,15 @@ fn enrich_catalog_models(
 ) -> Vec<ModelDefinition> {
     crate::services::ai::provider::with_global_registry(|registry| {
         for model in &mut models {
-            if let Some(provider) = registry.find_catalog_provider_for_endpoint(
-                &profile.base_url,
-                profile.api,
-                &model.id,
-            ) {
+            let provider = match &profile.catalog_provider_id {
+                Some(id) => registry.get_provider(id),
+                None => registry.find_catalog_provider_for_endpoint(
+                    &profile.base_url,
+                    profile.api,
+                    &model.id,
+                ),
+            };
+            if let Some(provider) = provider {
                 if let Some(info) = provider.get_model_info(&model.id) {
                     if model
                         .name
@@ -334,7 +369,9 @@ fn enrich_catalog_models(
                         model.name = Some(info.name);
                     }
                     if model.context_window.is_none() {
-                        model.context_window = u32::try_from(info.context_window).ok();
+                        model.context_window = u32::try_from(info.context_window)
+                            .ok()
+                            .filter(|window| model.max_tokens.is_none_or(|max| max <= *window));
                     }
                     if model.max_tokens.is_none() {
                         model.max_tokens = u32::try_from(info.max_output_tokens)
@@ -500,6 +537,16 @@ mod tests {
         assert!(hydrate_credential(&mut changed, None, &config).is_err());
         hydrate_credential(&mut changed, Some("replacement".into()), &config).unwrap();
         assert_eq!(changed.api_key, "replacement");
+
+        let mut redirected = profile();
+        redirected.proxy = Some(crate::services::ai_translator::ProxyConfig {
+            enabled: true,
+            host: "127.0.0.1".into(),
+            port: 8080,
+        });
+        assert!(hydrate_credential(&mut redirected, None, &config).is_err());
+        hydrate_credential(&mut redirected, Some("replacement".into()), &config).unwrap();
+        assert_eq!(redirected.api_key, "replacement");
     }
 
     #[test]
@@ -572,10 +619,103 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn builtin_discovery_requests_remote_models_with_a_saved_key() {
+        use crate::services::ai::builtin_catalog::register_builtin_providers;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        register_builtin_providers().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut provider = profile();
+        provider.catalog_provider_id = Some("deepseek".into());
+        provider.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let config = AppConfig {
+            model_providers: vec![ModelProviderProfile {
+                api_key: "local-dummy-key".into(),
+                ..provider.clone()
+            }],
+            ..AppConfig::default()
+        };
+        hydrate_credential(&mut provider, None, &config).unwrap();
+
+        let server = async {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                assert!(stream.read_line(&mut line).await.unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            assert!(request.starts_with("GET /v1/models HTTP/1.1\r\n"));
+            assert!(request.contains("authorization: Bearer local-dummy-key\r\n"));
+
+            let body = r#"{"data":[{"id":"deepseek-flash","name":"Remote Flash","max_tokens":4096},{"id":"remote-only"}]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+        };
+        let (models, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(discover_models(&provider), server)
+        })
+        .await
+        .unwrap();
+        let models = models.unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "deepseek-flash");
+        assert_eq!(models[0].name.as_deref(), Some("Remote Flash"));
+        assert_eq!(models[0].context_window, Some(1048576));
+        assert_eq!(models[0].max_tokens, Some(4096));
+        assert_eq!(models[1].id, "remote-only");
+        assert_eq!(models[1].context_window, None);
+    }
+
+    #[tokio::test]
+    async fn builtin_discovery_without_a_key_uses_local_models() {
+        use crate::services::ai::builtin_catalog::register_builtin_providers;
+
+        register_builtin_providers().unwrap();
+        let mut provider = profile();
+        provider.base_url = "http://127.0.0.1:1/v1".into();
+        provider.catalog_provider_id = Some("deepseek".into());
+        let models = discover_models(&provider).await.unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "deepseek-flash");
+        assert_eq!(models[0].context_window, Some(1048576));
+        assert_eq!(models[0].max_tokens, Some(393216));
+
+        for (id, default_model) in [
+            ("qwen", "qwen-plus"),
+            ("siliconflow", "deepseek-ai/DeepSeek-V4-Flash"),
+        ] {
+            provider.catalog_provider_id = Some(id.into());
+            assert_eq!(
+                discover_models(&provider).await.unwrap(),
+                [ModelDefinition {
+                    id: default_model.into(),
+                    name: None,
+                    context_window: None,
+                    max_tokens: None,
+                }]
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn anthropic_discovery_follows_pages_and_authenticates() {
+        assert_anthropic_discovery(None, "x-api-key: local-dummy-key").await;
+        assert_anthropic_discovery(Some("minimax"), "authorization: Bearer local-dummy-key").await;
+    }
+
+    async fn assert_anthropic_discovery(catalog_id: Option<&str>, auth_header: &'static str) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let mut provider = profile();
+        provider.catalog_provider_id = catalog_id.map(str::to_string);
         provider.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
         provider.api = ModelApi::AnthropicMessages;
         provider.api_key = "local-dummy-key".into();
@@ -594,7 +734,7 @@ mod tests {
                 }
                 let request = String::from_utf8(bytes).unwrap();
                 assert!(request.starts_with("GET /v1/models?limit=1000"));
-                assert!(request.contains("x-api-key: local-dummy-key"));
+                assert!(request.contains(auth_header));
                 assert!(request.contains("anthropic-version: 2023-06-01"));
                 if page == 1 {
                     assert!(request.contains("after_id=first"));
@@ -650,6 +790,16 @@ mod tests {
         let enriched = enrich_catalog_models(&official, blank);
         assert_eq!(enriched[0].name.as_deref(), Some("DeepSeek-V4.1-Flash"));
         assert_eq!(enriched[0].context_window, Some(1048576));
+
+        let remote_max = ModelDefinition {
+            context_window: None,
+            max_tokens: Some(2_000_000),
+            ..enriched[0].clone()
+        };
+        let remote_max = enrich_catalog_models(&official, vec![remote_max]);
+        assert_eq!(remote_max[0].context_window, None);
+        assert_eq!(remote_max[0].max_tokens, Some(2_000_000));
+
         official.base_url = "https://third-party.invalid".into();
         let mut blank = enriched;
         blank[0].context_window = None;

@@ -51,6 +51,10 @@ impl AIProvider for CatalogProvider {
         self.default_model
     }
 
+    fn supports_model(&self, model_id: &str) -> bool {
+        self.default_model == model_id || self.models.iter().any(|model| model.id == model_id)
+    }
+
     fn get_models(&self) -> Vec<ModelInfo> {
         self.models
             .iter()
@@ -318,6 +322,27 @@ const BUILTIN_PROVIDERS: &[CatalogProvider] = &[
             },
         ],
     },
+    // These presets provide connection defaults; their models have no local price entries.
+    CatalogProvider {
+        id: "qwen",
+        display_name: "通义千问",
+        default_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        api: ModelApi::OpenaiCompletions,
+        default_model: "qwen-plus",
+        supports_cache: false,
+        supports_images: false,
+        models: &[],
+    },
+    CatalogProvider {
+        id: "siliconflow",
+        display_name: "硅基流动",
+        default_url: "https://api.siliconflow.cn/v1",
+        api: ModelApi::OpenaiCompletions,
+        default_model: "deepseek-ai/DeepSeek-V4-Flash",
+        supports_cache: false,
+        supports_images: false,
+        models: &[],
+    },
     CatalogProvider {
         id: "zhipu",
         display_name: "智谱AI",
@@ -455,7 +480,22 @@ mod tests {
             ),
         ];
 
-        assert_eq!(register_builtin_providers().unwrap(), expected.len());
+        let presets = [
+            (
+                "qwen",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "qwen-plus",
+            ),
+            (
+                "siliconflow",
+                "https://api.siliconflow.cn/v1",
+                "deepseek-ai/DeepSeek-V4-Flash",
+            ),
+        ];
+        assert_eq!(
+            register_builtin_providers().unwrap(),
+            expected.len() + presets.len()
+        );
         with_global_registry(|registry| {
             for (id, api, url, default_model, model_ids) in expected {
                 let provider = registry.get_provider(id).unwrap();
@@ -478,6 +518,14 @@ mod tests {
                         .collect::<Vec<_>>(),
                     model_ids
                 );
+            }
+            for (id, url, default_model) in presets {
+                let provider = registry.get_provider(id).unwrap();
+                assert_eq!(provider.api(), ModelApi::OpenaiCompletions);
+                assert_eq!(provider.default_url(), url);
+                assert_eq!(provider.default_model(), default_model);
+                assert!(provider.supports_model(default_model));
+                assert!(provider.get_model_info(default_model).is_none());
             }
         });
     }
