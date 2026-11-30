@@ -19,6 +19,7 @@ import AppearanceTab from './settings/AppearanceTab';
 import NotificationTab from './settings/NotificationTab';
 import LogsTab from './settings/LogsTab';
 import styles from './settings/Preferences.module.css';
+import libraryStyles from './LibraryManager.module.css';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -86,7 +87,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
 
   return (
     <Modal
-      rootClassName="settings-modal"
+      rootClassName={`settings-modal ${libraryStyles.sheet}`}
       title={
         <div>
           <div>{t('settings.title')}</div>

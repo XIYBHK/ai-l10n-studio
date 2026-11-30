@@ -302,6 +302,7 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
   return (
     <Modal
       className={styles.manager}
+      rootClassName={styles.sheet}
       classNames={{ body: styles.body }}
       title={
         <span>

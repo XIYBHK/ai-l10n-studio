@@ -21,7 +21,8 @@
 }
 .settingsTabs > :global(.ant-tabs-nav) {
   padding: var(--space-2);
-  background: var(--color-bgSecondary);
+  background: var(--segmented-track);
+  box-shadow: var(--shadow-track);
   border-radius: var(--radius-md);
 }
 .settingsTabs:global(.ant-tabs-left) > :global(.ant-tabs-nav) {
@@ -50,7 +51,14 @@
   background: var(--color-hoverBg);
 }
 .settingsTabs :global(.ant-tabs-nav .ant-tabs-tab-active) {
-  background: var(--color-selectedBg);
+  background: var(--segmented-thumb);
+  box-shadow: var(--shadow-thumb);
+}
+.settingsTabs :global(.ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn) {
+  color: var(--color-textPrimary);
+}
+.settingsTabs :global(.ant-tabs-nav .ant-tabs-tab-active .anticon) {
+  color: var(--color-brandPrimary);
 }
 .tabLabel {
   display: flex;

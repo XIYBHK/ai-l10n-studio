@@ -107,7 +107,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  border-color: var(--color-borderSecondary);
+  border-color: var(--glass-border);
 }
 .presetGrid .presetButton:global(.ant-btn):not(:disabled):hover {
   color: var(--color-textPrimary);
@@ -116,7 +116,7 @@
 }
 .presetGrid .presetButton:global(.ant-btn)[data-selected='true'],
 .presetGrid .presetButton:global(.ant-btn)[data-selected='true']:not(:disabled):hover {
-  color: var(--color-brandPrimary);
+  color: var(--color-textPrimary);
   border-color: color-mix(in srgb, var(--color-brandPrimary) 40%, var(--color-borderSecondary));
   background: var(--color-selectedBg);
 }
@@ -125,9 +125,11 @@
   top: var(--space-2);
   right: var(--space-2);
   font-size: var(--font-size-xs);
+  color: var(--color-brandPrimary);
 }
 .providerCard:global(.ant-card) {
-  border-color: var(--color-borderSecondary);
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
 }
 .providerCard :global(.ant-card-head) {
   min-height: calc(var(--control-height-sm) + var(--space-2));
@@ -144,9 +146,12 @@
   margin: 0;
   border-color: transparent;
   border-radius: var(--radius-full);
-  background: var(--color-bgTertiary);
+  background: var(--segmented-track);
   color: var(--color-textSecondary);
   font-size: var(--font-size-xs);
+}
+.modelTags :global(.ant-tag) {
+  background: var(--color-selectedBg);
 }
 .providerCard .removeProvider:global(.ant-btn) {
   border: 0;

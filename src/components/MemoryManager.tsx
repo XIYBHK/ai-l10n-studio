@@ -121,6 +121,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
   return (
     <Modal
       className={styles.manager}
+      rootClassName={styles.sheet}
       title={t('memoryManager.title')}
       open={visible}
       onCancel={requestClose}
