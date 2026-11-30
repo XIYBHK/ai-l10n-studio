@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { TranslationWorkspace } from '../../components/TranslationWorkspace';
+import { poFileCommands } from '../../services/fileCommands';
 import { useTranslationStore } from '../../store/useTranslationStore';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import type { POEntry } from '../../types/tauri';
@@ -37,19 +39,6 @@ vi.mock('../../hooks/useConfig', () => ({
 vi.mock('../../hooks/useTermLibrary', () => ({
   useTermLibrary: () => ({
     refresh: vi.fn(),
-  }),
-}));
-
-vi.mock('../../hooks/useFileFormat', () => ({
-  useFileFormat: () => ({
-    format: 'po',
-    isLoading: false,
-  }),
-  useFileMetadata: () => ({
-    metadata: {
-      total_entries: 3,
-    },
-    isLoading: false,
   }),
 }));
 
@@ -98,7 +87,7 @@ const renderWorkspace = (overrides: Partial<Parameters<typeof TranslationWorkspa
     ...overrides,
   };
 
-  useTranslationStore.getState().setEntries(entries);
+  useTranslationStore.getState().setEntries(props.entries);
   useTranslationStore.getState().setCurrentEntry(props.currentEntry);
 
   renderWithProviders(<TranslationWorkspace {...props} />);
@@ -169,14 +158,34 @@ describe('TranslationWorkspace', () => {
   });
 
   it('renders the list, editor, AI panel, and file info together', async () => {
-    renderWorkspace();
+    const filePath = 'C:\\projects\\messages.po';
+    const document = {
+      header: null,
+      metadata: {},
+      metadata_is_fuzzy: false,
+      entries: [...entries, createEntry({ msgid: 'Obsolete entry', obsolete: true })],
+    };
+    const ipc = vi.fn((command: string) => (command === 'parse_po_file' ? document : null));
+    mockIPC(ipc);
+    const parsed = await poFileCommands.parse(filePath);
+    useTranslationStore.getState().setDocument(parsed, filePath);
+    renderWorkspace({ currentFilePath: filePath, entries: document.entries });
 
     expect(screen.queryByText('Save file')).not.toBeInTheDocument();
     expect(screen.getAllByText('Open project')).toHaveLength(2);
     expect(screen.getByDisplayValue('Ouvrir le projet')).toBeInTheDocument();
     expect(await screen.findByRole('complementary', { name: 'AI workspace' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'messages.po' })).toBeInTheDocument();
-    expect(screen.getByText('共 3 条条目')).toBeInTheDocument();
+    expect(screen.getByText('共 3 条条目').closest('.ant-space')).toHaveTextContent(
+      /messages\.po\s*·\s*PO\s*·\s*共 3 条条目/
+    );
+    expect(ipc).toHaveBeenCalledWith('parse_po_file', { filePath });
+    const fileCommands = ipc.mock.calls
+      .map(([command]) => command)
+      .filter((command) =>
+        ['parse_po_file', 'detect_file_format', 'get_file_metadata'].includes(command)
+      );
+    expect(fileCommands).toEqual(['parse_po_file']);
   });
 
   it('routes list selections and selected translation actions to workspace callbacks', async () => {

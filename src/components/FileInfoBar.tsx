@@ -1,8 +1,9 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useFileFormat, useFileMetadata } from '../hooks/useFileFormat';
 import { CSS_COLORS } from '../hooks/useCssColors';
+import { useTranslationStore } from '../store/useTranslationStore';
 
 interface FileInfoBarProps {
   filePath?: string | null;
@@ -10,8 +11,18 @@ interface FileInfoBarProps {
 
 export const FileInfoBar = memo(function FileInfoBar({ filePath }: FileInfoBarProps) {
   const { t } = useTranslation();
-  const { format, isLoading: loadingFormat } = useFileFormat(filePath || null);
-  const { metadata, isLoading: loadingMeta } = useFileMetadata(filePath || null);
+  const isPo = filePath?.toLowerCase().endsWith('.po');
+  const document = useTranslationStore((state) =>
+    isPo && state.currentFilePath === filePath ? state.document : null
+  );
+  const poEntryCount = useMemo(
+    () => document?.entries.reduce((count, entry) => count + (entry.obsolete ? 0 : 1), 0),
+    [document]
+  );
+  const metadataPath = isPo ? null : filePath;
+  const { format, isLoading: loadingFormat } = useFileFormat(metadataPath);
+  const { metadata, isLoading: loadingMeta } = useFileMetadata(metadataPath);
+  const entryCount = isPo ? poEntryCount : metadata?.total_entries;
 
   if (!filePath) {
     return null;
@@ -29,15 +40,11 @@ export const FileInfoBar = memo(function FileInfoBar({ filePath }: FileInfoBarPr
     >
       <Space size={12} separator={<span aria-hidden="true">·</span>} wrap>
         <span style={{ color: CSS_COLORS.textPrimary }}>{filePath.split(/[/\\]/).pop()}</span>
-        {loadingFormat ? t('common.loading') : format?.toUpperCase()}
-        {loadingMeta ? (
+        {isPo ? 'PO' : loadingFormat ? t('common.loading') : format?.toUpperCase()}
+        {!isPo && loadingMeta ? (
           t('common.loading')
-        ) : metadata ? (
-          <>
-            {metadata.total_entries !== undefined && (
-              <span>{t('workspace.entryCount', { count: metadata.total_entries })}</span>
-            )}
-          </>
+        ) : entryCount !== undefined ? (
+          <span>{t('workspace.entryCount', { count: entryCount })}</span>
         ) : null}
       </Space>
     </div>
