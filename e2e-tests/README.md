@@ -8,6 +8,35 @@
 
 覆盖 PO 的 QA 徽章与告警、术语纠偏、单条 AI 建议、Spotlight 跳转和回写，JSON 的部分翻译与键顺序保留，以及 CSV 的 BOM、扩展列与多行单元格回写。
 
+## 发版总验收与视觉基线
+
+在 Windows 上准备当前源码的 release exe 和 Playwright 后，运行：
+
+```powershell
+npm run verify:all
+```
+
+命令顺序执行 TypeScript、Prettier、Vitest、Rust 测试/格式/Clippy、真机工作流和真机视觉门禁，全程使用本机服务。真机视觉门禁也可单独运行 `npm run test:e2e:visual`。它固定每帧为 1440×900 CSS 像素，验证页面溢出、浮层裁切、建议卡双栏对齐与控件可见性，再比对四张 PNG。暗色格式图上半部为 JSON、下半部为 CSV。差异像素定义为任一通道偏差超过 12，比例超过 0.1% 或尺寸不匹配即失败。
+
+受控基线位于 `e2e-tests/baselines/`，最新截图位于 `e2e-tests/.artifacts/visual/`，标红差异图位于 `e2e-tests/.artifacts/diff/`。使用与基线相同的 WebView2 环境和 Windows 字体。确认差异属于预期改动后才能重录：
+
+```powershell
+$env:UPDATE_VISUAL_BASELINES = '1'
+try { npm run test:e2e:visual } finally { Remove-Item Env:UPDATE_VISUAL_BASELINES }
+npm run test:e2e:visual
+```
+
+### Codex 视觉终审
+
+每次发版或 UI 改动后，先跑视觉门禁，再直接读取最新的四张截图，核对文字截断或重叠、浮层遮挡及亮暗主题的文字对比度：
+
+- `01-qa-terms-light.png` 的列表徽章、QA 告警、原文术语与纠偏浮卡可辨识，浮卡操作完整。
+- `02-ai-assist-light.png` 的当前与建议译文双栏标题、正文齐顶，操作按钮可读。
+- `03-spotlight-dark.png` 的搜索框、结果、高亮和面板四周完整。
+- `04-multiformat-dark.png` 的两段工作区、格式标识及原文和译文区域清晰。
+
+Codex 或 Playwright MCP 排查失败时，只可修复脆弱定位器和显式等待。严禁删除或放宽业务、磁盘回写及几何断言。对照当前图、基线和差异图定位问题，重录基线时在提交说明写明具体视觉变化及原因。
+
 ## 界面和窗口关闭验收（WebDriverIO）
 
 本目录使用 WebDriverIO、`tauri-driver` 和真实 WebView2 测试 release exe，覆盖生产 CSP 下的组件样式和常用界面操作。Vitest 继续覆盖状态流及失败分支。

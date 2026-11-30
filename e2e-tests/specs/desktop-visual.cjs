@@ -1,0 +1,156 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { po, visualVaultSource } = require('../fixtures/desktop-workflow.cjs');
+const { withDesktopWorkflow, installVaultTerm } = require('../scripts/desktop-workflow.cjs');
+const {
+  viewport,
+  capture,
+  assertViewport,
+  assertUnclipped,
+  alignTops,
+  stackScreens,
+  startVisualRun,
+} = require('../scripts/visual-baseline.cjs');
+
+const visualPo = po.replace('msgid "Open vault"', 'msgid "' + visualVaultSource + '"');
+
+async function setTheme(page, theme) {
+  const current = await page.locator('html[data-theme]').getAttribute('data-theme');
+  if (current !== theme) await page.getByTestId('menu-theme-toggle').click();
+  await page.locator('html[data-theme="' + theme + '"]').waitFor({ state: 'attached' });
+}
+
+async function showQaAndTerms(ui) {
+  await ui.open('workflow.po');
+  await ui.batch.click();
+  await ui.expectTarget('编辑后请保存。');
+  await ui.batch.waitFor();
+  const assistant = ui.page.locator('[aria-controls="workspace-assistant"]');
+  if ((await assistant.getAttribute('aria-expanded')) === 'true') await assistant.click();
+
+  await installVaultTerm(ui);
+  await ui.select(visualVaultSource);
+  await ui.expectTarget('打开保险箱');
+  const highlight = ui.editor.getByRole('button', { name: '查看术语「Open vault」' });
+  await highlight.click();
+  const popover = ui.page.getByRole('dialog', { name: '术语建议' });
+  const correction = popover.getByRole('button', { name: '替换为「开启保险库」' });
+  const qa = ui.editor.getByRole('list', { name: '译文质量检查' });
+  await qa.getByText('标签不一致', { exact: false }).waitFor();
+  const row = ui.rows.filter({ hasText: visualVaultSource });
+  assert.equal(await row.getAttribute('aria-description'), '1 个译文质量问题');
+  await assertUnclipped(popover);
+  await assertViewport(
+    ui.page,
+    qa,
+    row.locator('.anticon-exclamation-circle'),
+    highlight,
+    correction
+  );
+}
+
+async function showAssist(ui) {
+  await ui.select('Keep workspace tidy.');
+  await ui.expectTarget('整理工作区。');
+  await ui.editor.getByRole('button', { name: '润色语气', exact: true }).click();
+  const suggestion = ui.editor.getByRole('region', { name: 'AI 建议' });
+  const currentHeading = suggestion.getByText('当前译文', { exact: true });
+  const suggestedHeading = suggestion.getByText('建议译文', { exact: true });
+  const currentText = suggestion.getByText('整理工作区。', { exact: true });
+  const suggestedText = suggestion.getByText('请保持工作区整洁。', { exact: true });
+  await assertViewport(
+    ui.page,
+    suggestion,
+    currentHeading,
+    suggestedHeading,
+    currentText,
+    suggestedText,
+    suggestion.getByRole('button', { name: '采纳替换' })
+  );
+  await alignTops(currentHeading, suggestedHeading, 'AI suggestion headings');
+  await alignTops(currentText, suggestedText, 'AI suggestion text');
+}
+
+async function showFormat(ui, file, format, source) {
+  await ui.open(file);
+  await ui.select(source);
+  const name = ui.page.getByRole('heading', { name: file, exact: true });
+  const details = ui.page.locator('header').filter({ has: name });
+  await assertViewport(ui.page, name, details.getByText(format, { exact: true }), ui.target);
+  return capture(ui.page);
+}
+
+test('Windows desktop visual baselines', { timeout: 180_000 }, async (suite) => {
+  await withDesktopWorkflow(
+    async (ui, stub) => {
+      const { page } = ui;
+      await page.evaluate(
+        (size) =>
+          window.__TAURI_INTERNALS__.invoke('plugin:window|set_size', {
+            label: 'main',
+            value: { Logical: size },
+          }),
+        viewport
+      );
+      await page.waitForFunction(
+        ({ width, height }) => innerWidth === width && innerHeight === height,
+        viewport
+      );
+      await setTheme(page, 'light');
+      const scenarios = [
+        [
+          '01-qa-terms-light',
+          async () => {
+            await showQaAndTerms(ui);
+            return capture(page);
+          },
+        ],
+        [
+          '02-ai-assist-light',
+          async () => {
+            await showAssist(ui);
+            return capture(page);
+          },
+        ],
+        [
+          '03-spotlight-dark',
+          async () => {
+            await ui.select('Find the release notes.');
+            await setTheme(page, 'dark');
+            const { palette, search } = await ui.openSpotlight('release notes');
+            const result = palette.getByRole('option', { selected: true });
+            await assertUnclipped(palette);
+            await assertViewport(page, search, result);
+            const image = await capture(page);
+            await search.press('Escape');
+            await palette.waitFor({ state: 'hidden' });
+            return image;
+          },
+        ],
+        [
+          '04-multiformat-dark',
+          async () => {
+            await ui.save('visual-po-output.po', true);
+            const json = await showFormat(ui, 'workflow.json', 'JSON', 'Start export');
+            const csv = await showFormat(ui, 'workflow.csv', 'CSV', 'Close this window');
+            return stackScreens(page, [json, csv]);
+          },
+        ],
+      ];
+      const visual = startVisualRun(scenarios.map(([name]) => name));
+      for (const [name, shot] of scenarios) {
+        let captured = false;
+        await suite.test(name, async () => {
+          await visual.record(page, name, await shot());
+          captured = true;
+        });
+        if (!captured) return;
+      }
+      assert.deepEqual(stub.errors, []);
+      visual.finish();
+    },
+    { poSource: visualPo }
+  );
+});

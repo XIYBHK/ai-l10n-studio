@@ -47,9 +47,11 @@ const csvIntro = ['intro', '"Say, ""hello""\nthen wait"', '', 'Ada', '01', '"Dir
 const csvSecond = ['second', 'Close this window', '', 'NPC', '02', 'keep'];
 const csv = '\uFEFF' + [csvHeader, csvIntro.join(','), csvSecond.join(','), ''].join('\r\n');
 
+const visualVaultSource = 'In Security, choose Open vault <strong>now</strong>.';
 const batchTranslations = new Map([
   ['Use <strong>Save</strong> after editing.', '编辑后请保存。'],
   ['Open vault', '打开保险箱'],
+  [visualVaultSource, '打开保险箱'],
   ['Keep workspace tidy.', '整理工作区。'],
   ['Find the release notes.', '查找发布说明。'],
   ['Start export', '开始导出'],
@@ -66,4 +68,13 @@ const csvExpected =
     '',
   ].join('\r\n');
 
-module.exports = { po, poExportHeader, poPlural, json, csv, csvExpected, batchTranslations };
+module.exports = {
+  po,
+  poExportHeader,
+  poPlural,
+  json,
+  csv,
+  csvExpected,
+  batchTranslations,
+  visualVaultSource,
+};
