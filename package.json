@@ -24,6 +24,7 @@
     "lint:all": "npm run format:check && npm run fmt -- --check",
     "test:e2e:build": "npm run tauri:build -- --no-bundle",
     "test:e2e:close": "node e2e-tests/scripts/window-close-suite.cjs",
+    "test:e2e:desktop": "node --test e2e-tests/specs/desktop-workflow.cjs",
     "test:e2e": "npm run test:e2e:build && npm --prefix e2e-tests run test && npm run test:e2e:close"
   },
   "dependencies": {

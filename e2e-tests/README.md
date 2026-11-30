@@ -1,5 +1,15 @@
 # Desktop E2E
 
+## 三格式工作流验收（WebView2 CDP）
+
+在 Windows 上使用 WebView2 Runtime、PowerShell 7 和现有的 Playwright。已有与当前源码匹配的 release exe 时直接运行 `npm run test:e2e:desktop`，否则先运行 `npm run test:e2e:build`。若 Playwright 不在仓库的 Node 模块搜索路径内，用 `TAURI_DESKTOP_PLAYWRIGHT_MODULE` 指定机器上已有的 Playwright 模块目录。这个套件无需 EdgeDriver 或下载 Chromium。[Playwright WebView2 指南](https://playwright.dev/docs/webview2)
+
+套件在系统临时目录中启动便携副本，配置和 WebView2 用户目录都在副本内。测试模型请求只发送到 `127.0.0.1` 上的 Stub。文件选择器由测试提供临时路径，应用通过真实 IPC 和 Rust 导入、翻译、保存，套件随后读取磁盘文件核对内容。结束时回收副本、WebView2 进程、Stub 与临时文件。
+
+覆盖 PO 的 QA 徽章与告警、术语纠偏、单条 AI 建议、Spotlight 跳转和回写，JSON 的部分翻译与键顺序保留，以及 CSV 的 BOM、扩展列与多行单元格回写。
+
+## 界面和窗口关闭验收（WebDriverIO）
+
 本目录使用 WebDriverIO、`tauri-driver` 和真实 WebView2 测试 release exe，覆盖生产 CSP 下的组件样式和常用界面操作。Vitest 继续覆盖状态流及失败分支。
 
 ```powershell
@@ -7,7 +17,7 @@ npm ci --prefix e2e-tests
 npm run test:e2e
 ```
 
-根命令先构建 `src-tauri/target/release/po-translator-gui.exe`。启动脚本把 exe 和插件复制到 `src-tauri/target/e2e/run-*`，在副本旁创建全新的 `.config/PORTABLE` 和单条 PO 样本。前端偏好通过 `get_app_settings_path` 使用副本的应用目录。退出时只删除带本次所有权标记的测试目录；测试前后比较普通模式偏好文件 SHA-256，变化即失败。
+根命令先构建 `src-tauri/target/release/po-translator-gui.exe`。启动脚本把 exe 复制到 `src-tauri/target/e2e/run-*`，在副本旁创建全新的 `.config/PORTABLE` 和单条 PO 样本。前端偏好通过 `get_app_settings_path` 使用副本的应用目录。退出时只删除带本次所有权标记的测试目录；测试前后比较普通模式偏好文件 SHA-256，变化即失败。
 
 根命令随后执行六组界面回归和四个独立原生关闭场景。已有最新 release 时可单独运行关闭套件：
 
