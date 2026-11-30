@@ -27,6 +27,8 @@
 
 配置使用 `useAppConfig`、`useModelConfiguration`、`useSystemPrompt` 分别订阅 SWR key；仅读活动模型的组件使用 `useActiveAIConfig`。读取失败与成功读取空配置分开处理：失败可重试，空配置才自动打开设置。
 
+AI 供应商设置由 `AIConfigTab` 编排。`ProviderEditor` 渲染编辑表单，`useProviderEditor` 管理编辑草稿及保存、连接测试和模型发现。
+
 ## 数据流
 
 ```mermaid
