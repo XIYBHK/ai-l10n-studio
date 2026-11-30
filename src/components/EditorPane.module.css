@@ -248,6 +248,46 @@
   border-radius: var(--radius-full);
   background: currentColor;
 }
+.qaNotice {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 108px;
+  overflow: auto;
+  margin: 0 var(--editor-gutter) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  background: var(--glass-popup);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-glass);
+  font-size: var(--font-size-xs);
+  color: var(--color-textPrimary);
+}
+.qaIssue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.qaIcon {
+  color: #ff9500;
+}
+.qaIssue[data-severity='error'] .qaIcon {
+  color: #ff3b30;
+}
+:global([data-theme='dark']) .qaIcon {
+  color: #ff9f0a;
+}
+:global([data-theme='dark']) .qaIssue[data-severity='error'] .qaIcon {
+  color: #ff453a;
+}
+.qaDetail {
+  margin-inline-start: var(--space-2);
+  color: var(--color-textSecondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .statusBar {
   min-height: 36px;
   padding: var(--space-1) var(--editor-gutter);
@@ -340,5 +380,8 @@
   }
   .splitView {
     --editor-gutter: var(--space-4);
+  }
+  .qaNotice {
+    margin-inline: var(--space-4);
   }
 }

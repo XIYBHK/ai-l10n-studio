@@ -170,6 +170,17 @@
   margin-left: auto;
   max-width: 65%;
 }
+.rowIndicators {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+.qaBadge {
+  display: inline-flex;
+  color: var(--color-statusNeedsReview);
+  font-size: 10px;
+}
 .stateDot {
   width: 5px;
   height: 5px;

@@ -1,0 +1,161 @@
+import { checkPluralTranslationQa, checkTranslationQa } from '../../utils/qaChecker';
+
+describe('checkTranslationQa', () => {
+  it.each([
+    ['Save changes?', '保存更改？'],
+    ['%1$s has %2$d files for {name} ({{id}})', '给 {{id}} 的 {name}：%2$d 个文件，来自 %1$s'],
+    ['{0} %s %04d %.2f %(name)s %2$*3$d', '已处理 {0} %s %04d %.2f %(name)s %2$*3$d'],
+    ['50%off, 100% complete, write %%s', '五折，全部完成，写出百分号'],
+    ['Use {{{malformed}}} and {plain text}', '使用普通花括号'],
+    ['<b>Hello</b><br>', '<b>你好</b><br/>'],
+    ['<b>Bold</b> and <i>italic</i>', '<i>斜体</i>和<b>粗体</b>'],
+    ['<li>One<li>Two', '<li>一<li>二'],
+    ['<a title="x > y"><ns:item id="x"/>Open</a>', '<a><ns:item id="y" />打开</a>'],
+    ['<!-- <b> --> <![CDATA[<a>]]> 2 < 3', '二小于三'],
+    ['Visit <https://example.test>', '访问 https://example.test'],
+    ['\r\nHello\r\nWorld\r\n', '\n你好\n世界\n'],
+  ])('accepts equivalent formatting in %j', (source, target) => {
+    expect(checkTranslationQa(source, target)).toEqual([]);
+  });
+
+  it('skips untranslated text even if the source has several formatting rules', () => {
+    expect(checkTranslationQa('\n<b>%s</b>\n', '')).toEqual([]);
+  });
+
+  it('reports placeholder counts by token', () => {
+    expect(checkTranslationQa('%s %s %s {name} {{id}}', '%s {name} {0} {0} {{other}}')).toEqual([
+      {
+        type: 'placeholder',
+        severity: 'error',
+        message: 'qa.placeholder',
+        detail: {
+          missing: [
+            { token: '%s', count: 2 },
+            { token: '{{id}}', count: 1 },
+          ],
+          extra: [
+            { token: '{0}', count: 2 },
+            { token: '{{other}}', count: 1 },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('reports reordered unnumbered printf arguments', () => {
+    expect(checkTranslationQa('ID %d, name %s', '姓名 %s，编号 %d')[0]?.detail).toEqual({
+      missing: [],
+      extra: [],
+      outOfOrder: { source: '%d', target: '%s' },
+    });
+  });
+
+  it.each([
+    ['%1$s', '%2$s'],
+    ['%s', '%d'],
+    ['{0}', '{1}'],
+    ['{{name}}', '{name}'],
+  ])('reports replacement of %s with %s', (source, target) => {
+    expect(checkTranslationQa(source, target)[0]?.detail).toEqual({
+      missing: [{ token: source, count: 1 }],
+      extra: [{ token: target, count: 1 }],
+    });
+  });
+
+  it('detects missing closing tags, renamed opening tags and extra self-closing tags', () => {
+    expect(checkTranslationQa('<b><a>Open</a></b><br/>', '<i><a>打开</i><br/><br/>')).toEqual([
+      {
+        type: 'html_tag',
+        severity: 'error',
+        message: 'qa.htmlTag',
+        detail: {
+          missing: [
+            { token: '<b>', count: 1 },
+            { token: '</a>', count: 1 },
+            { token: '</b>', count: 1 },
+          ],
+          extra: [
+            { token: '<i>', count: 1 },
+            { token: '</i>', count: 1 },
+            { token: '<br/>', count: 1 },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('distinguishes the opening, closing and self-closing forms of an XML tag', () => {
+    expect(checkTranslationQa('<ns:x/>Open', '<ns:x>打开</ns:x>')[0]?.detail).toEqual({
+      missing: [{ token: '<ns:x/>', count: 1 }],
+      extra: [
+        { token: '<ns:x>', count: 1 },
+        { token: '</ns:x>', count: 1 },
+      ],
+    });
+  });
+
+  it('recognizes XML names starting with underscores and non-Latin letters', () => {
+    expect(checkTranslationQa('<_slot/><链接>Open</链接>', '打开')[0]?.detail).toEqual({
+      missing: [
+        { token: '<_slot/>', count: 1 },
+        { token: '<链接>', count: 1 },
+        { token: '</链接>', count: 1 },
+      ],
+      extra: [],
+    });
+  });
+
+  it('flags crossed closing tags even when the tag counts match', () => {
+    expect(checkTranslationQa('<b><i>Open</i></b>', '<b><i>打开</b></i>')).toEqual([
+      {
+        type: 'html_tag',
+        severity: 'error',
+        message: 'qa.htmlTag',
+        detail: { missing: [], extra: [], unpaired: '</b>' },
+      },
+    ]);
+  });
+
+  it('warns about leading and trailing differences even when total counts match', () => {
+    expect(checkTranslationQa('\n\nOpen\n', '\n打开\n\n')).toEqual([
+      {
+        type: 'newline',
+        severity: 'warning',
+        message: 'qa.newline',
+        detail: [
+          { part: 'leading', source: 2, target: 1 },
+          { part: 'trailing', source: 1, target: 2 },
+        ],
+      },
+    ]);
+  });
+
+  it('warns when interior line breaks are removed', () => {
+    expect(checkTranslationQa('Open\nCancel', '打开或取消')[0]?.detail).toEqual([
+      { part: 'total', source: 1, target: 0 },
+    ]);
+  });
+
+  it('reports all three rules independently', () => {
+    expect(checkTranslationQa('<b>{name} Open</b>\n', '打开').map(({ type }) => type)).toEqual([
+      'placeholder',
+      'html_tag',
+      'newline',
+    ]);
+  });
+});
+
+describe('checkPluralTranslationQa', () => {
+  it('accepts either source form when their formatting differs', () => {
+    expect(checkPluralTranslationQa('One file', '{count} files', '一个文件')).toEqual([]);
+    expect(checkPluralTranslationQa('One file', '{count} files', '{count} 个文件')).toEqual([]);
+  });
+
+  it('keeps the applicable warning rather than reporting an error for the other source form', () => {
+    expect(
+      checkPluralTranslationQa('One file\n', '{count} files', '一个文件').map(
+        ({ severity }) => severity
+      )
+    ).toEqual(['warning']);
+  });
+});

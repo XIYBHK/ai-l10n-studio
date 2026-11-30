@@ -4,6 +4,24 @@
     "nameShort": "AI L10n",
     "title": "PO Translator"
   },
+  "qa": {
+    "title": "Translation quality checks",
+    "placeholder": "Placeholder mismatch",
+    "htmlTag": "Tag mismatch",
+    "newline": "Line break mismatch",
+    "missing": "Missing {{tokens}}",
+    "extra": "Extra {{tokens}}",
+    "placeholderOrder": "Unnumbered placeholder out of order: expected {{source}}, found {{target}}",
+    "unpairedTag": "Unpaired tag: {{token}}",
+    "issueCount": "{{count}} translation quality issues",
+    "issueCount_one": "{{count}} translation quality issue",
+    "issueCount_other": "{{count}} translation quality issues",
+    "newlineDetail": {
+      "leading": "Leading line breaks {{source}} → {{target}}",
+      "trailing": "Trailing line breaks {{source}} → {{target}}",
+      "total": "Total line breaks {{source}} → {{target}}"
+    }
+  },
   "menu": {
     "mainMenu": "Main menu",
     "saveAs": "Save as…",

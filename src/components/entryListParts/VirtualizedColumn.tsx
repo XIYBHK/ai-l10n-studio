@@ -1,17 +1,35 @@
 import React, { memo, useEffect, useRef } from 'react';
-import { Badge, Button } from 'antd';
+import { Badge, Button, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { CheckOutlined } from '@ant-design/icons';
+import { CheckOutlined, ExclamationCircleFilled } from '@ant-design/icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { POEntry } from '../../types/tauri';
 import { CSS_COLORS } from '../../hooks/useCssColors';
 import { getEntryStatusDescription } from '../../utils/accessibility';
+import { checkPluralTranslationQa, checkTranslationQa } from '../../utils/qaChecker';
 import { TruncatedText } from '../TruncatedText';
 import { EmptyState } from '../ui/EmptyState';
 import styles from '../EntryList.module.css';
 
 export type ColumnType = 'untranslated' | 'needsReview' | 'translated';
 export type IndexedEntry = { entry: POEntry; index: number };
+
+const qaCounts = new WeakMap<POEntry, number>();
+
+function countEntryIssues(entry: POEntry): number {
+  const cached = qaCounts.get(entry);
+  if (cached !== undefined) return cached;
+
+  const plural = entry.msgid_plural;
+  const count = plural
+    ? entry.msgstr_plural.reduce(
+        (total, target) => total + checkPluralTranslationQa(entry.msgid, plural, target).length,
+        0
+      )
+    : checkTranslationQa(entry.msgid, entry.msgstr).length;
+  qaCounts.set(entry, count);
+  return count;
+}
 
 // 获取翻译来源样式
 function getSourceStyle(
@@ -66,18 +84,23 @@ const renderVirtualItem = (
     confirm: string;
     confirmItem: string;
     itemLabel: string;
+    qaIssues: (count: number) => string;
   }
 ) => {
   const isSelected = selectedIndices.includes(globalIndex);
   const isCurrent = currentEntry === entry;
   const status = getEntryStatus(entry) as 'untranslated' | 'needs-review' | 'translated' | 'empty';
   const statusClass = getStatusClassName(entry);
+  const issueCount =
+    status === 'translated' || status === 'needs-review' ? countEntryIssues(entry) : 0;
+  const qaDescription = issueCount ? labels.qaIssues(issueCount) : undefined;
 
   return (
     <div
       key={`${columnType}-${globalIndex}`}
       role="listitem"
       aria-selected={isSelected}
+      aria-description={qaDescription}
       aria-label={labels.itemLabel
         .replace('{{index}}', String(globalIndex + 1))
         .replace('{{status}}', getEntryStatusDescription(status, isSelected))}
@@ -104,7 +127,16 @@ const renderVirtualItem = (
       <div className={styles.virtualItemMeta}>
         <span className={styles.indexLabel}>#{globalIndex + 1}</span>
         {entry.msgctxt && <span className={styles.entryContext}>{entry.msgctxt}</span>}
-        <span className={styles.stateDot} aria-hidden="true" />
+        <span className={styles.rowIndicators}>
+          <span className={styles.stateDot} aria-hidden="true" />
+          {qaDescription && (
+            <Tooltip title={qaDescription}>
+              <span className={styles.qaBadge} aria-hidden="true">
+                <ExclamationCircleFilled />
+              </span>
+            </Tooltip>
+          )}
+        </span>
         {status === 'needs-review' && entry.translationSource && (
           <span
             className={styles.sourceBadge}
@@ -318,6 +350,7 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
                   confirm: t('entryList.confirm'),
                   confirmItem: t('workspace.list.confirmItem'),
                   itemLabel: t('workspace.list.itemLabel'),
+                  qaIssues: (count) => t('qa.issueCount', { count }),
                 }
               );
             })}

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, memo, useCallback } from 'react';
+﻿import { useState, useEffect, memo, useCallback, useMemo } from 'react';
 import { App, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../types/tauri';
@@ -10,10 +10,12 @@ import { createModuleLogger } from '../utils/logger';
 import { useTermDetection } from '../hooks/useTermDetection';
 import { useEditorState } from '../hooks/useEditorState';
 import { pluralCount } from '../utils/poDocument';
+import { checkPluralTranslationQa, checkTranslationQa } from '../utils/qaChecker';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { SourceSection } from './editor/SourceSection';
 import { TargetSection } from './editor/TargetSection';
 import { StatusBar } from './editor/StatusBar';
+import { EditorPaneQaNotice } from './EditorPaneQaNotice';
 import { EmptyState } from './ui/EmptyState';
 import styles from './EditorPane.module.css';
 
@@ -64,6 +66,15 @@ export const EditorPane = memo(function EditorPane({
   } = useEditorState(entryIndex, entry?.msgid_plural ? pluralIndex : null, savedTranslation);
   const [saving, setSaving] = useState(false);
   const canConfirm = hasUnsavedChanges || (!!translation.trim() && !!entry?.needsReview);
+  const source = entry?.msgid ?? '';
+  const pluralSource = entry?.msgid_plural;
+  const qaIssues = useMemo(
+    () =>
+      pluralSource
+        ? checkPluralTranslationQa(source, pluralSource, translation)
+        : checkTranslationQa(source, translation),
+    [source, pluralSource, translation]
+  );
 
   const handleSaveTranslation = useCallback(async () => {
     if (!entry || entryIndex < 0 || saving) return;
@@ -229,6 +240,8 @@ export const EditorPane = memo(function EditorPane({
           saveStatusId={saveStatusId}
         />
       </div>
+
+      <EditorPaneQaNotice issues={qaIssues} />
 
       {/* 状态栏 */}
       <StatusBar

@@ -4,6 +4,22 @@
     "nameShort": "AI L10n",
     "title": "PO 翻译工具"
   },
+  "qa": {
+    "title": "译文质量检查",
+    "placeholder": "占位符不一致",
+    "htmlTag": "标签不一致",
+    "newline": "换行不一致",
+    "missing": "缺少 {{tokens}}",
+    "extra": "多出 {{tokens}}",
+    "placeholderOrder": "无编号占位符顺序不同：此处应为 {{source}}，实际为 {{target}}",
+    "unpairedTag": "标签未正确配对：{{token}}",
+    "issueCount": "{{count}} 个译文质量问题",
+    "newlineDetail": {
+      "leading": "开头换行 {{source}} → {{target}}",
+      "trailing": "结尾换行 {{source}} → {{target}}",
+      "total": "换行总数 {{source}} → {{target}}"
+    }
+  },
   "menu": {
     "mainMenu": "主菜单",
     "saveAs": "另存为…",
