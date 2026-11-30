@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { App, Button, Card, Form, Input, Space } from 'antd';
+import { App, Button, Card, Form, Input, Select, Space } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { QUICK_PROVIDER_OPTIONS, createPresetProfile } from '../../config/modelPresets';
 import { modelConfigurationCommands } from '../../services/aiCommands';
-import type { ModelProviderProfile, ModelProviderSummary } from '../../types/aiProvider';
+import type {
+  ModelDefinition,
+  ModelProviderProfile,
+  ModelProviderSummary,
+} from '../../types/aiProvider';
 import type { ProviderInfo } from '../../types/generated/ProviderInfo';
 import { createModuleLogger } from '../../utils/logger';
 import styles from './AIConfigTab.module.css';
@@ -31,22 +35,55 @@ export function QuickProviderSetup({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [selectedId, setSelectedId] = useState<string>();
+  const [discovering, setDiscovering] = useState(false);
+  const [discovery, setDiscovery] = useState<{ models: ModelDefinition[]; modelId: string }>();
   const [form] = Form.useForm<{ apiKey: string }>();
+  const enteredKey = Form.useWatch('apiKey', form)?.trim() ?? '';
+  const discoverLabel = t('modelSettings.discover');
   const presets = QUICK_PROVIDER_OPTIONS.flatMap(({ id, labelKey }) => {
     const provider = catalog.find((item) => item.id === id);
     return provider ? [{ ...provider, labelKey }] : [];
   });
   const preset = presets.find(({ id }) => id === selectedId);
+  const profile = preset && createPresetProfile(preset, t(preset.labelKey), providers);
+  const chosenModel = discovery?.models.find(({ id }) => id === discovery.modelId);
+  const selectedProfile = profile && chosenModel ? { ...profile, models: [chosenModel] } : profile;
 
-  const save = async ({ apiKey }: { apiKey: string }) => {
-    if (!preset) return;
+  const discover = async () => {
+    if (!preset || !profile || !enteredKey || disabled) return;
+    setDiscovering(true);
     onBusyChange(true);
     try {
-      const profile = createPresetProfile(preset, t(preset.labelKey), providers);
-      await modelConfigurationCommands.saveProvider(profile, apiKey.trim(), preset.default_model);
+      const models = await modelConfigurationCommands.discoverModels(profile, enteredKey);
+      setDiscovery((current) => ({
+        models,
+        modelId:
+          models.find(({ id }) => id === current?.modelId)?.id ??
+          models.find(({ id }) => id === preset.default_model)?.id ??
+          models[0].id,
+      }));
+      message.success(t('modelSettings.discovered', { count: models.length }));
+    } catch (cause) {
+      log.error('quick model discovery failed', cause);
+    } finally {
+      setDiscovering(false);
+      onBusyChange(false);
+    }
+  };
+
+  const save = async ({ apiKey }: { apiKey: string }) => {
+    if (!selectedProfile || disabled) return;
+    onBusyChange(true);
+    try {
+      await modelConfigurationCommands.saveProvider(
+        selectedProfile,
+        apiKey.trim(),
+        selectedProfile.models[0].id
+      );
       await onSaved();
       form.resetFields();
       setSelectedId(undefined);
+      setDiscovery(undefined);
       message.success(t('modelSettings.quick.saved'));
     } catch (cause) {
       log.error('quick provider setup failed', cause);
@@ -70,6 +107,7 @@ export function QuickProviderSetup({
             disabled={disabled}
             onClick={() => {
               form.resetFields();
+              setDiscovery(undefined);
               setSelectedId(item.id);
             }}
           >
@@ -82,7 +120,12 @@ export function QuickProviderSetup({
         ))}
       </div>
       {preset && (
-        <Form form={form} layout="vertical" onFinish={(values) => void save(values)}>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={(values) => void save(values)}
+          onValuesChange={() => setDiscovery(undefined)}
+        >
           <p className={styles.quickEndpoint}>{preset.default_url}</p>
           <Form.Item
             name="apiKey"
@@ -98,18 +141,38 @@ export function QuickProviderSetup({
           >
             <Input.Password autoComplete="new-password" disabled={disabled} />
           </Form.Item>
+          {discovery && (
+            <Form.Item label={t('modelSettings.defaultModel')} htmlFor="quick-default-model">
+              <Select<string>
+                id="quick-default-model"
+                disabled={disabled}
+                value={discovery.modelId}
+                options={discovery.models.map(({ id, name }) => ({ value: id, label: name || id }))}
+                onChange={(modelId) => setDiscovery({ ...discovery, modelId })}
+              />
+            </Form.Item>
+          )}
           <Space wrap>
-            <Button type="primary" htmlType="submit" loading={disabled}>
+            <Button
+              type="primary"
+              htmlType="submit"
+              disabled={disabled}
+              loading={disabled && !discovering}
+            >
               {t('modelSettings.quick.saveAndUse')}
             </Button>
             <Button
+              aria-label={discoverLabel}
+              aria-busy={discovering}
+              disabled={disabled || !enteredKey}
+              loading={discovering}
+              onClick={() => void discover()}
+            >
+              {discoverLabel}
+            </Button>
+            <Button
               disabled={disabled}
-              onClick={() =>
-                onAdvanced(
-                  createPresetProfile(preset, t(preset.labelKey), providers),
-                  form.getFieldValue('apiKey')?.trim() || ''
-                )
-              }
+              onClick={() => selectedProfile && onAdvanced(selectedProfile, enteredKey)}
             >
               {t('modelSettings.quick.advanced')}
             </Button>

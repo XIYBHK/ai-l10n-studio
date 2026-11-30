@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import { AIConfigTab } from '../../../components/settings/AIConfigTab';
 import type { ModelConfiguration, ModelProviderProfile } from '../../../types/aiProvider';
@@ -108,6 +108,7 @@ const findPresetButton = (id: string) => {
   const preset = quickCatalog.find((item) => item.id === id)!;
   return screen.findByRole('button', { name: `${quickLabel(id)}${preset.default_model}` });
 };
+const quickForm = () => within(screen.getByLabelText('API Key').closest('form')!);
 
 describe('AIConfigTab', () => {
   beforeEach(async () => {
@@ -366,19 +367,97 @@ describe('AIConfigTab', () => {
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
     await user.click(await findPresetButton('deepseek'));
+    const discover = screen.getByRole('button', { name: '发现模型' });
+    expect(discover).toBeDisabled();
+    await user.type(screen.getByLabelText('API Key'), '   ');
+    expect(discover).toBeDisabled();
+    await user.click(discover);
+    expect(discoverModels).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: /保存并使用/ }));
     expect(await screen.findByText(i18n.t('modelSettings.quick.keyRequired'))).toBeInTheDocument();
     expect(saveProvider).not.toHaveBeenCalled();
   });
 
-  it('clears the quick API key when switching presets', async () => {
+  it('discovers models with the unsaved key and saves the selected model as default', async () => {
+    const onlineModel = {
+      id: 'online-model',
+      name: 'Online model',
+      contextWindow: 32000,
+      maxTokens: 4096,
+    };
+    discoverModels.mockResolvedValueOnce([
+      { id: 'first-online', name: null, contextWindow: null, maxTokens: null },
+      onlineModel,
+    ]);
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
     await user.click(await findPresetButton('deepseek'));
-    await user.type(screen.getByLabelText('API Key'), 'stale-key');
+    await user.type(screen.getByLabelText('API Key'), '  online-key  ');
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    expect(discoverModels).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        catalogProviderId: 'deepseek',
+        baseUrl: 'https://api.deepseek.com',
+      }),
+      'online-key'
+    );
+    expect(saveProvider).not.toHaveBeenCalled();
+    const picker = await quickForm().findByRole('combobox', { name: '默认模型' });
+    expect(quickForm().getByText('first-online')).toBeInTheDocument();
+    await user.click(picker);
+    expect(screen.queryByRole('option', { name: 'deepseek-flash' })).not.toBeInTheDocument();
+    await user.click(await screen.findByText('Online model'));
+    await user.click(screen.getByRole('button', { name: /保存并使用/ }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ catalogProviderId: 'deepseek', models: [onlineModel] }),
+        'online-key',
+        onlineModel.id
+      )
+    );
+    expect(setDefault).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('keeps the key and preset default after model discovery fails', async () => {
+    discoverModels.mockRejectedValueOnce(new Error('model list unavailable'));
+    const user = userEvent.setup();
+    renderWithProviders(<AIConfigTab />);
+    await user.click(await findPresetButton('deepseek'));
+    await user.type(screen.getByLabelText('API Key'), 'retry-key');
+    const discover = screen.getByRole('button', { name: '发现模型' });
+    await user.click(discover);
+    expect(discoverModels).toHaveBeenCalledOnce();
+    await waitFor(() => expect(discover).toBeEnabled());
+    expect(screen.getByLabelText('API Key')).toHaveValue('retry-key');
+    expect(quickForm().queryByRole('combobox', { name: '默认模型' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /保存并使用/ }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ models: [expect.objectContaining({ id: 'deepseek-flash' })] }),
+        'retry-key',
+        'deepseek-flash'
+      )
+    );
+  }, 15000);
+
+  it('clears discovered models on key changes and clears both fields on preset switches', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AIConfigTab />);
+    await user.click(await findPresetButton('deepseek'));
+    const key = screen.getByLabelText('API Key');
+    await user.type(key, 'stale-key');
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    expect(await quickForm().findByRole('combobox', { name: '默认模型' })).toBeInTheDocument();
+    await user.clear(key);
+    expect(quickForm().queryByRole('combobox', { name: '默认模型' })).not.toBeInTheDocument();
+    await user.type(key, 'replacement');
+    await user.click(screen.getByRole('button', { name: '发现模型' }));
+    expect(await quickForm().findByRole('combobox', { name: '默认模型' })).toBeInTheDocument();
     await user.click(await findPresetButton('qwen'));
     expect(screen.getByLabelText('API Key')).toHaveValue('');
-  });
+    expect(quickForm().queryByRole('combobox', { name: '默认模型' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发现模型' })).toBeDisabled();
+  }, 15000);
 
   it('uses a suffixed provider id when a preset id already exists', async () => {
     state.configuration = {
