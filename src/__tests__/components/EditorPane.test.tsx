@@ -10,6 +10,14 @@ import type { TermEntry } from '../../types/generated/TermEntry';
 
 const settings = vi.hoisted(() => ({ configured: false, terms: [] as TermEntry[] }));
 
+function deferredSuggestion() {
+  let resolve!: (translation: string) => void;
+  const promise = new Promise<string>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 vi.mock('../../hooks/useConfig', () => ({
   useActiveAIConfig: () => ({
     activeAIConfig: settings.configured ? { model: 'test-model' } : null,
@@ -130,8 +138,8 @@ describe('EditorPane', () => {
     settings.configured = true;
     const first = createEntry();
     const second = createEntry({ msgid: 'Close project', line_start: 43 });
-    const navigated = Promise.withResolvers<string>();
-    const edited = Promise.withResolvers<string>();
+    const navigated = deferredSuggestion();
+    const edited = deferredSuggestion();
     const suggest = vi
       .fn()
       .mockReturnValueOnce(navigated.promise)
