@@ -2,6 +2,7 @@ import { Button, Input, Popconfirm, Table, Tag } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
+import styles from './LibraryManager.module.css';
 
 export interface MemoryEntry {
   key: string;
@@ -35,7 +36,7 @@ export function MemoryEntriesTable({
       title: t('memoryManager.original'),
       dataIndex: 'source',
       key: 'source',
-      width: '35%',
+      width: '30%',
       render: (text: string, record: MemoryEntry) => (
         <Input
           aria-label={t('memoryManager.original')}
@@ -49,7 +50,7 @@ export function MemoryEntriesTable({
       title: t('memoryManager.translation'),
       dataIndex: 'target',
       key: 'target',
-      width: '35%',
+      width: '30%',
       render: (text: string, record: MemoryEntry) => (
         <Input
           aria-label={t('memoryManager.translation')}
@@ -64,27 +65,28 @@ export function MemoryEntriesTable({
       dataIndex: 'context',
       key: 'context',
       ellipsis: true,
+      width: '17%',
     },
     {
       title: t('memoryManager.language'),
       dataIndex: 'language',
       key: 'language',
-      width: '15%',
+      width: '13%',
       render: (language?: string) => {
         if (!language) {
           return null;
         }
-        const languageName = languageConfig[canonicalTargetLanguage(language)];
-        if (languageName) {
-          return <Tag color="blue">{languageName}</Tag>;
-        }
-        return <Tag color="blue">{language}</Tag>;
+        return (
+          <Tag className={styles.languageTag} variant="filled">
+            {languageConfig[canonicalTargetLanguage(language)] ?? language}
+          </Tag>
+        );
       },
     },
     {
       title: t('memoryManager.actions'),
       key: 'action',
-      width: '15%',
+      width: '10%',
       render: (_: unknown, record: MemoryEntry) => (
         <Popconfirm
           title={t('memoryManager.deleteConfirm')}
@@ -92,7 +94,7 @@ export function MemoryEntriesTable({
           okText={t('common.confirm')}
           cancelText={t('common.cancel')}
         >
-          <Button type="text" danger icon={<DeleteOutlined />} size="small">
+          <Button type="text" className={styles.rowDelete} icon={<DeleteOutlined />} size="small">
             {t('common.delete')}
           </Button>
         </Popconfirm>
@@ -105,7 +107,7 @@ export function MemoryEntriesTable({
       columns={columns}
       dataSource={entries}
       loading={loading}
-      size="middle"
+      size="small"
       pagination={{
         pageSize: 10,
         showSizeChanger: true,

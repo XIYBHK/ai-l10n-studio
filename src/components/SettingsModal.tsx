@@ -40,14 +40,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
     {
       key: 'ai-config',
       label: (
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-base)',
-          }}
-        >
+        <span className={styles.tabLabel}>
           <ApiOutlined /> {t('settings.tabs.ai')}
         </span>
       ),
@@ -56,14 +49,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
     {
       key: 'system-prompt',
       label: (
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-base)',
-          }}
-        >
+        <span className={styles.tabLabel}>
           <FileTextOutlined /> {t('settings.tabs.systemPrompt')}
         </span>
       ),
@@ -72,14 +58,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
     {
       key: 'appearance',
       label: (
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-base)',
-          }}
-        >
+        <span className={styles.tabLabel}>
           <BgColorsOutlined /> {t('settings.tabs.appearance')}
         </span>
       ),
@@ -88,14 +67,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
     {
       key: 'notification',
       label: (
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-base)',
-          }}
-        >
+        <span className={styles.tabLabel}>
           <BellOutlined /> {t('settings.tabs.notification')}
         </span>
       ),
@@ -104,14 +76,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
     {
       key: 'logs',
       label: (
-        <span
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            fontSize: 'var(--font-size-base)',
-          }}
-        >
+        <span className={styles.tabLabel}>
           <InfoCircleOutlined /> {t('settings.tabs.logs')}
         </span>
       ),
@@ -141,8 +106,8 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
           items={tabItems}
           defaultActiveKey="ai-config"
           tabPlacement={isCompact ? 'top' : 'start'}
-          tabBarStyle={{ width: isCompact ? undefined : 150 }}
-          className="settings-tabs"
+          tabBarGutter={4}
+          className={styles.settingsTabs}
         />
       </div>
     </Modal>

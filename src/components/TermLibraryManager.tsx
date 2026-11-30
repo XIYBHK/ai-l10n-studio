@@ -167,7 +167,17 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
   };
 
   const columns = [
-    { title: t('memoryManager.language'), dataIndex: 'language', key: 'language', width: 100 },
+    {
+      title: t('memoryManager.language'),
+      dataIndex: 'language',
+      key: 'language',
+      width: 100,
+      render: (language: string) => (
+        <Tag className={styles.languageTag} variant="filled">
+          {language}
+        </Tag>
+      ),
+    },
     {
       title: t('memoryManager.context'),
       dataIndex: 'context',
@@ -265,7 +275,8 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
             >
               <Button
                 size="small"
-                danger
+                type="text"
+                className={styles.rowDelete}
                 icon={<DeleteOutlined />}
                 aria-label={t('common.delete')}
               />
@@ -291,6 +302,7 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
   return (
     <Modal
       className={styles.manager}
+      classNames={{ body: styles.body }}
       title={
         <span>
           <BookOutlined /> {t('terms.title')}
@@ -329,78 +341,31 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
         </Button>,
       ]}
     >
-      {/* 风格提示词说明 */}
-      <div
-        style={{
-          marginBottom: 'var(--space-4)',
-          padding: 'var(--space-2) var(--space-3)',
-          background: cssColors.bgTertiary,
-          border: `1px solid ${cssColors.borderPrimary}`,
-          borderRadius: 'var(--radius-sm)',
-        }}
-      >
-        <div
-          style={{
-            fontSize: 'var(--font-size-sm)',
-            color: cssColors.textSecondary,
-            lineHeight: '1.6',
-          }}
+      <div className={styles.termTools}>
+        <p className={styles.description}>{t('terms.description')}</p>
+        <Checkbox
+          checked={!showAllLanguages}
+          onChange={(event) => setShowAllLanguages(!event.target.checked)}
         >
-          {t('terms.description')}
-        </div>
+          {t('library.currentLanguageOnly', {
+            language:
+              languages.find((item) => canonicalTargetLanguage(item.code) === currentLanguage)
+                ?.display_name ?? targetLanguage,
+          })}
+        </Checkbox>
       </div>
-
-      <Checkbox
-        checked={!showAllLanguages}
-        onChange={(event) => setShowAllLanguages(!event.target.checked)}
-        style={{ marginBottom: 'var(--space-4)' }}
-      >
-        {t('library.currentLanguageOnly', {
-          language:
-            languages.find((item) => canonicalTargetLanguage(item.code) === currentLanguage)
-              ?.display_name ?? targetLanguage,
-        })}
-      </Checkbox>
 
       {/* 风格总结展示 */}
       {visibleSummary && (
-        <div
-          style={{
-            marginBottom: 'var(--space-4)',
-            padding: 'var(--space-3)',
-            background: cssColors.bgTertiary,
-            borderRadius: 'var(--radius-sm)',
-          }}
-        >
-          <div
-            style={{
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 600,
-              marginBottom: 'var(--space-2)',
-              color: cssColors.textPrimary,
-            }}
-          >
+        <div className={styles.summary}>
+          <div className={styles.summaryTitle}>
             {t('terms.summaryVersion', {
               version: visibleSummary.version,
               language: visibleSummary.language,
             })}
           </div>
-          <div
-            style={{
-              fontSize: 'var(--font-size-base)',
-              lineHeight: '1.6',
-              color: cssColors.textSecondary,
-            }}
-          >
-            {visibleSummary.prompt}
-          </div>
-          <div
-            style={{
-              fontSize: 'var(--font-size-xs)',
-              marginTop: 'var(--space-2)',
-              color: cssColors.textTertiary,
-            }}
-          >
+          <div>{visibleSummary.prompt}</div>
+          <div className={styles.summaryDate}>
             {t('terms.summaryDate', {
               count: visibleSummary.based_on_terms,
               date: formatDateTime(visibleSummary.generated_at, language),
@@ -420,7 +385,7 @@ export function TermLibraryManager({ visible, onClose, afterClose }: TermLibrary
           showSizeChanger: true,
           showTotal: (total) => t('terms.count', { count: total }),
         }}
-        size="middle"
+        size="small"
         scroll={{ x: 960 }}
         locale={{
           emptyText: (

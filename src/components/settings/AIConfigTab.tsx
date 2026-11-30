@@ -149,6 +149,7 @@ export function AIConfigTab({ onProviderChange }: Props) {
       <div className={styles.providers}>
         {configuration.providers.map((provider) => (
           <Card
+            className={styles.providerCard}
             key={provider.profile.id}
             size="small"
             title={provider.profile.displayName}
@@ -172,7 +173,8 @@ export function AIConfigTab({ onProviderChange }: Props) {
                 >
                   <Button
                     size="small"
-                    danger
+                    type="text"
+                    className={styles.removeProvider}
                     disabled={busy}
                     aria-label={t('modelSettings.removeProvider', {
                       name: provider.profile.displayName,
@@ -188,7 +190,9 @@ export function AIConfigTab({ onProviderChange }: Props) {
             </div>
             <div className={styles.modelTags}>
               {provider.profile.models.map((model) => (
-                <Tag key={model.id}>{model.name || model.id}</Tag>
+                <Tag key={model.id} variant="filled">
+                  {model.name || model.id}
+                </Tag>
               ))}
             </div>
           </Card>

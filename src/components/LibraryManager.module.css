@@ -1,29 +1,83 @@
 .manager :global(.ant-modal-header) {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-3);
 }
-.tools {
+.body {
+  max-height: calc(100dvh - 176px);
+  overflow-y: auto;
+}
+.controls,
+.termTools {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.termTools {
+  justify-items: start;
+}
+.tools,
+.languageTools {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  gap: var(--space-2);
+}
+.tools {
+  justify-content: space-between;
+}
+.search:global(.ant-input-affix-wrapper) {
+  flex: 1 1 180px;
+  width: auto;
+  max-width: 300px;
 }
 .description {
-  margin-bottom: var(--space-4);
+  margin: 0;
   color: var(--color-textSecondary);
   font-size: var(--font-size-sm);
-  line-height: 1.7;
+  line-height: 1.6;
 }
 .newEntry {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: var(--space-2);
   align-items: end;
-  padding: var(--space-3);
-  border: 1px solid var(--color-borderSecondary);
-  border-radius: var(--radius-md);
+}
+.newEntry :global(.ant-form-item) {
+  margin: 0;
+}
+.newEntry :global(.ant-form-item-label) {
+  padding-bottom: var(--space-1);
+}
+.summary {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--color-bgSecondary);
+  border-radius: var(--radius-base);
+  color: var(--color-textSecondary);
+  line-height: 1.6;
+}
+.summaryTitle {
+  color: var(--color-textPrimary);
+  font-weight: var(--font-weight-semibold);
+  margin-bottom: var(--space-1);
+}
+.summaryDate {
+  margin-top: var(--space-1);
+  color: var(--color-textTertiary);
+  font-size: var(--font-size-xs);
+}
+.languageTag:global(.ant-tag) {
+  margin-inline-end: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-bgTertiary);
+  color: var(--color-textSecondary);
+  font-size: var(--font-size-xs);
+}
+.manager .rowDelete:global(.ant-btn):not(:disabled) {
+  color: var(--color-textTertiary);
+}
+.manager .rowDelete:global(.ant-btn):is(:hover, :focus-visible):not(:disabled) {
+  color: var(--color-error);
+  background: var(--color-errorBg);
 }
 .manager :global(.ant-table-cell .ant-input) {
   border-color: transparent;
@@ -38,7 +92,7 @@
   background: var(--color-bgPrimary);
 }
 .manager :global(.ant-modal-footer) {
-  padding-top: var(--space-4);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--color-borderSecondary);
 }
 .manager :global(.ant-table) {
@@ -66,6 +120,9 @@
   font-size: var(--font-size-2xl);
 }
 @media (max-width: 760px) {
+  .search:global(.ant-input-affix-wrapper) {
+    max-width: none;
+  }
   .newEntry {
     grid-template-columns: 1fr;
   }

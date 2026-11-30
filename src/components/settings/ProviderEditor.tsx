@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Collapse, Form, Input, InputNumber, Select, Space } from 'antd';
+import { Button, Checkbox, Collapse, Form, Input, InputNumber, Select, Space } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 import { emptyModel, type useProviderEditor } from '../../hooks/useProviderEditor';
@@ -32,10 +32,10 @@ export function ProviderEditor({ editor, providers, busy, t }: Props) {
   const existing = providers.find((provider) => provider.profile.id === editing.id);
 
   return (
-    <Card
-      size="small"
-      title={t(existing ? 'modelSettings.editProvider' : 'modelSettings.newProvider')}
-    >
+    <section className={styles.providerEditor}>
+      <h4 className={styles.groupTitle}>
+        {t(existing ? 'modelSettings.editProvider' : 'modelSettings.newProvider')}
+      </h4>
       <Form form={form} layout="vertical" initialValues={editing} onFinish={() => void save()}>
         <div className={styles.fieldGrid}>
           <Form.Item
@@ -226,6 +226,6 @@ export function ProviderEditor({ editor, providers, busy, t }: Props) {
           </Space>
         </div>
       </Form>
-    </Card>
+    </section>
   );
 }

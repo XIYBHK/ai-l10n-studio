@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { App, Modal, Input, Button, Space, Form, Checkbox } from 'antd';
+import { App, Modal, Input, Button, Form, Checkbox } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMemoryManagerDraft } from '../hooks/useMemoryManagerDraft';
@@ -76,8 +76,8 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
 
     const updateTableHeight = () => {
       const windowHeight = window.innerHeight;
-      const modalContentHeight = windowHeight - 200;
-      const operationAreaHeight = 180;
+      const modalContentHeight = windowHeight - 176;
+      const operationAreaHeight = 144;
       const paginationHeight = 60;
       const newTableHeight = Math.max(
         200,
@@ -132,17 +132,9 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
       cancelText={t('common.cancel')}
       confirmLoading={loading}
       destroyOnHidden
-      style={{ top: 20 }}
-      styles={{
-        body: {
-          maxHeight: 'calc(100vh - 200px)',
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-        },
-      }}
+      classNames={{ body: styles.body }}
     >
-      <div style={{ marginBottom: 'var(--space-4)' }}>
+      <div className={styles.controls}>
         <MemoryManagerToolbar
           searchText={searchText}
           onSearchChange={setSearchText}
@@ -153,7 +145,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
           t={t}
         />
 
-        <Space align="center" wrap style={{ marginBottom: 'var(--space-3)' }}>
+        <div className={styles.languageTools}>
           <LanguageSelector value={newLanguage} onChange={(code) => setNewLanguage(code)} />
           <Checkbox
             checked={!showAllLanguages}
@@ -163,13 +155,9 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
               language: languageConfig[canonicalTargetLanguage(targetLanguage)] ?? targetLanguage,
             })}
           </Checkbox>
-        </Space>
-        <Form className={styles.newEntry} layout="vertical" component="div">
-          <Form.Item
-            label={t('memoryManager.original')}
-            htmlFor="memory-new-source"
-            style={{ marginBottom: 0 }}
-          >
+        </div>
+        <Form className={styles.newEntry} size="small" layout="vertical" component="div">
+          <Form.Item label={t('memoryManager.original')} htmlFor="memory-new-source">
             <Input
               id="memory-new-source"
               aria-label={t('memoryManager.original')}
@@ -179,11 +167,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
               onPressEnter={handleAdd}
             />
           </Form.Item>
-          <Form.Item
-            label={t('memoryManager.translation')}
-            htmlFor="memory-new-target"
-            style={{ marginBottom: 0 }}
-          >
+          <Form.Item label={t('memoryManager.translation')} htmlFor="memory-new-target">
             <Input
               id="memory-new-target"
               aria-label={t('memoryManager.translation')}
@@ -193,7 +177,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
               onPressEnter={handleAdd}
             />
           </Form.Item>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
             {t('memoryManager.add')}
           </Button>
         </Form>

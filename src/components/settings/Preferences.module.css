@@ -2,18 +2,64 @@
   min-height: 100%;
   font-family: inherit;
 }
-:global(.settings-tabs) {
+.settingsTabs {
   height: min(66vh, 600px);
 }
-:global(.settings-tabs .ant-tabs-content-holder),
-:global(.settings-tabs .ant-tabs-content),
-:global(.settings-tabs .ant-tabs-tabpane) {
+.settingsTabs :global(.ant-tabs-content-holder),
+.settingsTabs :global(.ant-tabs-content),
+.settingsTabs :global(.ant-tabs-tabpane) {
   min-height: 0;
   height: 100%;
 }
-:global(.settings-tabs .ant-tabs-tabpane) {
+.settingsTabs :global(.ant-tabs-content-holder) {
+  min-width: 0;
+  overflow: hidden;
+}
+.settingsTabs :global(.ant-tabs-tabpane) {
   overflow-y: auto;
   padding: 0 var(--space-2) var(--space-5) var(--space-5);
+}
+.settingsTabs > :global(.ant-tabs-nav) {
+  padding: var(--space-2);
+  background: var(--color-bgSecondary);
+  border-radius: var(--radius-md);
+}
+.settingsTabs:global(.ant-tabs-left) > :global(.ant-tabs-nav) {
+  flex: 0 0 150px;
+}
+.settingsTabs:global(.ant-tabs-left) > :global(.ant-tabs-content-holder) {
+  margin-inline-start: 0;
+  border-inline-start: 0;
+}
+.settingsTabs:global(.ant-tabs-top) > :global(.ant-tabs-nav) {
+  padding: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+.settingsTabs:global(.ant-tabs-top) :global(.ant-tabs-tabpane) {
+  padding-inline: var(--space-2);
+}
+.settingsTabs:global(.ant-tabs-top) > :global(.ant-tabs-nav)::before,
+.settingsTabs :global(.ant-tabs-ink-bar) {
+  display: none;
+}
+.settingsTabs :global(.ant-tabs-nav .ant-tabs-tab) {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-base);
+}
+.settingsTabs :global(.ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active):hover) {
+  background: var(--color-hoverBg);
+}
+.settingsTabs :global(.ant-tabs-nav .ant-tabs-tab-active) {
+  background: var(--color-selectedBg);
+}
+.tabLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+.tabLabel :global(.anticon) {
+  margin-inline-end: 0;
 }
 .title {
   margin: 0;
@@ -77,20 +123,10 @@
   margin-top: var(--space-4);
 }
 .modalIntro {
-  margin: var(--space-2) 0 var(--space-5);
+  margin: var(--space-1) 0 var(--space-3);
   color: var(--color-textSecondary);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
-}
-:global(.settings-tabs .ant-tabs-nav .ant-tabs-tab) {
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-base);
-}
-:global(.settings-tabs .ant-tabs-nav .ant-tabs-tab-active) {
-  background: var(--color-selectedBg);
-}
-:global(.settings-tabs .ant-tabs-tabpane) {
-  padding-left: var(--space-5) !important;
 }
 @media (max-width: 640px) {
   .row {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Button, Card, Form, Input, Select, Space } from 'antd';
+import { App, Button, Form, Input, Select, Space } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { QUICK_PROVIDER_OPTIONS, createPresetProfile } from '../../config/modelPresets';
@@ -94,7 +94,8 @@ export function QuickProviderSetup({
   };
 
   return (
-    <Card size="small" title={t('modelSettings.quick.title')}>
+    <section>
+      <h4 className={styles.groupTitle}>{t('modelSettings.quick.title')}</h4>
       <p className={styles.quickDescription}>{t('modelSettings.quick.description')}</p>
       <div className={styles.presetGrid}>
         {presets.map((item) => (
@@ -179,6 +180,6 @@ export function QuickProviderSetup({
           </Space>
         </Form>
       )}
-    </Card>
+    </section>
   );
 }
