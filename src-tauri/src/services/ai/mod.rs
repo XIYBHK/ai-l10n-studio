@@ -2,6 +2,7 @@
 
 pub(crate) mod builtin_catalog;
 pub mod cost_calculator;
+pub(crate) mod model_discovery;
 pub mod model_info;
 pub mod provider;
 
