@@ -176,7 +176,7 @@ export const MenuBar = memo(function MenuBar({
         </Tooltip>
         <Tooltip title={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}>
           <ActionButton
-            className={isTranslating ? styles.stop : styles.translate}
+            className={isTranslating ? styles.stop : undefined}
             variant={isTranslating ? 'danger' : 'primary'}
             size="small"
             icon={isTranslating ? <StopOutlined /> : <TranslationOutlined />}

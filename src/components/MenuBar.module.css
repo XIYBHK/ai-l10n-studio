@@ -79,6 +79,9 @@
   color: var(--color-textPrimary);
   font-variant-numeric: tabular-nums;
 }
+.fileProgress[role='progressbar']::after {
+  content: none;
+}
 .progressRing {
   width: 22px;
   height: 22px;
@@ -107,23 +110,6 @@
 }
 .toolbar .bezel:global(.ant-btn):not(:disabled):hover {
   background: var(--bezel-bg-hover);
-}
-.toolbar .translate:global(.ant-btn):not(:disabled) {
-  border-color: transparent;
-  background: linear-gradient(
-    color-mix(in srgb, var(--color-brandPrimary), var(--color-overlayText) 12%),
-    var(--color-brandPrimary)
-  );
-  color: var(--color-onBrand);
-  box-shadow: var(--shadow-bezel);
-}
-.toolbar .translate:global(.ant-btn):not(:disabled):hover {
-  background: var(--color-brandHover);
-  color: var(--color-overlayText);
-}
-.toolbar .translate:global(.ant-btn):not(:disabled):active {
-  background: var(--color-brandActive);
-  color: var(--color-overlayText);
 }
 .toolbar .stop:global(.ant-btn):not(:disabled) {
   color: var(--color-error);

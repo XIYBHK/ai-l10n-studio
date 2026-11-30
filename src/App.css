@@ -15,6 +15,24 @@
   box-shadow: var(--shadow-glass);
 }
 
+.ant-btn.ant-btn-color-primary.ant-btn-variant-solid:not(
+    :disabled,
+    .ant-btn-disabled,
+    :hover,
+    :active
+  ) {
+  background-image: var(--bezel-primary);
+}
+
+.ant-select-dropdown,
+.ant-dropdown .ant-dropdown-menu,
+.ant-popover .ant-popover-container,
+.ant-message .ant-message-notice-content {
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass), var(--shadow-md);
+}
+
 * {
   margin: 0;
   padding: 0;

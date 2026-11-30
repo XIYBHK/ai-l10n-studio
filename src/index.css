@@ -39,7 +39,7 @@
   --color-borderSecondary: rgba(0, 0, 0, 0.08);
 
   /* 状态颜色 */
-  --color-statusUntranslated: #57534e;
+  --color-statusUntranslated: #65656f;
   --color-statusNeedsReview: #b45309;
   --color-statusTranslated: #15803d;
 
@@ -64,7 +64,8 @@
   --color-brandPrimary: #007aff;
   --color-brandHover: #0066d6;
   --color-brandActive: #0059bd;
-  --color-brandButtonHover: #3597ff;
+  --color-primaryButton: #006cda;
+  --color-accentText: #005fc4;
   --color-brandSecondary: #0369a1;
 
   /* 翻译来源标识 */
@@ -76,19 +77,21 @@
   --color-sourceAiColor: #92400e;
 
   /* 遮罩层 */
-  --color-overlayBg: rgba(28, 25, 23, 0.45);
+  --color-overlayBg: rgba(20, 20, 28, 0.45);
   --color-overlayText: #ffffff;
-  --color-onBrand: #07111e;
+  --color-onBrand: #ffffff;
   --color-onError: #ffffff;
   --workspace-gap: 10px;
   --assistant-width: 300px;
   --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-popup: rgba(255, 255, 255, 0.94);
   --glass-border: rgba(0, 0, 0, 0.08);
   --glass-filter: blur(20px) saturate(180%);
   --glass-ambient: radial-gradient(ellipse at 24% 0%, #e4eefd, transparent 62%);
   --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 3px 12px rgba(36, 48, 70, 0.07);
   --bezel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(245, 245, 248, 0.92));
   --bezel-bg-hover: linear-gradient(180deg, #ffffff, #eeeff4);
+  --bezel-primary: linear-gradient(180deg, var(--color-primaryButton), var(--color-brandHover));
   --shadow-bezel: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-track: inset 0 1px 2px rgba(0, 0, 0, 0.06);
   --segmented-track: rgba(0, 0, 0, 0.055);
@@ -141,14 +144,14 @@
   /* ============================================
      设计系统规范 - 阴影
      ============================================ */
-  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
-  --shadow-base: 0 2px 6px rgba(28, 25, 23, 0.04);
-  --shadow-md: 0 6px 20px rgba(28, 25, 23, 0.08);
-  --shadow-lg: 0 12px 32px rgba(28, 25, 23, 0.12);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 28, 0.04);
+  --shadow-base: 0 2px 6px rgba(20, 20, 28, 0.04);
+  --shadow-md: 0 6px 20px rgba(20, 20, 28, 0.08);
+  --shadow-lg: 0 12px 32px rgba(20, 20, 28, 0.12);
   --shadow-focus: 0 0 0 2px rgba(0, 122, 255, 0.24);
   --shadow-paper: 0 2px 10px rgba(36, 48, 70, 0.07);
-  --shadow-selection: 0 1px 3px rgba(28, 25, 23, 0.08);
-  --shadow-dialog: 0 18px 54px rgba(28, 25, 23, 0.19), 0 4px 14px rgba(28, 25, 23, 0.07);
+  --shadow-selection: 0 1px 3px rgba(20, 20, 28, 0.08);
+  --shadow-dialog: 0 18px 54px rgba(20, 20, 28, 0.19), 0 4px 14px rgba(20, 20, 28, 0.07);
   --blur-dialog: 4px;
 
   /* ============================================
@@ -204,7 +207,8 @@
 
   /* 深色面板上的操作强调色 */
   --color-brandPrimary: #0a84ff;
-  --color-brandButtonHover: #439fff;
+  --color-primaryButton: #006ddd;
+  --color-accentText: #73b6ff;
   --color-brandSecondary: #7dd3fc;
 
   /* 翻译来源标识 - 暗色模式使用更高对比度 */
@@ -218,7 +222,6 @@
   /* 遮罩层 */
   --color-overlayBg: rgba(0, 0, 0, 0.6);
   --color-overlayText: #f4f4f5;
-  --color-onBrand: #07111e;
   --color-onError: #38252d;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --shadow-base: 0 2px 6px rgba(0, 0, 0, 0.12);
@@ -229,6 +232,7 @@
   --shadow-selection: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-dialog: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 64px rgba(0, 0, 0, 0.58);
   --glass-bg: rgba(34, 34, 38, 0.72);
+  --glass-popup: rgba(36, 36, 42, 0.94);
   --glass-border: rgba(255, 255, 255, 0.1);
   --glass-ambient: radial-gradient(ellipse at 24% 0%, #1b2535, transparent 62%);
   --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 14px rgba(0, 0, 0, 0.24);

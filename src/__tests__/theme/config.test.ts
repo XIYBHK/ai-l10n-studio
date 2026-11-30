@@ -83,8 +83,14 @@ describe('theme token bridge', () => {
         contrast(values.get(`color-source${source}Color`), values.get(`color-source${source}Bg`))
       ).toBeGreaterThanOrEqual(4.5);
     }
-    expect(
-      contrast(config.components?.Button?.primaryColor, config.token?.colorPrimary)
-    ).toBeGreaterThanOrEqual(4.5);
+    const button = config.components?.Button;
+    expect(button?.primaryColor).toBe('#ffffff');
+    for (const fill of [
+      button?.colorPrimary,
+      button?.colorPrimaryHover,
+      button?.colorPrimaryActive,
+    ]) {
+      expect(contrast(button?.primaryColor, fill)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

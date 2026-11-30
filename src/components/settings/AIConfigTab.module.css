@@ -56,8 +56,14 @@
   font-size: var(--font-size-xs);
   margin-bottom: var(--space-2);
 }
-.proxy {
+.proxy:global(.ant-collapse) {
   margin-top: var(--space-4);
+  background: var(--segmented-track);
+  border-color: var(--glass-border);
+}
+.proxy :global(.ant-collapse-panel) {
+  border-top-color: var(--glass-border);
+  background: transparent;
 }
 .modelRow :global(.ant-input-number) {
   width: 100%;

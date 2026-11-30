@@ -45,9 +45,9 @@
 .metric {
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--color-borderSecondary);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--color-bgPrimary);
+  background: var(--glass-bg);
 }
 .metricLabel {
   display: flex;
@@ -112,9 +112,9 @@
 }
 .cost {
   padding: var(--space-3);
-  border: 1px solid var(--color-borderSecondary);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--color-bgPrimary);
+  background: var(--glass-bg);
 }
 .costHeading {
   display: flex;
@@ -126,7 +126,7 @@
   font-size: var(--font-size-xs);
 }
 .costValue {
-  color: var(--color-brandPrimary);
+  color: var(--color-accentText);
   font-family: var(--mono-font);
   font-size: var(--font-size-lg);
   font-variant-numeric: tabular-nums;

@@ -21,22 +21,6 @@
   :global(.ant-btn-color-default.ant-btn-variant-outlined:not(:disabled, [aria-pressed]):hover) {
   background: var(--bezel-bg-hover);
 }
-.sheet :global(.ant-btn-color-primary.ant-btn-variant-solid:not(:disabled)) {
-  background: linear-gradient(
-    color-mix(in srgb, var(--color-brandPrimary), var(--color-overlayText) 12%),
-    var(--color-brandPrimary)
-  );
-  color: var(--color-onBrand);
-  box-shadow: var(--shadow-bezel);
-}
-.sheet :global(.ant-btn-color-primary.ant-btn-variant-solid:not(:disabled):hover) {
-  background: var(--color-brandHover);
-  color: var(--color-overlayText);
-}
-.sheet :global(.ant-btn-color-primary.ant-btn-variant-solid:not(:disabled):active) {
-  background: var(--color-brandActive);
-  color: var(--color-overlayText);
-}
 .manager :global(.ant-modal-header) {
   margin-bottom: var(--space-3);
 }
@@ -118,6 +102,11 @@
   color: var(--color-textSecondary);
   font-size: var(--font-size-xs);
 }
+.manager :global(.ant-tag-green) {
+  border-color: transparent;
+  background: var(--color-sourceTmBg);
+  color: var(--color-sourceTmColor);
+}
 .manager .rowDelete:global(.ant-btn):not(:disabled) {
   color: var(--color-textTertiary);
 }
@@ -134,8 +123,8 @@
   border-color: var(--color-borderPrimary);
 }
 .manager :global(.ant-table-cell .ant-input:focus) {
-  border-color: var(--color-brandPrimary);
-  background: var(--color-bgPrimary);
+  border-color: var(--color-accentText);
+  background: var(--color-bgElevated);
 }
 .manager :global(.ant-modal-footer) {
   padding-top: var(--space-3);

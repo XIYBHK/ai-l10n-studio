@@ -11,6 +11,7 @@ export const StatCard = memo(function StatCard({
   color,
   size = 'normal',
 }: StatCardProps) {
+  const valueColor = color ? CSS_COLORS[color as keyof typeof CSS_COLORS] : undefined;
   return (
     <div className={`${styles.metric} ${size === 'large' ? styles.largeMetric : ''}`}>
       <div className={styles.metricLabel}>
@@ -19,7 +20,7 @@ export const StatCard = memo(function StatCard({
       </div>
       <div
         className={styles.metricValue}
-        style={{ color: color ? CSS_COLORS[color as keyof typeof CSS_COLORS] : undefined }}
+        style={{ color: color === 'brandPrimary' ? 'var(--color-accentText)' : valueColor }}
       >
         {value}
         {suffix && <span className={styles.metricUnit}>{suffix}</span>}

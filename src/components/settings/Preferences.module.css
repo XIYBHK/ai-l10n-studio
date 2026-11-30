@@ -83,9 +83,9 @@
   line-height: 1.6;
 }
 .group {
-  border: 1px solid var(--color-borderPrimary);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  background: var(--glass-bg);
   overflow: hidden;
 }
 .row {
@@ -94,7 +94,6 @@
   justify-content: space-between;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-5);
-  background: var(--color-bgPrimary);
 }
 .row + .row {
   border-top: 1px solid var(--color-borderSecondary);
@@ -118,8 +117,7 @@
 }
 .logForm {
   padding: var(--space-4);
-  background: var(--color-bgSecondary);
-  border: 1px solid var(--color-borderSecondary);
+  background: var(--glass-bg);
   border-radius: var(--radius-md);
 }
 .logForm :global(.ant-form-item:last-child) {
