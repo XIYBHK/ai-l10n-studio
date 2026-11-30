@@ -19,6 +19,13 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   askTargetDocument: vi.fn(),
   confirm: vi.fn(),
+  onDragDropEvent: vi
+    .fn<
+      (
+        handler: (event: { payload: { type: 'drop'; paths: string[] } }) => void
+      ) => Promise<() => void>
+    >()
+    .mockImplementation(async () => vi.fn()),
 }));
 vi.mock('swr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('swr')>()),
@@ -42,7 +49,7 @@ vi.mock('../../services/translationCommands', () => ({
 }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({
-    onDragDropEvent: async () => vi.fn(),
+    onDragDropEvent: mocks.onDragDropEvent,
     onCloseRequested: async () => vi.fn(),
     close: vi.fn(),
   }),
@@ -316,6 +323,42 @@ describe('useTranslationFlow document boundaries', () => {
       ['messages.fr.json', doc],
       ['messages.fr.json', doc],
     ]);
+  });
+
+  it('opens a dropped CSV and exports to a new path before reusing that destination', async () => {
+    const source = document('Open');
+    const formatMetadata = '{"headers":["key","source","target","speaker"]}';
+    const doc = {
+      ...source,
+      format: 'csv' as const,
+      formatMetadata,
+      entries: [{ ...source.entries[0], msgstr: 'Ouvrir' }],
+    };
+    mocks.parse.mockResolvedValueOnce(doc);
+    mocks.saveFile.mockResolvedValueOnce('story.fr.csv');
+    mocks.save.mockResolvedValue(undefined);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+
+    const drop = mocks.onDragDropEvent.mock.lastCall?.[0];
+    expect(drop).toBeTypeOf('function');
+    await act(async () =>
+      drop?.({ payload: { type: 'drop', paths: ['readme.txt', 'story.CSV'] } })
+    );
+    expect(mocks.parse).toHaveBeenCalledExactlyOnceWith('story.CSV');
+    expect(result.current.currentFilePath).toBe('story.CSV');
+
+    await act(async () => result.current.saveFile());
+    await act(async () => result.current.saveFile());
+    expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith('csv', 'story.fr.csv');
+    expect(mocks.save.mock.calls).toEqual([
+      ['story.fr.csv', doc],
+      ['story.fr.csv', doc],
+    ]);
+
+    await act(async () => result.current.changeTargetLanguage('ja'));
+    expect(result.current.currentFilePath).toBeNull();
+    expect(result.current.entries[0]).toMatchObject({ msgid: 'Open', msgstr: '', line_start: 3 });
+    expect(useTranslationStore.getState().document?.formatMetadata).toBe(formatMetadata);
   });
 });
 vi.mock('../../services/documentActions', () => ({

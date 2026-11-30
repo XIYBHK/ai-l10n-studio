@@ -196,16 +196,21 @@ export function useTranslationFlow() {
       if (!(await askTargetDocument(modal)) || !(await prepareLeave.current())) return;
       const current = useTranslationStore.getState();
       if (current.documentRevision !== state.documentRevision || !current.document) return;
+      const document = current.document;
       const next =
-        current.document.format === 'json'
+        document.format && document.format !== 'po'
           ? {
-              ...current.document,
+              ...document,
+              entries:
+                document.format === 'csv'
+                  ? document.entries.map((entry) => ({ ...entry, msgstr: '' }))
+                  : document.entries,
               metadata: {
-                ...current.document.metadata,
+                ...document.metadata,
                 Language: canonicalTargetLanguage(language),
               },
             }
-          : createTargetDocument(current.document, current.entries, language);
+          : createTargetDocument(document, current.entries, language);
       generation.current++;
       reset();
       current.setDocument(next, null);

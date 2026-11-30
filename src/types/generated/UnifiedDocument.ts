@@ -6,7 +6,7 @@ export type UnifiedDocument = {
   format: LocalizationFormatId;
   document: PODocument;
   /**
-   * Opaque format data. JSON keeps the original text to preserve order and numeric precision.
+   * Opaque adapter data used to preserve the original file structure on export.
    */
   formatMetadata: string | null;
 };

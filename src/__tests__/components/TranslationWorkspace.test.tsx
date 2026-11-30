@@ -196,48 +196,53 @@ describe('TranslationWorkspace', () => {
     expect(fileCommands).toEqual(['parse_po_file']);
   });
 
-  it('loads and saves a JSON document without requesting duplicate metadata', async () => {
-    const filePath = 'C:\\projects\\messages.JSON';
-    const document = {
-      header: null,
-      metadata: {},
-      metadata_is_fuzzy: false,
-      entries: [createEntry({ msgid: 'Home', msgctxt: 'nav.home', line_start: 1 })],
-    };
-    const formatMetadata = '{"nav":{"home":"Home"}}';
-    const ipc = vi.fn((command: string, _args?: unknown) =>
-      command === 'parse_localization_file' ? { document, format: 'json', formatMetadata } : null
-    );
-    mockIPC(ipc);
-    const parsed = await localizationFileCommands.parse(filePath);
-    useTranslationStore.getState().setDocument(parsed, filePath);
-    renderWorkspace({
-      currentFilePath: filePath,
-      entries: parsed.entries,
-      currentEntry: parsed.entries[0],
-    });
+  it.each([
+    { format: 'json', badge: 'JSON', formatMetadata: '{"nav":{"home":"Home"}}' },
+    { format: 'csv', badge: 'CSV', formatMetadata: '{"headers":["key","source"]}' },
+  ])(
+    'loads and saves $badge without requesting duplicate metadata',
+    async ({ format, badge, formatMetadata }) => {
+      const filePath = `C:\\projects\\messages.${badge}`;
+      const document = {
+        header: null,
+        metadata: {},
+        metadata_is_fuzzy: false,
+        entries: [createEntry({ msgid: 'Home', msgctxt: 'nav.home', line_start: 1 })],
+      };
+      const ipc = vi.fn((command: string, _args?: unknown) =>
+        command === 'parse_localization_file' ? { document, format, formatMetadata } : null
+      );
+      mockIPC(ipc);
+      const parsed = await localizationFileCommands.parse(filePath);
+      useTranslationStore.getState().setDocument(parsed, filePath);
+      renderWorkspace({
+        currentFilePath: filePath,
+        entries: parsed.entries,
+        currentEntry: parsed.entries[0],
+      });
 
-    expect(screen.getByRole('heading', { name: 'messages.JSON' })).toBeInTheDocument();
-    expect(screen.getByText('共 1 条条目').closest('.ant-space')).toHaveTextContent(
-      /messages\.JSON\s*·\s*JSON\s*·\s*共 1 条条目/
-    );
-    expect(within(screen.getByRole('form')).getByText('nav.home')).toBeInTheDocument();
-    const translatedEntries = [{ ...parsed.entries[0], msgstr: '主页' }];
-    await localizationFileCommands.save(filePath, { ...parsed, entries: translatedEntries });
-    expect(ipc).toHaveBeenCalledWith('parse_localization_file', { filePath });
-    expect(ipc).toHaveBeenCalledWith('save_localization_file', {
-      filePath,
-      document: {
-        document: { ...document, entries: translatedEntries },
-        format: 'json',
-        formatMetadata,
-      },
-    });
-    const fileCommands = ipc.mock.calls
-      .map(([command]) => command)
-      .filter((command) => ['detect_file_format', 'get_file_metadata'].includes(command));
-    expect(fileCommands).toEqual([]);
-  });
+      expect(screen.getByRole('heading', { name: `messages.${badge}` })).toBeInTheDocument();
+      expect(screen.getByText('共 1 条条目').closest('.ant-space')).toHaveTextContent(
+        new RegExp(`messages\\.${badge}\\s*·\\s*${badge}\\s*·\\s*共 1 条条目`)
+      );
+      expect(within(screen.getByRole('form')).getByText('nav.home')).toBeInTheDocument();
+      const translatedEntries = [{ ...parsed.entries[0], msgstr: '主页' }];
+      await localizationFileCommands.save(filePath, { ...parsed, entries: translatedEntries });
+      expect(ipc).toHaveBeenCalledWith('parse_localization_file', { filePath });
+      expect(ipc).toHaveBeenCalledWith('save_localization_file', {
+        filePath,
+        document: {
+          document: { ...document, entries: translatedEntries },
+          format,
+          formatMetadata,
+        },
+      });
+      const fileCommands = ipc.mock.calls
+        .map(([command]) => command)
+        .filter((command) => ['detect_file_format', 'get_file_metadata'].includes(command));
+      expect(fileCommands).toEqual([]);
+    }
+  );
 
   it('routes list selections and selected translation actions to workspace callbacks', async () => {
     const user = userEvent.setup();

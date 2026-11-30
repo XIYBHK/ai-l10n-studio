@@ -334,8 +334,8 @@
     "title": "翻译工作台",
     "eyebrow": "你的本地化工作台",
     "welcomeTitle": "让文字，自在跨越语言。",
-    "welcomeDescription": "导入 PO 或 JSON 文件，让 AI 处理初稿，把时间留给语境、细节，以及更好的表达。",
-    "dropHint": "也可以将 .po 或 .json 文件拖入窗口",
+    "welcomeDescription": "导入 PO、JSON 或 CSV 文件，让 AI 处理初稿，把时间留给语境、细节，以及更好的表达。",
+    "dropHint": "也可以将 .po、.json 或 .csv 文件拖入窗口",
     "contextFeature": "上下文感知",
     "contextFeatureDescription": "保留上下文与注释",
     "memoryFeature": "翻译记忆",
@@ -517,14 +517,17 @@
     "importLocalization": "导入本地化文件",
     "savePo": "保存 PO 文件",
     "saveJson": "保存 JSON 文件",
+    "saveCsv": "保存 CSV 文件",
     "poFiles": "PO 文件",
-    "localizationFiles": "本地化文件（PO、JSON）",
+    "localizationFiles": "本地化文件（PO、JSON、CSV）",
     "jsonExtension": "请使用 .json 扩展名保存此文件。",
-    "poExtension": "PO 内容不能保存为 .json 文件，请改用 .po 扩展名。",
+    "csvExtension": "请使用 .csv 扩展名保存此文件。",
+    "poExtension": "PO 内容不能保存为 .json 或 .csv 文件，请改用 .po 扩展名。",
     "allFiles": "所有文件",
     "importMemory": "导入翻译记忆库",
     "exportMemory": "导出翻译记忆库",
-    "jsonFiles": "JSON 文件"
+    "jsonFiles": "JSON 文件",
+    "csvFiles": "CSV 文件"
   },
   "notifications": {
     "loadFailed": "通知设置读取失败，请重试。",
@@ -619,7 +622,7 @@
       "selectEntry": "选择一个条目"
     },
     "description": {
-      "noFile": "导入 PO 或 JSON 文件后即可开始翻译。",
+      "noFile": "导入 PO、JSON 或 CSV 文件后即可开始翻译。",
       "noEntries": "检查文件内容，或导入另一份本地化文件。",
       "columnEmpty": "切换其他分组查看条目。",
       "default": "内容准备好后会显示在这里。",

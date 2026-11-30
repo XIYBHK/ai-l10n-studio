@@ -8,7 +8,7 @@
 - 后端：Tauri 2、Rust 2024、Tokio、serde、parking_lot。
 - `src/main.tsx` 等待偏好和累计统计初始化、应用持久化语言后挂载 UI，再显示窗口。
 - `src-tauri/src/main.rs` 仅调用 library 的 `run()`；模块、初始化和 handler 注册位于 `lib.rs`。可执行文件与测试使用同一服务实现。
-- 编辑器支持 PO 与对象型 JSON。XLIFF/YAML 元数据解析明确返回不支持错误。
+- 编辑器支持 PO、对象型 JSON 与带表头的 CSV。XLIFF/YAML 元数据解析明确返回不支持错误。
 
 ## 前端状态所有权
 
@@ -61,7 +61,7 @@ flowchart LR
 | `commands/log.rs`                                      | 应用/前端日志读取与清理；清理 I/O 错误向上传播                     |
 | `services/ai_translator.rs`                            | 记忆命中、去重、提示词、翻译编排与 usage                           |
 | `services/provider_client.rs`、`response_validator.rs` | 模型请求协议、重试、响应解析与译文校验                             |
-| `formats/`、`services/po_parser.rs`                    | PO/JSON 适配器、扩展名路由、原子输出及既有 PO 接口                 |
+| `formats/`、`services/po_parser.rs`                    | PO/JSON/CSV 适配器、扩展名路由、原子输出及既有 PO 接口             |
 | `services/config_draft.rs`                             | 配置加载、校验、版本与事务持久化                                   |
 | `services/translation_memory.rs`、`term_library.rs`    | 语言/上下文作用域与短时磁盘事务                                    |
 | `services/ai/builtin_catalog.rs`                       | 编译进程序的供应商预设、模型元数据和估价依据                       |
@@ -83,11 +83,11 @@ flowchart LR
 
 ## 文档与库的一致性
 
-- PO 适配器沿用原解析与序列化。JSON 只接受对象根节点，使用原始数据保留键顺序和非翻译值，字符串通过路径定位写回。首次保存 JSON 会打开导出对话框，之后保存沿用选定的路径。
+- PO 适配器沿用原解析与序列化。JSON 只接受对象根节点，按路径更新字符串并保留键顺序。CSV 按原始行号更新译文列，保留 BOM、扩展列和单元格内容。首次保存 JSON 或 CSV 会打开导出对话框，之后保存沿用选定的路径。
 - 保存合并编辑草稿后取快照；迟到 AI 结果须匹配文档和条目版本。
 - 切换文件、关闭窗口、创建目标语言文档前处理未保存修改，并取消、等待任务结束。
 - 主窗口关闭事件先阻止默认操作，完成离开保护后直接等待 `destroy()`，主窗口 capability 允许该操作；重复关闭共用当前流程，失败可重试。Rust 在主窗口实际销毁后结束进程及开发工具，单独关闭开发工具不结束主程序。原生专项证据见 [WindowCloseAudit.md](WindowCloseAudit.md)。
-- 新目标语言文档清空译文并另存为新文件。PO 更新头部的 `Language` 与 `Plural-Forms`，JSON 保留原始对象结构。
+- 新目标语言文档清空译文并另存为新文件。PO 更新头部的 `Language` 与 `Plural-Forms`。JSON 保留原始对象结构，CSV 保留原始表头和原文列。
 - AI、去重和 TM 复用译文进入文档时均标记待审核；明确确认才进入已翻译。库写入成功后清除对应状态，后续人工修改继续待审核。
 - 成功完成且未取消的翻译任务，如有符合短语筛选条件的新 AI/去重译文，展示右侧可分页的入库列表；窄窗口通过助手入口提示候选数量，不自动打开抽屉。仅收录人工勾选确认的条目；取消保留待审核，写入失败保留候选，文档或条目变化使旧候选失效。已存在的 TM 复用、复数、占位符和长句不重复进入入库列表，仍可在编辑器手动确认。
 - TM 与术语库使用共享短时锁、revision 比较和原子替换，锁不跨 AI 请求。管理器刷新不会覆盖已有编辑快照。

@@ -41,7 +41,7 @@ pub fn save_po_file(file_path: String, document: PODocument) -> Result<(), Strin
 
 #[tauri::command]
 pub fn parse_localization_file(file_path: String) -> Result<UnifiedDocument, String> {
-    let safe_path = SafePathValidator::new()
+    let safe_path = SafePathValidator::for_localization_files()
         .validate_file_path(&file_path)
         .map_err(|error| format!("路径验证失败: {error}"))?;
     formats::read_file(&safe_path).map_err(|error| error.to_string())
@@ -49,7 +49,7 @@ pub fn parse_localization_file(file_path: String) -> Result<UnifiedDocument, Str
 
 #[tauri::command]
 pub fn save_localization_file(file_path: String, document: UnifiedDocument) -> Result<(), String> {
-    let safe_path = SafePathValidator::new()
+    let safe_path = SafePathValidator::for_localization_files()
         .validate_output_path(&file_path)
         .map_err(|error| format!("路径验证失败: {error}"))?;
     formats::write_file(&safe_path, &document).map_err(|error| error.to_string())

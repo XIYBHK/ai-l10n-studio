@@ -39,7 +39,7 @@ UI 改动先看 `COLOR_SYSTEM.md` 和 `THEME.md`；项目约定见根目录 `AGE
 
 - 配置入口是 `ConfigDraft`，使用稳定 provider ID、多模型和 `defaultModel`。
 - 设计 token 的唯一来源是 `src/index.css`；Ant Design 版本以 `package.json` 为准（当前为 6.x）。
-- 编辑格式由 Rust `formats/` 按扩展名分派，支持 PO 和对象型 JSON。XLIFF/YAML 当前不支持翻译编辑。
+- 编辑格式由 Rust `formats/` 按扩展名分派，支持 PO、对象型 JSON 与带表头的 CSV。XLIFF/YAML 当前不支持翻译编辑。
 
 ## Links
 

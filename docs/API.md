@@ -103,7 +103,7 @@ AI 输出不自动学习。保存 PO 与确认入库的结果分别处理；入�
 
 ## 格式、日志与错误
 
-`FileFormat` 为 PO/JSON/XLIFF/YAML，编辑器通过 PO 和 JSON 适配器读写。XLIFF/YAML 元数据返回不支持。`FileMetadata` 使用 `total_entries` 等生成字段。
+`FileFormat` 为 PO/JSON/CSV/XLIFF/YAML，编辑器通过 PO、JSON 与 CSV 适配器读写。XLIFF/YAML 元数据返回不支持。`FileMetadata` 使用 `total_entries` 等生成字段，CSV 按数据行计数。
 
 logCommands.clear 截断日志文件内容并清内存缓冲区，枚举或写入失败返回错误。没有前端日志文件时返回空列表，由 UI 显示空状态。
 

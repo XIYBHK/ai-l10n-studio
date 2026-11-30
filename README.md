@@ -4,7 +4,7 @@ Tauri 2 + React 19 + TypeScript + Rust 桌面本地化工具。AI 结果进入�
 
 ## 当前能力
 
-- 支持导入、编辑和保存 gettext `.po` 与对象型 `.json`。JSON 保存保留原有结构和键顺序，未翻译字符串保留原文。
+- 支持导入、编辑和保存 gettext `.po`、对象型 `.json` 与带表头的 `.csv`。JSON 保留原有结构和键顺序，未翻译项保留原文。CSV 保留原表头、行顺序、扩展列和 UTF-8 BOM。
 - AI 配置使用 `ConfigDraft` 事务模型，以稳定 `providerId` 管理多个模型，并单独选择 `defaultModel`。
 - `config.json` 保存公开配置，API key 按供应商 ID 写入同目录 `config.secrets.json`；查询仅返回 `hasApiKey` 状态。
 - Rust 内置 8 个供应商。DeepSeek、Qwen、Kimi、智谱、MiniMax、硅基流动可快速接入，OpenAI 和 Gemini 可从“添加内置供应商”进入。快速配置可填 Key 直接保存，也可在线发现模型后选择默认项。Rust 支持 OpenAI Completions、OpenAI Responses 和 Anthropic Messages，Gemini 使用 OpenAI 兼容接口。

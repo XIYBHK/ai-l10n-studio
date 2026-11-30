@@ -1,5 +1,6 @@
 //! File format routing and the document shared by localization adapters.
 
+pub(crate) mod csv;
 pub(crate) mod json;
 pub(crate) mod po;
 
@@ -21,6 +22,7 @@ use ts_rs::TS;
 pub enum LocalizationFormatId {
     Po,
     Json,
+    Csv,
 }
 
 impl LocalizationFormatId {
@@ -28,6 +30,7 @@ impl LocalizationFormatId {
         match self {
             Self::Po => "PO",
             Self::Json => "JSON",
+            Self::Csv => "CSV",
         }
     }
 }
@@ -42,7 +45,7 @@ impl LocalizationFormatId {
 pub struct UnifiedDocument {
     pub format: LocalizationFormatId,
     pub document: PODocument,
-    /// Opaque format data. JSON keeps the original text to preserve order and numeric precision.
+    /// Opaque adapter data used to preserve the original file structure on export.
     pub format_metadata: Option<String>,
 }
 
@@ -53,7 +56,7 @@ pub(crate) trait LocalizationFormat: Sync {
     fn serialize(&self, document: &UnifiedDocument) -> Result<String, AppError>;
 }
 
-static FORMATS: &[&dyn LocalizationFormat] = &[&po::PoFormat, &json::JsonFormat];
+static FORMATS: &[&dyn LocalizationFormat] = &[&po::PoFormat, &json::JsonFormat, &csv::CsvFormat];
 
 fn adapter_for(path: &Path) -> Result<&'static dyn LocalizationFormat, AppError> {
     let extension = path.extension().and_then(|value| value.to_str());
@@ -123,6 +126,7 @@ mod tests {
             ("messages.PO", LocalizationFormatId::Po),
             ("messages.Pot", LocalizationFormatId::Po),
             ("messages.JsOn", LocalizationFormatId::Json),
+            ("messages.CsV", LocalizationFormatId::Csv),
         ] {
             assert_eq!(adapter_for(Path::new(path)).unwrap().format_id(), expected);
         }
@@ -148,6 +152,55 @@ mod tests {
         assert_eq!(
             fs::read_to_string(json_output).unwrap(),
             "{\n  \"open\": \"Open\"\n}\n"
+        );
+    }
+
+    #[test]
+    fn csv_uses_the_generic_document_commands_and_keeps_legacy_po_paths() {
+        use crate::commands::workspace::{
+            parse_localization_file, parse_po_file, save_localization_file, save_po_file,
+        };
+        use crate::services::file_format::{FileFormat, detect_file_format, get_file_metadata};
+
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input.CSV");
+        let output = dir.path().join("output.csv");
+        let original = "key,source,speaker\r\nmenu,Open,Ada\r\n";
+        fs::write(&input, original).unwrap();
+        let input_path = input.to_str().unwrap();
+        assert!(
+            parse_po_file(input_path.into())
+                .unwrap_err()
+                .contains("不支持的文件类型")
+        );
+        assert!(save_po_file(input_path.into(), PODocument::default()).is_err());
+
+        assert_eq!(detect_file_format(input_path).unwrap(), FileFormat::CSV);
+        assert_eq!(get_file_metadata(input_path).unwrap().total_entries, 1);
+        let restricted_dir = dir.path().join(".git");
+        fs::create_dir(&restricted_dir).unwrap();
+        let restricted = restricted_dir.join("contents.csv");
+        fs::write(&restricted, original).unwrap();
+        let restricted_path = restricted.to_str().unwrap();
+        assert!(
+            detect_file_format(restricted_path)
+                .unwrap_err()
+                .to_string()
+                .contains("敏感目录")
+        );
+        assert!(
+            get_file_metadata(restricted_path)
+                .unwrap_err()
+                .to_string()
+                .contains("敏感目录")
+        );
+        let mut doc = parse_localization_file(input_path.into()).unwrap();
+        doc.document.entries[0].msgstr = "打开".into();
+        save_localization_file(output.to_str().unwrap().into(), doc).unwrap();
+        assert_eq!(fs::read_to_string(input).unwrap(), original);
+        assert_eq!(
+            fs::read_to_string(output).unwrap(),
+            "key,source,speaker,target\r\nmenu,Open,Ada,打开\r\n"
         );
     }
 

@@ -29,7 +29,7 @@ export function useDocumentPersistence({
   logError,
 }: DocumentPersistenceOptions) {
   const saving = useRef(false);
-  const jsonExportedRevision = useRef<number | null>(null);
+  const exportedRevision = useRef<number | null>(null);
   const leavePrompt = useRef<Promise<boolean> | null>(null);
   const prepareLeave = useRef<() => Promise<boolean>>(async () => true);
 
@@ -45,15 +45,20 @@ export function useDocumentPersistence({
     }
     saving.current = true;
     try {
-      const exportingJson =
-        state.document.format === 'json' && jsonExportedRevision.current !== state.documentRevision;
-      const suggestedJsonPath = exportingJson
-        ? state.currentFilePath?.replace(/\.json$/i, `.${state.targetLanguage}.json`)
-        : (state.currentFilePath ?? undefined);
+      const format = state.document.format === 'po' ? undefined : state.document.format;
+      const exporting = format && exportedRevision.current !== state.documentRevision;
       const path =
-        saveAs || !state.currentFilePath || exportingJson
-          ? await (state.document.format === 'json'
-              ? dialogCommands.saveFile('json', suggestedJsonPath)
+        saveAs || !state.currentFilePath || exporting
+          ? await (format
+              ? dialogCommands.saveFile(
+                  format,
+                  exporting
+                    ? state.currentFilePath?.replace(
+                        new RegExp(`\\.${format}$`, 'i'),
+                        `.${state.targetLanguage}.${format}`
+                      )
+                    : (state.currentFilePath ?? undefined)
+                )
               : dialogCommands.saveFile())
           : state.currentFilePath;
       if (!path || useTranslationStore.getState().documentRevision !== state.documentRevision)
@@ -89,8 +94,8 @@ export function useDocumentPersistence({
         mounted.current &&
         useTranslationStore.getState().documentRevision === state.documentRevision
       ) {
-        if (snapshot.document.format === 'json') {
-          jsonExportedRevision.current = snapshot.documentRevision;
+        if (format) {
+          exportedRevision.current = snapshot.documentRevision;
         }
         useTranslationStore
           .getState()

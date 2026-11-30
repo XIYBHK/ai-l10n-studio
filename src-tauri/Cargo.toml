@@ -24,6 +24,7 @@ tauri-plugin-notification = "2.3"  # 匹配 @tauri-apps/plugin-notification v2.3
 tauri-plugin-updater = "2.9"  # 匹配 @tauri-apps/plugin-updater v2.9.0
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+csv = "1"
 tokio = { version = "1.0", features = ["full"] }
 tokio-util = "0.7"  # CancellationToken for task cancellation
 reqwest = { version = "0.13", features = ["json"] }

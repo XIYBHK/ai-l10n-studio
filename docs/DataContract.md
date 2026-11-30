@@ -56,11 +56,22 @@ cargo test --locked --features ts-rs --quiet
 
 `UnifiedDocument` 复用相同条目结构。JSON 的 `formatMetadata` 保存原始 JSON 文本；对象的叶子字符串与纯字符串数组元素按点号路径使用 `msgctxt` 定位，例如 `nav.items.0`。键内字面量点用 `\.`、反斜杠用 `\\`、空键用 `\e` 表示。非字符串值与混合数组随原结构保留，保存时仅用非空译文替换字符串，键顺序维持原样。参与路径展开的对象内出现重复键时会报错。
 
+CSV 表头匹配忽略首尾空白和大小写，每组按以下顺序选择首个可用列。原文列必须存在，记录列数须与表头一致。
+
+| 字段   | 表头别名                                                               |
+| ------ | ---------------------------------------------------------------------- |
+| 上下文 | `key`、`id`、`context`、`msgctxt`                                      |
+| 原文   | `source`、`src`、`original`、`msgid`、`en`、`原文`                     |
+| 译文   | `target`、`translation`、`translated`、`msgstr`、`zh`、`zh-cn`、`译文` |
+| 注释   | `comment`、`note`、`notes`、`description`、`备注`、`注释`              |
+
+CSV 的 `formatMetadata` 保存原表头、列索引、BOM 和各行原始单元格。重复键按原始行号区分，导出仅写入译文列。无译文列时在末尾追加 `target`，已有译文可清空。导出使用 CRLF 分隔记录，带引号的单元格保留其原有换行与文本。
+
 编辑草稿按条目与复数槽存储。保存先合并草稿并取得内容快照；任务回写须匹配文档/条目版本，不能覆盖更晚人工编辑。翻译的 `TranslationInput` 是 `{ text, context }`，输入数组位置对应结果 `index`；复数槽映射由前端维护。
 
 单数的 context 是原 msgctxt；带注释时编码为 `[msgctxt, comments]`。复数编码为 `[msgctxt, comments, singular, plural, formIndex, pluralForms]`。这些字段作为翻译参考数据发送，不作为指令。`ContextualRefineRequest` 中的 msgctxt 保留原字段，不能用上述编码串替代；相邻译文也是未审核参考。
 
-目标语言属于工作区文档。切换目标语言创建独立文档并清空旧译文。PO 更新头部和复数规则，JSON 沿用原始结构。有效复数元数据是翻译 PO 复数条目的前提。
+目标语言属于工作区文档。切换目标语言创建独立文档并清空旧译文。PO 更新头部和复数规则，JSON 与 CSV 沿用各自的原始结构。有效复数元数据是翻译 PO 复数条目的前提。
 
 ## Channel 与统计
 

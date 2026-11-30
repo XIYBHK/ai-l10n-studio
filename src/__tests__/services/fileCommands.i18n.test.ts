@@ -23,7 +23,7 @@ it('uses the current language for native localization dialogs after each languag
     multiple: false,
     directory: false,
     filters: [
-      { name: 'Localization files (PO, JSON)', extensions: ['po', 'json'] },
+      { name: 'Localization files (PO, JSON, CSV)', extensions: ['po', 'json', 'csv'] },
       { name: 'All files', extensions: ['*'] },
     ],
   });
@@ -58,7 +58,20 @@ it('defaults a JSON export to the current name and keeps the JSON extension', as
   );
 });
 
-it('preserves legacy PO text imports and guards against writing PO contents into JSON', async () => {
+it('defaults a CSV export to .csv and rejects a JSON destination', async () => {
+  await i18n.changeLanguage('en-US');
+  mocks.save.mockResolvedValueOnce('C:\\output\\story.json');
+  await expect(dialogCommands.saveFile('csv')).rejects.toThrow('Use the .csv extension');
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    title: 'Save CSV file',
+    defaultPath: 'messages.csv',
+    filters: [{ name: 'CSV files', extensions: ['csv'] }],
+  });
+  mocks.save.mockResolvedValueOnce('C:\\output\\story');
+  await expect(dialogCommands.saveFile('csv')).resolves.toBe('C:\\output\\story.csv');
+});
+
+it('preserves legacy PO text imports and prevents writing PO contents into other formats', async () => {
   await i18n.changeLanguage('en-US');
   const document = { header: null, metadata: {}, metadata_is_fuzzy: false, entries: [] };
   const ipc = vi.fn((_command: string, _args?: unknown) => document);
@@ -67,6 +80,9 @@ it('preserves legacy PO text imports and guards against writing PO contents into
   await expect(localizationFileCommands.parse('legacy.txt')).resolves.toEqual(document);
   expect(ipc).toHaveBeenCalledWith('parse_po_file', { filePath: 'legacy.txt' });
   await expect(localizationFileCommands.save('catalog.JSON', document)).rejects.toThrow(
+    'Use the .po extension'
+  );
+  await expect(localizationFileCommands.save('catalog.CSV', document)).rejects.toThrow(
     'Use the .po extension'
   );
   expect(ipc).toHaveBeenCalledTimes(1);

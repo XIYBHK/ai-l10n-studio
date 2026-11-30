@@ -3,4 +3,4 @@
 /**
  * 文件格式枚举
  */
-export type FileFormat = 'PO' | 'JSON' | 'XLIFF' | 'YAML';
+export type FileFormat = 'PO' | 'JSON' | 'CSV' | 'XLIFF' | 'YAML';

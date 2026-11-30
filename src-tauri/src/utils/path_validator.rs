@@ -17,6 +17,12 @@ impl SafePathValidator {
         }
     }
 
+    pub fn for_localization_files() -> Self {
+        let mut validator = Self::new();
+        validator.allowed_extensions.push("csv".into());
+        validator
+    }
+
     pub fn validate_file_path(&self, path: &str) -> Result<PathBuf> {
         let path_buf = PathBuf::from(path);
 

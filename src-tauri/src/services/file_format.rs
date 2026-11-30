@@ -1,9 +1,11 @@
 // ========== Phase 4: 文件格式检测与元数据 ==========
 
+use crate::formats::{self, LocalizationFormat, csv::CsvFormat};
+use crate::utils::path_validator::SafePathValidator;
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(feature = "ts-rs")]
 use ts_rs::TS;
 
@@ -17,6 +19,7 @@ use ts_rs::TS;
 pub enum FileFormat {
     PO,
     JSON,
+    CSV,
     XLIFF,
     YAML,
 }
@@ -30,6 +33,7 @@ impl FileFormat {
         match ext {
             "po" => FileFormat::PO,
             "json" => FileFormat::JSON,
+            "csv" => FileFormat::CSV,
             "xliff" | "xlf" => FileFormat::XLIFF,
             "yaml" | "yml" => FileFormat::YAML,
             _ => FileFormat::PO, // 默认
@@ -41,6 +45,7 @@ impl FileFormat {
         match self {
             FileFormat::PO => "PO (gettext)",
             FileFormat::JSON => "JSON",
+            FileFormat::CSV => "CSV",
             FileFormat::XLIFF => "XLIFF",
             FileFormat::YAML => "YAML",
         }
@@ -51,6 +56,7 @@ impl FileFormat {
         match self {
             FileFormat::PO => vec![".po"],
             FileFormat::JSON => vec![".json"],
+            FileFormat::CSV => vec![".csv"],
             FileFormat::XLIFF => vec![".xliff", ".xlf"],
             FileFormat::YAML => vec![".yaml", ".yml"],
         }
@@ -93,6 +99,13 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
         .ok_or_else(|| anyhow!("无效的文件名"))?;
 
     let format_from_ext = FileFormat::from_extension(filename);
+    let csv_path;
+    let path = if format_from_ext == FileFormat::CSV {
+        csv_path = validated_csv_path(file_path)?;
+        &csv_path
+    } else {
+        path
+    };
 
     // 第二步：验证内容（简单验证）
     let content = fs::read_to_string(path).map_err(|e| anyhow!("读取文件失败: {}", e))?;
@@ -113,6 +126,10 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
             } else {
                 return Err(anyhow!("文件内容不符合 JSON 格式"));
             }
+        }
+        FileFormat::CSV => {
+            CsvFormat.parse(&content)?;
+            FileFormat::CSV
         }
         FileFormat::XLIFF => {
             if content.contains("<xliff") {
@@ -137,19 +154,41 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
 
 /// 获取文件元数据
 pub fn get_file_metadata(file_path: &str) -> Result<FileMetadata> {
-    let format = detect_file_format(file_path)?;
+    let format = if FileFormat::from_extension(file_path) == FileFormat::CSV {
+        FileFormat::CSV
+    } else {
+        detect_file_format(file_path)?
+    };
     // 注意：不再记录日志，避免与 detect_file_format 重复
 
     // 根据格式提取元数据
     let metadata = match format {
         FileFormat::PO => extract_po_metadata(file_path)?,
         FileFormat::JSON => extract_json_metadata(file_path)?,
+        FileFormat::CSV => FileMetadata {
+            format,
+            source_language: None,
+            target_language: None,
+            total_entries: formats::read_file(&validated_csv_path(file_path)?)?
+                .document
+                .entries
+                .len(),
+            file_path: Some(file_path.into()),
+        },
         FileFormat::XLIFF | FileFormat::YAML => {
             return Err(anyhow!("尚不支持 {} 元数据解析", format.display_name()));
         }
     };
 
     Ok(metadata)
+}
+
+fn validated_csv_path(file_path: &str) -> Result<PathBuf> {
+    let path = SafePathValidator::for_localization_files().validate_file_path(file_path)?;
+    if FileFormat::from_extension(&path.to_string_lossy()) != FileFormat::CSV {
+        return Err(anyhow!("CSV 路径的实际文件扩展名不匹配"));
+    }
+    Ok(path)
 }
 
 /// 提取 PO 文件元数据

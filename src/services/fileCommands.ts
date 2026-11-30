@@ -14,7 +14,7 @@ function fileExtension(filePath: string): string {
 export function localizationFormatForPath(filePath: string): LocalizationFormatId | undefined {
   const extension = fileExtension(filePath);
   if (extension === 'po' || extension === 'pot') return 'po';
-  if (extension === 'json') return 'json';
+  if (extension === 'json' || extension === 'csv') return extension;
 }
 
 export const localizationFileCommands = {
@@ -40,7 +40,7 @@ export const localizationFileCommands = {
     filePath: string,
     { format, formatMetadata, ...document }: WorkspaceDocument
   ): Promise<void> {
-    if (format === 'json') {
+    if (format && format !== 'po') {
       return invoke<void>(
         'save_localization_file',
         {
@@ -54,7 +54,8 @@ export const localizationFileCommands = {
         { errorMessage: i18n.t('errors.ipc.saveLocalization') }
       );
     }
-    if (localizationFormatForPath(filePath) === 'json') {
+    const outputFormat = localizationFormatForPath(filePath);
+    if (outputFormat && outputFormat !== 'po') {
       throw new Error(i18n.t('fileDialogs.poExtension'));
     }
     return invoke<void>(
@@ -90,7 +91,7 @@ export const dialogCommands = {
       multiple: false,
       directory: false,
       filters: [
-        { name: i18n.t('fileDialogs.localizationFiles'), extensions: ['po', 'json'] },
+        { name: i18n.t('fileDialogs.localizationFiles'), extensions: ['po', 'json', 'csv'] },
         { name: i18n.t('fileDialogs.allFiles'), extensions: ['*'] },
       ],
     });
@@ -101,16 +102,25 @@ export const dialogCommands = {
     format: LocalizationFormatId = 'po',
     defaultPath?: string
   ): Promise<string | null> {
-    if (format === 'json') {
+    if (format !== 'po') {
+      const isCsv = format === 'csv';
       const path = await save({
-        title: i18n.t('fileDialogs.saveJson'),
-        defaultPath: defaultPath ?? 'messages.json',
-        filters: [{ name: i18n.t('fileDialogs.jsonFiles'), extensions: ['json'] }],
+        title: isCsv ? i18n.t('fileDialogs.saveCsv') : i18n.t('fileDialogs.saveJson'),
+        defaultPath: defaultPath ?? `messages.${format}`,
+        filters: [
+          {
+            name: isCsv ? i18n.t('fileDialogs.csvFiles') : i18n.t('fileDialogs.jsonFiles'),
+            extensions: [format],
+          },
+        ],
       });
       if (!path) return null;
-      if (!fileExtension(path)) return path + '.json';
-      if (localizationFormatForPath(path) !== 'json')
-        throw new Error(i18n.t('fileDialogs.jsonExtension'));
+      if (!fileExtension(path)) return `${path}.${format}`;
+      if (localizationFormatForPath(path) !== format) {
+        throw new Error(
+          isCsv ? i18n.t('fileDialogs.csvExtension') : i18n.t('fileDialogs.jsonExtension')
+        );
+      }
       return path;
     }
     const result = await save({

@@ -358,8 +358,8 @@
     "title": "Translation workspace",
     "eyebrow": "Your localization workspace",
     "welcomeTitle": "Good words. Every language.",
-    "welcomeDescription": "Open a PO or JSON file and let AI draft your translations. Make room for context, nuance, and a thoughtful final edit.",
-    "dropHint": "Or drop a .po or .json file anywhere in this window",
+    "welcomeDescription": "Open a PO, JSON, or CSV file and let AI draft your translations. Make room for context, nuance, and a thoughtful final edit.",
+    "dropHint": "Or drop a .po, .json, or .csv file anywhere in this window",
     "contextFeature": "Context-aware",
     "contextFeatureDescription": "Keep context and comments",
     "memoryFeature": "Translation memory",
@@ -551,14 +551,17 @@
     "importLocalization": "Import localization file",
     "savePo": "Save PO file",
     "saveJson": "Save JSON file",
+    "saveCsv": "Save CSV file",
     "poFiles": "PO files",
-    "localizationFiles": "Localization files (PO, JSON)",
+    "localizationFiles": "Localization files (PO, JSON, CSV)",
     "jsonExtension": "Use the .json extension to save this file.",
-    "poExtension": "Use the .po extension instead of .json to save this PO document.",
+    "csvExtension": "Use the .csv extension to save this file.",
+    "poExtension": "Use the .po extension instead of .json or .csv to save this PO document.",
     "allFiles": "All files",
     "importMemory": "Import translation memory",
     "exportMemory": "Export translation memory",
-    "jsonFiles": "JSON files"
+    "jsonFiles": "JSON files",
+    "csvFiles": "CSV files"
   },
   "notifications": {
     "loadFailed": "Could not load notification settings. Please retry.",
@@ -657,7 +660,7 @@
       "selectEntry": "Select an entry"
     },
     "description": {
-      "noFile": "Import a PO or JSON file to start translating.",
+      "noFile": "Import a PO, JSON, or CSV file to start translating.",
       "noEntries": "Check the file contents or import another localization file.",
       "columnEmpty": "Choose another group to view entries.",
       "default": "Content will appear here when it is ready.",
