@@ -3,27 +3,26 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { viewport, visualArtifacts: artifacts, stableBounds } = require('./desktop-layout.cjs');
 
-const artifacts = path.resolve(__dirname, '../.artifacts/visual');
 const diffs = path.resolve(__dirname, '../.artifacts/diff');
 const baselines = path.resolve(__dirname, '../baselines');
 
-const viewport = { width: 1440, height: 900 };
 const screenshotOptions = { animations: 'disabled', caret: 'hide', scale: 'css' };
 const maxChannelDelta = 12;
 const maxChangedRatio = 0.001;
 
 async function capture(page) {
   await page.mouse.move(1, 1);
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('.ant-message-notice, .ant-tooltip')].every(
-      (element) =>
-        element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) === false
-    )
-  );
   await page.evaluate(() =>
     document.fonts.ready.then(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    )
+  );
+  // A popup with zero opacity can still be entering when the screenshot finishes animations.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.ant-message-notice, .ant-tooltip')].every(
+      (element) => getComputedStyle(element).display === 'none'
     )
   );
   return page.screenshot(screenshotOptions);
@@ -54,21 +53,8 @@ async function assertViewport(page, ...controls) {
 }
 
 async function assertUnclipped(locator) {
-  await locator.waitFor();
   // Ant Design mounts the portal offscreen before aligning it to the trigger.
-  const element = await locator.elementHandle();
-  try {
-    await locator.page().waitForFunction(
-      (node) => {
-        const box = node.getBoundingClientRect();
-        return box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
-      },
-      element,
-      { timeout: 3000 }
-    );
-  } finally {
-    await element.dispose();
-  }
+  await stableBounds(locator, { enterViewport: true });
   const { bounds, visible, width, height } = await locator.evaluate(
     (element) =>
       new Promise((resolve) => {
@@ -84,7 +70,10 @@ async function assertUnclipped(locator) {
         observer.observe(element);
       })
   );
-  assert.ok(bounds.width > 0 && bounds.height > 0, 'Overlay has no visible area');
+  assert.ok(
+    bounds.width > 0 && bounds.height > 0,
+    'Overlay has no visible area: ' + JSON.stringify({ bounds, visible })
+  );
   assert.ok(
     bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height,
     'Overlay leaves the viewport: ' + JSON.stringify(bounds)
@@ -96,10 +85,11 @@ async function assertUnclipped(locator) {
 }
 
 async function alignTops(left, right, label) {
-  const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+  const [a, b] = await Promise.all([stableBounds(left), stableBounds(right)]);
+  const bounds = JSON.stringify({ left: a, right: b });
   assert.ok(a && b && a.width && b.width && a.height && b.height, label + ' must be visible');
-  assert.ok(Math.abs(a.y - b.y) <= 2, label + ' vertical offset: ' + Math.abs(a.y - b.y) + 'px');
-  assert.ok(a.x + a.width <= b.x, label + ' columns overlap or stack');
+  assert.ok(Math.abs(a.y - b.y) <= 2, label + ' vertical offset exceeds 2px: ' + bounds);
+  assert.ok(a.x + a.width <= b.x, label + ' columns overlap or stack: ' + bounds);
 }
 
 const encode = (png) => 'data:image/png;base64,' + png.toString('base64');
@@ -225,7 +215,6 @@ function startVisualRun(names, { geometryOnly = false } = {}) {
 }
 
 module.exports = {
-  viewport,
   capture,
   assertViewport,
   assertUnclipped,

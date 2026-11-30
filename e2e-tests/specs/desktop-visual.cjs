@@ -5,7 +5,11 @@ const { test } = require('node:test');
 const { po, visualVaultSource } = require('../fixtures/desktop-workflow.cjs');
 const { withDesktopWorkflow, installVaultTerm } = require('../scripts/desktop-workflow.cjs');
 const {
-  viewport,
+  setDesktopViewport,
+  clearFailureEvidence,
+  recordFailureEvidence,
+} = require('../scripts/desktop-layout.cjs');
+const {
   capture,
   assertViewport,
   assertUnclipped,
@@ -34,6 +38,7 @@ async function showQaAndTerms(ui) {
   await ui.select(visualVaultSource);
   await ui.expectTarget('打开保险箱');
   const highlight = ui.editor.getByRole('button', { name: '查看术语「Open vault」' });
+  await highlight.scrollIntoViewIfNeeded();
   await highlight.click();
   const popover = ui.page.getByRole('dialog', { name: '术语建议' });
   const correction = popover.getByRole('button', { name: '替换为「开启保险库」' });
@@ -86,19 +91,6 @@ test('Windows desktop visual baselines', { timeout: 180_000 }, async (suite) => 
   await withDesktopWorkflow(
     async (ui, stub) => {
       const { page } = ui;
-      await page.evaluate(
-        (size) =>
-          window.__TAURI_INTERNALS__.invoke('plugin:window|set_size', {
-            label: 'main',
-            value: { Logical: size },
-          }),
-        viewport
-      );
-      await page.waitForFunction(
-        ({ width, height }) => innerWidth === width && innerHeight === height,
-        viewport
-      );
-      await setTheme(page, 'light');
       const scenarios = [
         [
           '01-qa-terms-light',
@@ -146,17 +138,25 @@ test('Windows desktop visual baselines', { timeout: 180_000 }, async (suite) => 
         scenarios.map(([name]) => name),
         { geometryOnly }
       );
+      for (const [name] of scenarios) clearFailureEvidence('visual-' + name);
+      await setDesktopViewport(page);
+      await setTheme(page, 'light');
       for (const [name, shot] of scenarios) {
         let captured = false;
         await suite.test(name, async () => {
-          await visual.record(page, name, await shot());
-          captured = true;
+          try {
+            await visual.record(page, name, await shot());
+            captured = true;
+          } catch (error) {
+            await recordFailureEvidence(page, 'visual-' + name);
+            throw error;
+          }
         });
         if (!captured) return;
       }
       assert.deepEqual(stub.errors, []);
       visual.finish();
     },
-    { poSource: visualPo }
+    { poSource: visualPo, failureName: 'visual-workflow' }
   );
 });

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { test } = require('node:test');
 const { withDesktopWorkflow, installVaultTerm } = require('../scripts/desktop-workflow.cjs');
+const { clearFailureEvidence, recordFailureEvidence } = require('../scripts/desktop-layout.cjs');
 const {
   po,
   poExportHeader,
@@ -118,35 +119,41 @@ async function runCsv(ui, stub) {
 }
 
 test('isolated Windows Tauri desktop workflows', { timeout: 180_000 }, async (suite) => {
-  await withDesktopWorkflow(async (ui, stub) => {
-    const { page } = ui;
-    for (const [name, run] of [
-      ['PO translation, QA, terms, assist, Spotlight and disk export', runPo],
-      ['JSON selective translation and nested disk export', runJson],
-      ['CSV translation, BOM, extension columns and multiline disk export', runCsv],
-    ]) {
-      let scenarioError;
-      await suite.test(name, async () => {
-        try {
-          await run(ui, stub);
-        } catch (error) {
-          scenarioError = error;
-          throw new Error(
-            error.message +
-              '\n' +
-              (
-                await page
-                  .locator('body')
-                  .innerText({ timeout: 2000 })
-                  .catch(() => '')
-              ).slice(0, 2000),
-            { cause: error }
-          );
-        }
-      });
-      if (scenarioError) return;
-    }
-    assert.deepEqual(stub.errors, []);
-    assert.equal(stub.requests.length, 4);
-  });
+  const scenarios = [
+    ['po', 'PO translation, QA, terms, assist, Spotlight and disk export', runPo],
+    ['json', 'JSON selective translation and nested disk export', runJson],
+    ['csv', 'CSV translation, BOM, extension columns and multiline disk export', runCsv],
+  ];
+  for (const [format] of scenarios) clearFailureEvidence('desktop-workflow-' + format);
+  await withDesktopWorkflow(
+    async (ui, stub) => {
+      const { page } = ui;
+      for (const [format, name, run] of scenarios) {
+        let scenarioError;
+        await suite.test(name, async () => {
+          try {
+            await run(ui, stub);
+          } catch (error) {
+            scenarioError = error;
+            await recordFailureEvidence(page, 'desktop-workflow-' + format);
+            throw new Error(
+              error.message +
+                '\n' +
+                (
+                  await page
+                    .locator('body')
+                    .innerText({ timeout: 2000 })
+                    .catch(() => '')
+                ).slice(0, 2000),
+              { cause: error }
+            );
+          }
+        });
+        if (scenarioError) return;
+      }
+      assert.deepEqual(stub.errors, []);
+      assert.equal(stub.requests.length, 4);
+    },
+    { failureName: 'desktop-workflow' }
+  );
 });

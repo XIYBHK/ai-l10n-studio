@@ -63,6 +63,7 @@ function createDesktopRuntime() {
   const appData = path.join(userProfile, 'AppData');
   let app;
   let browser;
+  let page;
   let port;
   let ownsCdp = false;
   let hostedPolicy = false;
@@ -110,6 +111,9 @@ function createDesktopRuntime() {
   return {
     fixture,
     home,
+    get page() {
+      return page;
+    },
     async start() {
       port = await availablePort();
       const env = Object.fromEntries(
@@ -158,7 +162,7 @@ function createDesktopRuntime() {
       const context = browser.contexts()[0];
       assert.ok(context, 'The isolated WebView2 context must exist');
       context.setDefaultTimeout(15000);
-      const page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 15000 }));
+      page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 15000 }));
       await page.waitForURL('http://tauri.localhost/**');
       await page.getByTestId('app-shell').waitFor();
       const preferencePath = await page.evaluate(() =>

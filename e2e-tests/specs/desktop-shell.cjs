@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { test } = require('node:test');
 const { withDesktopWorkflow } = require('../scripts/desktop-workflow.cjs');
+const { setDesktopViewport, stableBounds } = require('../scripts/desktop-layout.cjs');
 
 async function assertComponentStyles(page) {
   const styles = await page.evaluate(() =>
@@ -50,18 +51,6 @@ async function closeDialog(page, dialog) {
   await dialog.waitFor({ state: 'hidden' });
 }
 
-async function waitForModalMotion(modal) {
-  await modal.evaluate(async (node) => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    await Promise.allSettled(
-      node
-        .getAnimations()
-        .filter((animation) => Number.isFinite(animation.effect.getComputedTiming().endTime))
-        .map((animation) => animation.finished)
-    );
-  });
-}
-
 async function inSettings(page, action) {
   const settings = page.getByTestId('settings-modal-content');
   if (!(await settings.isVisible())) await page.getByTestId('menu-settings-button').click();
@@ -83,8 +72,7 @@ async function verifySettings(page) {
     await assertComponentStyles(page);
     await assertPlaceholderContrast(settings);
     const modal = page.locator('.ant-modal:visible');
-    await waitForModalMotion(modal);
-    const box = await modal.boundingBox();
+    const box = await stableBounds(modal);
     const sizing = await page.locator('.ant-modal-wrap:visible').evaluate((node) => ({
       position: getComputedStyle(node).position,
       width: innerWidth,
@@ -164,8 +152,8 @@ async function verifyLibraries(ui) {
     await page.getByTestId(entry).click();
     const modal = page.locator('.ant-modal:visible');
     await modal.locator('.ant-table-wrapper').waitFor();
-    await waitForModalMotion(modal);
-    assert.ok((await modal.boundingBox()).width >= 700);
+    const bounds = await stableBounds(modal);
+    assert.ok(bounds.width >= 700, 'Library dialog must be at least 700px wide: ' + bounds.width);
     await assertComponentStyles(page);
     await closeDialog(page, modal);
   }
@@ -245,6 +233,7 @@ test(
   async () => {
     await withDesktopWorkflow(
       async (ui) => {
+        await setDesktopViewport(ui.page);
         await verifySettings(ui.page);
         const file = await ui.drop('workflow.po');
         await verifyThemes(ui.page);
@@ -252,7 +241,7 @@ test(
         await verifyFocusedSaves(ui, file);
         await verifyDevTools(ui);
       },
-      { configured: false }
+      { configured: false, failureName: 'desktop-shell' }
     );
   }
 );

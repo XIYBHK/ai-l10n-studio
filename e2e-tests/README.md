@@ -22,6 +22,8 @@ npm run verify:all
 
 Windows CI 以 `E2E_VISUAL_GEOMETRY_ONLY=1` 运行相同的四个场景及几何断言并上传截图。该开关只跳过像素比对，不能与基线重录或 `verify:all` 一起使用。
 
+原生窗口或屏幕工作区不足时，套件通过 CDP 固定 1440×900 逻辑视口。可随几何模式设置 `E2E_DESKTOP_NARROW_WINDOW=1`，用 1024×768 原生窗口复测回退。页面断言失败时，日志会记录视口和元素边界，`e2e-tests/.artifacts/visual/` 下的 `failure-*.png` 会随正常截图一同上传。
+
 受控基线位于 `e2e-tests/baselines/`，最新截图位于 `e2e-tests/.artifacts/visual/`，标红差异图位于 `e2e-tests/.artifacts/diff/`。使用与基线相同的 WebView2 环境和 Windows 字体。确认差异属于预期改动后才能重录：
 
 ```powershell

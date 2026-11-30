@@ -6,6 +6,7 @@ const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { createDesktopRuntime } = require('./desktop-runtime.cjs');
 const { startStub, seedPreferences } = require('./desktop-stub-llm.cjs');
+const { clearFailureEvidence, recordFailureEvidence } = require('./desktop-layout.cjs');
 const { po, json, csv } = require('../fixtures/desktop-workflow.cjs');
 
 async function installDialogPaths(page) {
@@ -155,10 +156,12 @@ async function installVaultTerm(ui) {
     .last()
     .click();
   await terms.waitFor({ state: 'hidden' });
+  await ui.page.locator('.ant-modal-wrap:visible').waitFor({ state: 'hidden' });
 }
 
-async function withDesktopWorkflow(run, { poSource = po, configured = true } = {}) {
+async function withDesktopWorkflow(run, { poSource = po, configured = true, failureName } = {}) {
   const started = performance.now();
+  if (failureName) clearFailureEvidence(failureName);
   const runtime = createDesktopRuntime();
   let stub;
   let page;
@@ -173,6 +176,12 @@ async function withDesktopWorkflow(run, { poSource = po, configured = true } = {
     await installDialogPaths(page);
     const ui = desktop(page, directory);
     await run(ui, stub, runtime);
+  } catch (error) {
+    if (failureName) {
+      const activePage = runtime.page?.context().pages().at(-1);
+      await recordFailureEvidence(activePage ?? runtime.page, failureName);
+    }
+    throw error;
   } finally {
     try {
       await runtime.close();
