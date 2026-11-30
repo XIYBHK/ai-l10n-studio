@@ -1,4 +1,13 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useImperativeHandle,
+} from 'react';
 import { Button } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +16,7 @@ import { EntryList } from './EntryList';
 import { EditorPane } from './EditorPane';
 import { FileInfoBar } from './FileInfoBar';
 import { WelcomeState } from './WelcomeState';
+import { WorkspaceCommandContext } from './CommandPalette';
 import styles from './TranslationWorkspace.module.css';
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
 import type { MemoryAdmissionPanelProps } from './MemoryAdmissionPanel';
@@ -56,6 +66,9 @@ export function TranslationWorkspace({
   const [leftWidth, setLeftWidth] = useState(320);
   const [isResizing, setIsResizing] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const commands = useContext(WorkspaceCommandContext);
+  const toggleAssistant = useCallback(() => setAssistantOpen((value) => !value), []);
+  useImperativeHandle(commands?.toggleAssistant, () => toggleAssistant, [toggleAssistant]);
   const [compactAssistant, setCompactAssistant] = useState(() => window.innerWidth <= 1180);
   const panelsRef = useRef<HTMLDivElement>(null);
   const assistantToggleRef = useRef<HTMLButtonElement>(null);
@@ -110,7 +123,7 @@ export function TranslationWorkspace({
           className={styles.assistantToggle}
           size="small"
           icon={<RobotOutlined aria-hidden="true" />}
-          onClick={() => setAssistantOpen((value) => !value)}
+          onClick={toggleAssistant}
           aria-expanded={assistantOpen}
           aria-controls="workspace-assistant"
         >

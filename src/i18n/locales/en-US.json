@@ -49,6 +49,23 @@
     "translating": "Translating…",
     "settings": "Settings"
   },
+  "commandPalette": {
+    "title": "Command palette",
+    "search": "Search commands or entries",
+    "results": "Search results",
+    "commands": "Commands",
+    "entries": "Entries",
+    "noResults": "No matching commands or entries",
+    "move": "Navigate",
+    "run": "Run",
+    "assistant": "Toggle AI assistant",
+    "openMemory": "Open translation memory",
+    "openTerms": "Open glossary",
+    "qaOnly": "Show only entries with QA issues",
+    "showAllEntries": "Clear QA filter",
+    "qaEntries": "Entries with QA issues",
+    "noQaEntries": "No matching QA issues"
+  },
   "theme": {
     "light": "Light",
     "dark": "Dark",

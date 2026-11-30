@@ -187,6 +187,11 @@ const renderVirtualItem = (
   );
 };
 
+export interface EntryRevealRequest {
+  entry: POEntry;
+  finish: () => void;
+}
+
 export interface VirtualizedColumnProps {
   title: string;
   items: IndexedEntry[];
@@ -194,6 +199,7 @@ export interface VirtualizedColumnProps {
   columnType: ColumnType;
   selectedIndices: number[];
   currentEntry: POEntry | null;
+  revealRequest?: EntryRevealRequest | null;
   onRowClick: (
     entry: POEntry,
     index: number,
@@ -214,6 +220,7 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
   columnType,
   selectedIndices,
   currentEntry,
+  revealRequest,
   onRowClick,
   onConfirm,
   getEntryStatus,
@@ -251,6 +258,18 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
       return () => cancelAnimationFrame(frame);
     }
   }, [currentEntry, items, virtualizer]);
+
+  useEffect(() => {
+    if (!revealRequest || revealRequest.entry !== currentEntry) return;
+    const index = items.findIndex(({ entry }) => entry === currentEntry);
+    if (index < 0) return;
+    // A newly selected status column needs a frame to lay out its scrollable content.
+    const frame = requestAnimationFrame(() => {
+      virtualizer.scrollToIndex(index, { behavior: 'auto' });
+      revealRequest.finish();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [currentEntry, items, revealRequest, virtualizer]);
 
   return (
     <div

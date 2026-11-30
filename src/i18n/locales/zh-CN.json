@@ -47,6 +47,23 @@
     "translating": "翻译中…",
     "settings": "设置"
   },
+  "commandPalette": {
+    "title": "全局命令",
+    "search": "搜索命令或条目",
+    "results": "搜索结果",
+    "commands": "快捷命令",
+    "entries": "条目直达",
+    "noResults": "没有匹配的命令或条目",
+    "move": "移动",
+    "run": "执行",
+    "assistant": "展开或收起 AI 助手",
+    "openMemory": "打开记忆库",
+    "openTerms": "打开术语库",
+    "qaOnly": "仅看 QA 异常条目",
+    "showAllEntries": "清除 QA 筛选",
+    "qaEntries": "QA 异常条目",
+    "noQaEntries": "没有匹配的 QA 异常条目"
+  },
   "theme": {
     "light": "浅色",
     "dark": "深色",

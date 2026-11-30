@@ -1,10 +1,16 @@
-import React, { useEffect, useState, memo } from 'react';
+import React, { useContext, useEffect, useImperativeHandle, useState, memo } from 'react';
 import { Segmented } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { POEntry } from '../../types/tauri';
 import { CSS_COLORS } from '../../hooks/useCssColors';
+import { WorkspaceCommandContext } from '../CommandPalette';
 import styles from '../EntryList.module.css';
-import { VirtualizedColumn, type ColumnType, type IndexedEntry } from './VirtualizedColumn';
+import {
+  VirtualizedColumn,
+  type ColumnType,
+  type EntryRevealRequest,
+  type IndexedEntry,
+} from './VirtualizedColumn';
 
 export interface StatusColumnsProps {
   groupedEntries: Record<ColumnType, IndexedEntry[]>;
@@ -30,6 +36,11 @@ const statusColors = {
 };
 const columns: ColumnType[] = ['untranslated', 'needsReview', 'translated'];
 
+function entryColumn(status: string): ColumnType {
+  if (status === 'needs-review') return 'needsReview';
+  return status === 'translated' ? 'translated' : 'untranslated';
+}
+
 export const StatusColumns = memo(function StatusColumns({
   groupedEntries,
   currentEntry,
@@ -43,16 +54,24 @@ export const StatusColumns = memo(function StatusColumns({
 }: StatusColumnsProps) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState<ColumnType>('untranslated');
+  const [revealRequest, setRevealRequest] = useState<EntryRevealRequest | null>(null);
+  const revealCurrentEntry = useContext(WorkspaceCommandContext)?.revealCurrentEntry;
+  useImperativeHandle(
+    revealCurrentEntry,
+    () => () => {
+      if (!currentEntry) return;
+      const request: EntryRevealRequest = {
+        entry: currentEntry,
+        finish: () => setRevealRequest((pending) => (pending === request ? null : pending)),
+      };
+      setVisible(entryColumn(getEntryStatus(currentEntry)));
+      setRevealRequest(request);
+    },
+    [currentEntry, getEntryStatus]
+  );
   useEffect(() => {
-    if (!currentEntry) return;
-    const status = getEntryStatus(currentEntry);
-    setVisible(
-      status === 'needs-review'
-        ? 'needsReview'
-        : status === 'translated'
-          ? 'translated'
-          : 'untranslated'
-    );
+    setRevealRequest((pending) => (pending?.entry === currentEntry ? pending : null));
+    if (currentEntry) setVisible(entryColumn(getEntryStatus(currentEntry)));
   }, [currentEntry, getEntryStatus]);
   useEffect(() => {
     setActiveColumn(visible);
@@ -93,6 +112,7 @@ export const StatusColumns = memo(function StatusColumns({
         columnType={visible}
         selectedIndices={selectedIndices}
         currentEntry={currentEntry}
+        revealRequest={revealRequest}
         onRowClick={onRowClick}
         onConfirm={onConfirm}
         getEntryStatus={getEntryStatus}

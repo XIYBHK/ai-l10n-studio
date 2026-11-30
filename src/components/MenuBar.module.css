@@ -68,9 +68,13 @@
   display: grid;
   justify-items: center;
 }
+.centerCapsule {
+  min-width: 0;
+  max-width: 100%;
+}
 .fileProgress {
   gap: var(--space-2);
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-1);
   color: var(--color-textSecondary);
   white-space: nowrap;
   font-size: var(--font-size-xs);
@@ -96,6 +100,12 @@
 }
 .warning {
   color: var(--color-warning);
+}
+.commandTrigger kbd {
+  font:
+    var(--font-size-xs) ui-monospace,
+    Consolas,
+    monospace;
 }
 .toolbar :global(.ant-btn) {
   flex: 0 0 auto;

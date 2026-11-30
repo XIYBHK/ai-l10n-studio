@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useState, type KeyboardEvent } from 'react';
+import { lazy, memo, Suspense, useContext, useEffect, useState, type KeyboardEvent } from 'react';
 import { Drawer, Tag } from 'antd';
 import {
   ArrowRightOutlined,
@@ -17,6 +17,7 @@ import { createModuleLogger } from '../utils/logger';
 import { CumulativeStatsSection, SessionStatsSection } from './aiWorkspaceSections';
 import styles from './AIWorkspace.module.css';
 import { LazyModalFallback } from './ui/LazyModalFallback';
+import { WorkspaceCommandContext, type WorkspaceLibrary } from './CommandPalette';
 import { MemoryAdmissionPanel } from './MemoryAdmissionPanel';
 import type { MemoryAdmissionPanelProps } from './MemoryAdmissionPanel';
 
@@ -27,6 +28,27 @@ const MemoryManager = lazy(() =>
 const TermLibraryManager = lazy(() =>
   import('./TermLibraryManager').then((module) => ({ default: module.TermLibraryManager }))
 );
+
+export function WorkspaceLibraryDialog({
+  library,
+  visible,
+  onClose,
+  afterClose,
+  onLoadCancel,
+}: {
+  library: WorkspaceLibrary;
+  visible: boolean;
+  onClose: () => void;
+  afterClose: () => void;
+  onLoadCancel: () => void;
+}) {
+  const Manager = library === 'memory' ? MemoryManager : TermLibraryManager;
+  return (
+    <Suspense fallback={<LazyModalFallback onClose={onLoadCancel} />}>
+      <Manager visible={visible} onClose={onClose} afterClose={afterClose} />
+    </Suspense>
+  );
+}
 interface AIWorkspaceProps {
   isTranslating: boolean;
   onResetStats?: () => void;
@@ -50,8 +72,16 @@ export const AIWorkspace = memo(function AIWorkspace({
 }: AIWorkspaceProps) {
   const { t } = useTranslation();
   // null is unmounted; false lets Modal finish closing and restore trigger focus.
-  const [memoryManagerVisible, setMemoryManagerVisible] = useState<boolean | null>(null);
-  const [termLibraryVisible, setTermLibraryVisible] = useState<boolean | null>(null);
+  const commands = useContext(WorkspaceCommandContext);
+  const [localLibrary, setLocalLibrary] = useState<{
+    library: WorkspaceLibrary;
+    open: boolean;
+  } | null>(null);
+  const openLibrary = (library: WorkspaceLibrary) => {
+    const open = commands?.openLibrary.current;
+    if (open) open(library);
+    else setLocalLibrary({ library, open: true });
+  };
   const cumulativeStats = useCumulativeStats();
   const resetCumulativeStats = useResetCumulativeStatsAction();
   const sessionStats = useSessionStats();
@@ -168,7 +198,7 @@ export const AIWorkspace = memo(function AIWorkspace({
             <button
               type="button"
               className={styles.resource}
-              onClick={() => setMemoryManagerVisible(true)}
+              onClick={() => openLibrary('memory')}
               data-testid="open-memory-manager"
             >
               <DatabaseOutlined aria-hidden="true" />
@@ -181,7 +211,7 @@ export const AIWorkspace = memo(function AIWorkspace({
             <button
               type="button"
               className={styles.resource}
-              onClick={() => setTermLibraryVisible(true)}
+              onClick={() => openLibrary('terms')}
               data-testid="open-term-manager"
             >
               <BookOutlined aria-hidden="true" />
@@ -226,23 +256,14 @@ export const AIWorkspace = memo(function AIWorkspace({
           {content}
         </div>
       )}
-      {memoryManagerVisible !== null && (
-        <Suspense fallback={<LazyModalFallback onClose={() => setMemoryManagerVisible(null)} />}>
-          <MemoryManager
-            visible={memoryManagerVisible === true}
-            onClose={() => setMemoryManagerVisible(false)}
-            afterClose={() => setMemoryManagerVisible((value) => (value === false ? null : value))}
-          />
-        </Suspense>
-      )}
-      {termLibraryVisible !== null && (
-        <Suspense fallback={<LazyModalFallback onClose={() => setTermLibraryVisible(null)} />}>
-          <TermLibraryManager
-            visible={termLibraryVisible === true}
-            onClose={() => setTermLibraryVisible(false)}
-            afterClose={() => setTermLibraryVisible((value) => (value === false ? null : value))}
-          />
-        </Suspense>
+      {localLibrary && (
+        <WorkspaceLibraryDialog
+          library={localLibrary.library}
+          visible={localLibrary.open}
+          onClose={() => setLocalLibrary({ ...localLibrary, open: false })}
+          afterClose={() => setLocalLibrary((value) => (value?.open === false ? null : value))}
+          onLoadCancel={() => setLocalLibrary(null)}
+        />
       )}
     </>
   );

@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import { Tooltip, Typography } from 'antd';
 import {
   ArrowRightOutlined,
@@ -6,6 +16,7 @@ import {
   ApiOutlined,
   FileAddOutlined,
   MoonOutlined,
+  SearchOutlined,
   SunOutlined,
   SaveOutlined,
   SettingOutlined,
@@ -28,10 +39,21 @@ import { createModuleLogger } from '../utils/logger';
 import { isEntryTranslated } from '../utils/poDocument';
 import { ActionButton } from './ui';
 import { LanguageSelector } from './LanguageSelector';
+import {
+  CommandPalette,
+  useCommandPaletteShortcut,
+  WorkspaceCommandContext,
+  type PaletteCommand,
+  type WorkspaceLibrary,
+} from './CommandPalette';
+import { LazyModalFallback } from './ui/LazyModalFallback';
 import styles from './MenuBar.module.css';
 import studioMark from '../../assets/icon/studio.svg';
 const { Text } = Typography;
 const log = createModuleLogger('MenuBar');
+const WorkspaceLibraryDialog = lazy(() =>
+  import('./AIWorkspace').then((module) => ({ default: module.WorkspaceLibraryDialog }))
+);
 interface MenuBarProps {
   onOpenFile: () => void;
   onSaveFile: () => void;
@@ -78,7 +100,7 @@ function FileProgress({ isTranslating }: { isTranslating: boolean }) {
 
   return (
     <div
-      className={`glass-surface ${styles.fileProgress}`}
+      className={styles.fileProgress}
       role="progressbar"
       aria-label={label}
       aria-valuenow={percent}
@@ -111,6 +133,29 @@ export const MenuBar = memo(function MenuBar({
   const { languages } = useSupportedLanguages();
   const sourceLanguage = useSourceLanguage();
   const targetLanguage = useTargetLanguage();
+  const hasFile = useTranslationStore((state) => !!state.currentFilePath);
+  const documentRevision = useTranslationStore((state) => state.documentRevision);
+  const workspaceCommands = useContext(WorkspaceCommandContext);
+  const revealCurrentEntry = workspaceCommands?.revealCurrentEntry;
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [library, setLibrary] = useState<{ library: WorkspaceLibrary; open: boolean } | null>(null);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const openLibrary = useCallback((kind: WorkspaceLibrary) => {
+    setLibrary({ library: kind, open: true });
+  }, []);
+  useCommandPaletteShortcut(openPalette);
+  useImperativeHandle(workspaceCommands?.openLibrary, () => openLibrary, [openLibrary]);
+  const selectPaletteEntry = useCallback(
+    (index: number) => {
+      const state = useTranslationStore.getState();
+      if (state.documentRevision !== documentRevision) return;
+      if (state.currentIndex === index) revealCurrentEntry?.current?.();
+      else state.setCurrentIndex(index);
+    },
+    [documentRevision, revealCurrentEntry]
+  );
+
   const isCompact = useWindowWidth() < 1100;
   const sourceName = languages.find((language) => language.code === sourceLanguage)?.display_name;
   const handleTargetLanguageChange = useCallback(
@@ -121,6 +166,43 @@ export const MenuBar = memo(function MenuBar({
     [onTargetLanguageChange]
   );
   const themeLabel = isDarkMode ? t('theme.light') : t('theme.dark');
+  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+  const paletteCommands: PaletteCommand[] = [
+    { id: 'open', label: t('menu.import'), shortcut: modifier + 'O', execute: onOpenFile },
+    { id: 'theme', label: themeLabel, execute: toggleTheme },
+    { id: 'settings', label: t('menu.settings'), execute: onSettings },
+    { id: 'memory', label: t('commandPalette.openMemory'), execute: () => openLibrary('memory') },
+    { id: 'terms', label: t('commandPalette.openTerms'), execute: () => openLibrary('terms') },
+  ];
+  if (hasEntries) {
+    paletteCommands.splice(1, 0, {
+      id: 'save',
+      label: t('menu.save'),
+      shortcut: modifier + 'S',
+      execute: onSaveFile,
+    });
+  }
+  if (isTranslating && onCancelTranslation) {
+    paletteCommands.unshift({
+      id: 'stop',
+      label: t('menu.stopTranslation'),
+      execute: onCancelTranslation,
+    });
+  } else if (!isTranslating && hasEntries && activeAIConfig) {
+    paletteCommands.unshift({
+      id: 'translate',
+      label: t('menu.batchTranslate'),
+      execute: onTranslateAll,
+    });
+  }
+  if (workspaceCommands && (hasEntries || hasFile)) {
+    paletteCommands.push({
+      id: 'assistant',
+      label: t('commandPalette.assistant'),
+      execute: () => workspaceCommands.toggleAssistant.current?.(),
+    });
+  }
+
   return (
     <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
       <div className={`glass-surface ${styles.capsule} ${styles.context}`}>
@@ -147,7 +229,23 @@ export const MenuBar = memo(function MenuBar({
         )}
       </div>
       <div className={styles.progressSlot}>
-        {hasEntries && <FileProgress isTranslating={isTranslating} />}
+        <div className={`glass-surface ${styles.capsule} ${styles.centerCapsule}`}>
+          {hasEntries && <FileProgress isTranslating={isTranslating} />}
+          <Tooltip title={t('commandPalette.title')}>
+            <ActionButton
+              size="small"
+              variant="text"
+              className={styles.commandTrigger}
+              icon={<SearchOutlined aria-hidden="true" />}
+              aria-label={t('commandPalette.title')}
+              aria-haspopup="dialog"
+              aria-keyshortcuts="Meta+K Control+K"
+              onClick={openPalette}
+            >
+              <kbd>{modifier}K</kbd>
+            </ActionButton>
+          </Tooltip>
+        </div>
       </div>
       <div className={`glass-surface ${styles.capsule}`}>
         {!activeAIConfig && (
@@ -237,6 +335,23 @@ export const MenuBar = memo(function MenuBar({
           )}
         </div>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={closePalette}
+        commands={paletteCommands}
+        onEntrySelect={selectPaletteEntry}
+      />
+      {library && (
+        <Suspense fallback={<LazyModalFallback onClose={() => setLibrary(null)} />}>
+          <WorkspaceLibraryDialog
+            library={library.library}
+            visible={library.open}
+            onClose={() => setLibrary({ ...library, open: false })}
+            afterClose={() => setLibrary((value) => (value?.open === false ? null : value))}
+            onLoadCancel={() => setLibrary(null)}
+          />
+        </Suspense>
+      )}
     </nav>
   );
 });
