@@ -21,12 +21,4 @@ export const configCommands = {
       { errorMessage: i18n.t('errors.ipc.updateConfig') }
     );
   },
-
-  async validate(config: Record<string, unknown>): Promise<boolean> {
-    return invoke<boolean>(
-      'validate_config',
-      { config },
-      { errorMessage: i18n.t('errors.ipc.validateConfig') }
-    );
-  },
 };

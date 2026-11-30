@@ -9,12 +9,6 @@ export const i18nCommands = {
     });
   },
 
-  async getSystemLocale(): Promise<string> {
-    return invoke<string>('get_system_locale', undefined, {
-      errorMessage: i18n.t('errors.ipc.systemLocale'),
-    });
-  },
-
   async detectLanguage(text: string): Promise<LanguageInfo> {
     return invoke<LanguageInfo>(
       'detect_text_language',
@@ -22,14 +16,6 @@ export const i18nCommands = {
       {
         errorMessage: i18n.t('errors.ipc.detectLanguage'),
       }
-    );
-  },
-
-  async getDefaultTargetLanguage(sourceLangCode: string): Promise<LanguageInfo> {
-    return invoke<LanguageInfo>(
-      'get_default_target_lang',
-      { sourceLangCode },
-      { errorMessage: i18n.t('errors.ipc.targetLanguage') }
     );
   },
 };

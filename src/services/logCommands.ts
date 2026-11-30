@@ -14,12 +14,6 @@ export const logCommands = {
     });
   },
 
-  async getFrontend(): Promise<string[]> {
-    return invoke<string[]>('get_frontend_logs', undefined, {
-      errorMessage: i18n.t('errors.ipc.frontendLogs'),
-    });
-  },
-
   async getPromptLogs(): Promise<string> {
     return invoke<string>('get_prompt_logs', undefined, {
       errorMessage: i18n.t('errors.ipc.promptLogs'),

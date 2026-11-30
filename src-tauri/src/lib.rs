@@ -48,15 +48,11 @@ pub fn run() {
             merge_builtin_phrases,
             save_translation_memory,
             confirm_translations,
-            open_file_dialog,
-            save_file_dialog,
             save_po_file,
             get_app_config,
             update_app_config,
-            validate_config,
             get_app_logs,
             clear_app_logs,
-            get_frontend_logs, // 前端日志查看命令
             // 术语库相关
             get_term_library,
             add_term_to_library,
@@ -79,36 +75,19 @@ pub fn run() {
             get_file_metadata,
             // 语言检测 (Phase 5)
             detect_text_language,
-            get_default_target_lang,
             get_supported_langs,
-            // 系统语言检测 (Phase 6)
-            get_system_language,
             get_app_settings_path,
-            // 系统相关命令
-            get_log_directory_path,
-            open_log_directory,
-            get_native_system_theme,
-            // Phase 9: 后端国际化增强
-            utils::i18n::get_system_locale,
-            utils::i18n::get_available_languages,
             // Contextual Refine (Phase 7)
             contextual_refine,
             // 提示词日志
             get_prompt_logs,
             clear_prompt_logs,
-            get_config_version,
             // AI 模型查询命令
-            get_provider_models,
             get_model_info,
-            estimate_translation_cost,
-            calculate_precise_cost,
             // 动态 AI 供应商 API (Phase 1 重构)
             get_all_providers,
-            get_all_models,
-            find_provider_for_model,
             // 翻译任务取消
             cancel_translation,
-            cancel_all_translations,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

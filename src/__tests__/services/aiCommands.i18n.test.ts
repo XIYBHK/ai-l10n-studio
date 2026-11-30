@@ -19,8 +19,10 @@ afterEach(async () => {
 
 it('localizes AI settings failure feedback using the language active at each invocation', async () => {
   await i18n.changeLanguage('en-US');
-  await expect(aiModelCommands.getProviderModels('demo')).rejects.toThrow('transport unavailable');
-  expect(mocks.report).toHaveBeenLastCalledWith('Failed to load provider models');
+  await expect(aiModelCommands.getModelInfo('demo', 'model')).rejects.toThrow(
+    'transport unavailable'
+  );
+  expect(mocks.report).toHaveBeenLastCalledWith('Failed to load model information');
   await expect(systemPromptCommands.set('Original demo guidance')).rejects.toThrow(
     'transport unavailable'
   );

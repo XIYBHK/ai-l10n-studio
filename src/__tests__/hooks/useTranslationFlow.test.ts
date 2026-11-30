@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   cancelAndWait: vi.fn(),
   reset: vi.fn(),
   detectLanguage: vi.fn(),
-  getDefaultTargetLanguage: vi.fn(),
   mutate: vi.fn(),
   askTargetDocument: vi.fn(),
   confirm: vi.fn(),
@@ -38,10 +37,7 @@ vi.mock('../../hooks/useChannelTranslation', () => ({
   }),
 }));
 vi.mock('../../services/translationCommands', () => ({
-  i18nCommands: {
-    detectLanguage: mocks.detectLanguage,
-    getDefaultTargetLanguage: mocks.getDefaultTargetLanguage,
-  },
+  i18nCommands: { detectLanguage: mocks.detectLanguage },
 }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({
@@ -83,7 +79,6 @@ describe('useTranslationFlow document boundaries', () => {
     useSessionStore.getState().resetSessionStats();
     useSessionStore.getState().setTranslating(false);
     mocks.detectLanguage.mockResolvedValue({ code: 'en', display_name: 'English' });
-    mocks.getDefaultTargetLanguage.mockResolvedValue({ code: 'zh-CN', display_name: 'Chinese' });
     mocks.cancelTranslation.mockResolvedValue(undefined);
     mocks.cancelAndWait.mockResolvedValue(undefined);
     mocks.askTargetDocument.mockResolvedValue(true);
@@ -115,7 +110,6 @@ describe('useTranslationFlow document boundaries', () => {
     expect(result.current.currentFilePath).toBe('new.po');
     expect(result.current.entries[0].msgid).toBe('New');
     expect(result.current.targetLanguage).toBe('fr');
-    expect(mocks.getDefaultTargetLanguage).not.toHaveBeenCalled();
     await act(() => result.current.saveFile());
     expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'));
   });

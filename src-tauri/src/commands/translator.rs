@@ -83,14 +83,6 @@ pub fn cancel_translation(task_id: u64) -> Result<bool, String> {
     Ok(cancelled)
 }
 
-// 取消所有翻译任务
-#[tauri::command]
-pub fn cancel_all_translations() -> Result<usize, String> {
-    use crate::services::translation_task::get_task_manager;
-    let count = get_task_manager().cancel_all_tasks();
-    Ok(count)
-}
-
 // translate_batch (Event API) 已移除
 // 统一使用 translate_batch_with_channel (Channel API)
 
@@ -129,50 +121,6 @@ pub fn save_translation_memory(memory: TranslationMemory) -> Result<TranslationM
 #[tauri::command]
 pub fn confirm_translations(pairs: Vec<ConfirmedTranslation>) -> Result<usize, AppError> {
     TranslationMemory::confirm(get_translation_memory_path(), pairs)
-}
-
-#[tauri::command]
-pub fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    use std::sync::mpsc;
-    use tauri_plugin_dialog::DialogExt;
-
-    let (tx, rx) = mpsc::channel();
-
-    app.dialog()
-        .file()
-        .add_filter("PO Files", &["po"])
-        .add_filter("All Files", &["*"])
-        .pick_file(move |path| {
-            let _ = tx.send(path);
-        });
-
-    match rx.recv() {
-        Ok(Some(path)) => Ok(Some(path.to_string())),
-        Ok(None) => Ok(None),
-        Err(_) => Err("Dialog cancelled".to_string()),
-    }
-}
-
-#[tauri::command]
-pub fn save_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    use std::sync::mpsc;
-    use tauri_plugin_dialog::DialogExt;
-
-    let (tx, rx) = mpsc::channel();
-
-    app.dialog()
-        .file()
-        .add_filter("PO Files", &["po"])
-        .add_filter("All Files", &["*"])
-        .save_file(move |path| {
-            let _ = tx.send(path);
-        });
-
-    match rx.recv() {
-        Ok(Some(path)) => Ok(Some(path.to_string())),
-        Ok(None) => Ok(None),
-        Err(_) => Err("Dialog cancelled".to_string()),
-    }
 }
 
 #[tauri::command]
@@ -237,18 +185,6 @@ pub async fn update_app_config(config: serde_json::Value) -> Result<(), String> 
         })
         .map_err(|error| error.to_string())?;
     crate::utils::init::apply_log_settings(&manager.data()).map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub fn validate_config(config: serde_json::Value) -> Result<bool, String> {
-    let config: crate::services::AppConfig =
-        serde_json::from_value(config).map_err(|error| error.to_string())?;
-    crate::services::model_config::validate_model_configuration(
-        &config.model_providers,
-        config.default_model.as_ref(),
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(true)
 }
 
 // ==================== 术语库相关命令 ====================

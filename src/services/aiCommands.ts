@@ -65,16 +65,6 @@ export const modelConfigurationCommands = {
 };
 
 export const aiModelCommands = {
-  async getProviderModels(providerId: string): Promise<ModelInfo[]> {
-    return invoke<ModelInfo[]>(
-      'get_provider_models',
-      { providerId },
-      {
-        errorMessage: i18n.t('errors.ipc.providerModels'),
-      }
-    );
-  },
-
   async getModelInfo(providerId: string, modelId: string): Promise<ModelInfo | null> {
     return invoke<ModelInfo | null>(
       'get_model_info',
@@ -84,41 +74,6 @@ export const aiModelCommands = {
       }
     );
   },
-
-  async estimateCost(
-    providerId: string,
-    modelId: string,
-    totalChars: number,
-    cacheHitRate?: number
-  ): Promise<number> {
-    return invoke<number>(
-      'estimate_translation_cost',
-      { providerId, modelId, totalChars, cacheHitRate: cacheHitRate ?? null },
-      { errorMessage: i18n.t('errors.ipc.estimateCost') }
-    );
-  },
-
-  async calculatePreciseCost(
-    providerId: string,
-    modelId: string,
-    inputTokens: number,
-    outputTokens: number,
-    cacheWriteTokens?: number,
-    cacheReadTokens?: number
-  ): Promise<number> {
-    return invoke<number>(
-      'calculate_precise_cost',
-      {
-        providerId,
-        modelId,
-        inputTokens,
-        outputTokens,
-        cacheWriteTokens: cacheWriteTokens ?? null,
-        cacheReadTokens: cacheReadTokens ?? null,
-      },
-      { errorMessage: i18n.t('errors.ipc.calculateCost') }
-    );
-  },
 };
 
 export const aiProviderCommands = {
@@ -126,22 +81,6 @@ export const aiProviderCommands = {
     return invoke<ProviderInfo[]>('get_all_providers', undefined, {
       errorMessage: i18n.t('errors.ipc.providers'),
     });
-  },
-
-  async getAllModels(): Promise<ModelInfo[]> {
-    return invoke<ModelInfo[]>('get_all_models', undefined, {
-      errorMessage: i18n.t('errors.ipc.allModels'),
-    });
-  },
-
-  async findProviderForModel(modelId: string): Promise<ProviderInfo | null> {
-    return invoke<ProviderInfo | null>(
-      'find_provider_for_model',
-      { modelId },
-      {
-        errorMessage: i18n.t('errors.ipc.findProvider'),
-      }
-    );
   },
 };
 
