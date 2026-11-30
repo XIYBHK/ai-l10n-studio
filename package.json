@@ -24,9 +24,9 @@
     "lint:all": "npm run format:check && npm run fmt -- --check",
     "test:e2e:build": "npm run tauri:build -- --no-bundle",
     "test:e2e:close": "node e2e-tests/scripts/window-close-suite.cjs",
-    "test:e2e:desktop": "node --test e2e-tests/specs/desktop-workflow.cjs",
+    "test:e2e:desktop": "node --test --test-concurrency=1 e2e-tests/specs/desktop-workflow.cjs e2e-tests/specs/desktop-shell.cjs e2e-tests/specs/desktop-close.cjs",
     "test:e2e:visual": "node --test e2e-tests/specs/desktop-visual.cjs",
-    "verify:all": "node -e \"if (process.env.UPDATE_VISUAL_BASELINES === '1') throw Error('Unset UPDATE_VISUAL_BASELINES before verify:all')\" && tsc --noEmit --incremental false && prettier --check src docs e2e-tests && npm run test:run && cargo test --manifest-path src-tauri/Cargo.toml && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets && npm run test:e2e:desktop && npm run test:e2e:visual",
+    "verify:all": "node -e \"for (const flag of ['UPDATE_VISUAL_BASELINES', 'E2E_VISUAL_GEOMETRY_ONLY']) if (process.env[flag] === '1') throw Error('Unset ' + flag + ' before verify:all')\" && tsc --noEmit --incremental false && prettier --check src docs e2e-tests && npm run test:run && cargo test --manifest-path src-tauri/Cargo.toml && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets && npm run test:e2e:desktop && npm run test:e2e:visual",
     "test:e2e": "npm run test:e2e:build && npm --prefix e2e-tests run test && npm run test:e2e:close"
   },
   "dependencies": {

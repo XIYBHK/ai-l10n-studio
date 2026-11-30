@@ -12,6 +12,8 @@ jobs:
   windows-e2e:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      TAURI_DESKTOP_HOSTED_POLICIES: '1'
 
     steps:
       - name: Checkout repository
@@ -24,7 +26,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
-            e2e-tests/package-lock.json
+            e2e-tests/cdp/package-lock.json
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -37,18 +39,27 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Install desktop E2E dependencies
-        run: npm ci --prefix e2e-tests
+      - name: Install Playwright CDP client
+        run: npm ci --prefix e2e-tests/cdp
 
-      - name: Install tauri-driver
-        run: cargo install tauri-driver --locked
+      - name: Build isolated Tauri test binary
+        id: build
+        run: npm run test:e2e:build
 
-      - name: Run desktop UI E2E
+      - name: Run desktop workflows and native window checks
+        run: npm run test:e2e:desktop
+
+      - name: Run desktop visual geometry
+        if: always() && steps.build.outcome == 'success' && !cancelled()
         env:
-          CI: 'true'
-          # MidScene AI 视觉测试（可选）：在仓库 Settings → Secrets 中配置以启用
-          # 未配置时 AI 用例自动跳过，不影响基础冒烟测试
-          MIDSCENE_MODEL_API_KEY: ${{ secrets.MIDSCENE_MODEL_API_KEY }}
-          MIDSCENE_MODEL_NAME: ${{ secrets.MIDSCENE_MODEL_NAME }}
-          MIDSCENE_MODEL_BASE_URL: ${{ secrets.MIDSCENE_MODEL_BASE_URL }}
-        run: npm run test:e2e
+          E2E_VISUAL_GEOMETRY_ONLY: '1'
+        run: npm run test:e2e:visual
+
+      - name: Upload desktop screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-desktop-visual
+          path: e2e-tests/.artifacts/visual/
+          include-hidden-files: true
+          if-no-files-found: warn

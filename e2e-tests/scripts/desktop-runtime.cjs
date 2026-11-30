@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { spawn, execFileSync } = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -39,10 +40,11 @@ function portIsOpen(port) {
 function loadChromium() {
   const localModule = process.env.TAURI_DESKTOP_PLAYWRIGHT_MODULE;
   try {
-    return require(localModule ? path.resolve(localModule) : 'playwright').chromium;
+    return require(localModule ? path.resolve(localModule) : '../cdp/node_modules/playwright-core')
+      .chromium;
   } catch (cause) {
     throw new Error(
-      'Playwright is required. Set TAURI_DESKTOP_PLAYWRIGHT_MODULE to an existing Playwright module directory.',
+      'Install Playwright with npm ci --prefix e2e-tests/cdp or set TAURI_DESKTOP_PLAYWRIGHT_MODULE.',
       { cause }
     );
   }
@@ -62,6 +64,7 @@ function createDesktopRuntime() {
   let browser;
   let port;
   let ownsCdp = false;
+  let hostedPolicy = false;
   let startupError;
   let output = '';
 
@@ -133,6 +136,9 @@ function createDesktopRuntime() {
       });
       for (const folder of [env.APPDATA, env.LOCALAPPDATA, env.USERPROFILE, env.TEMP, profile])
         fs.mkdirSync(folder, { recursive: true });
+      if (process.env.TAURI_DESKTOP_HOSTED_POLICIES === '1') {
+        hostedPolicy = inspectProcesses('policy-start');
+      }
       app = spawn(fixture.appPath, [], {
         cwd: fixture.directory,
         env,
@@ -150,8 +156,8 @@ function createDesktopRuntime() {
       browser = await chromium.connectOverCDP(cdp, { timeout: 15000 });
       const context = browser.contexts()[0];
       assert.ok(context, 'The isolated WebView2 context must exist');
+      context.setDefaultTimeout(15000);
       const page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 15000 }));
-      page.setDefaultTimeout(15000);
       await page.waitForURL('http://tauri.localhost/**');
       await page.getByTestId('app-shell').waitFor();
       const preferencePath = await page.evaluate(() =>
@@ -164,20 +170,30 @@ function createDesktopRuntime() {
       );
       return page;
     },
+    async waitForExit() {
+      if (app.exitCode === null && !app.signalCode) {
+        await once(app, 'exit', { signal: AbortSignal.timeout(8000) });
+      }
+      assert.equal(app.exitCode, 0, 'The app must exit cleanly through its native close path');
+    },
     async close() {
       try {
         await browser?.close();
       } finally {
-        if (app?.pid && app.exitCode === null && !app.signalCode) app.kill();
-        if (app?.pid) inspectProcesses('stop');
-        let remaining;
-        for (let i = 0; i < 10; i++) {
-          remaining = inspectProcesses('probe');
-          if (!remaining.length) break;
-          await delay(200);
+        try {
+          if (app?.pid && app.exitCode === null && !app.signalCode) app.kill();
+          if (app?.pid) inspectProcesses('stop');
+          let remaining;
+          for (let i = 0; i < 10; i++) {
+            remaining = inspectProcesses('probe');
+            if (!remaining.length) break;
+            await delay(200);
+          }
+          assert.deepEqual(remaining, [], 'Owned Tauri/WebView2 processes still running');
+          if (ownsCdp) assert.equal(await portIsOpen(port), false, 'CDP port still listening');
+        } finally {
+          if (hostedPolicy) inspectProcesses('policy-stop');
         }
-        assert.deepEqual(remaining, [], 'Owned Tauri/WebView2 processes still running');
-        if (ownsCdp) assert.equal(await portIsOpen(port), false, 'CDP port still listening');
         cleanupIsolatedApp(fixture);
         assert.equal(
           fs.existsSync(fixture.directory),

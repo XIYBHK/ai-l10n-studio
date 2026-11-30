@@ -86,6 +86,16 @@ function desktop(page, directory) {
     assert.equal(await target.inputValue(), value);
   }
 
+  async function openDevTools() {
+    const [child] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.getByTestId('menu-devtools-button').click(),
+    ]);
+    await child.waitForURL('**/devtools.html');
+    await child.locator('textarea').waitFor();
+    return child;
+  }
+
   return {
     page,
     editor,
@@ -94,7 +104,23 @@ function desktop(page, directory) {
     batch,
     spotlight,
     openSpotlight,
+    openDevTools,
     expectTarget,
+    async drop(name) {
+      const filePath = path.join(directory, name);
+      assert.equal(path.dirname(filePath), directory);
+      await page.evaluate(
+        (filePath) =>
+          window.__TAURI_INTERNALS__.invoke('plugin:event|emit_to', {
+            target: { kind: 'AnyLabel', label: 'main' },
+            event: 'tauri://drag-drop',
+            payload: { paths: [filePath], position: { x: 10, y: 10 } },
+          }),
+        filePath
+      );
+      await page.getByRole('heading', { name, exact: true }).waitFor();
+      return filePath;
+    },
     select: (source) => rows.filter({ hasText: source }).click(),
     open: (name) =>
       choose('open', name, toolbar.getByRole('button', { name: '导入文件', exact: true })),
@@ -131,14 +157,14 @@ async function installVaultTerm(ui) {
   await terms.waitFor({ state: 'hidden' });
 }
 
-async function withDesktopWorkflow(run, { poSource = po } = {}) {
+async function withDesktopWorkflow(run, { poSource = po, configured = true } = {}) {
   const started = performance.now();
   const runtime = createDesktopRuntime();
   let stub;
   let page;
   try {
     stub = await startStub();
-    seedPreferences(runtime.home, stub.baseUrl);
+    seedPreferences(runtime.home, stub.baseUrl, { configured });
     const { directory } = runtime.fixture;
     fs.writeFileSync(path.join(directory, 'workflow.po'), poSource);
     fs.writeFileSync(path.join(directory, 'workflow.json'), JSON.stringify(json, null, 2) + '\n');
@@ -146,7 +172,7 @@ async function withDesktopWorkflow(run, { poSource = po } = {}) {
     page = await runtime.start();
     await installDialogPaths(page);
     const ui = desktop(page, directory);
-    await run(ui, stub);
+    await run(ui, stub, runtime);
   } finally {
     try {
       await runtime.close();

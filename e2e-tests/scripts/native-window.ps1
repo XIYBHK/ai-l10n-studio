@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory = $true)][string]$ExpectedOwner,
   [ValidateSet('close', 'probe', 'place')][string]$Action = 'probe',
   [string]$WindowTitle,
+  [switch]$TemporaryFixture,
   [int]$X,
   [int]$Y
 )
@@ -10,9 +11,10 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $resolvedExecutable = (Resolve-Path -LiteralPath $ExecutablePath).Path
-$fixtureDirectory = Split-Path -LiteralPath $resolvedExecutable
-$fixtureRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../src-tauri/target/e2e')).Path
-if ((Split-Path -LiteralPath $fixtureDirectory) -ne $fixtureRoot -or (Split-Path -Path $fixtureDirectory -Leaf) -notmatch '^run-[^/\\]+$') {
+$fixtureDirectory = Split-Path -Path $resolvedExecutable -Parent
+$fixtureBase = if ($TemporaryFixture) { [IO.Path]::GetTempPath() } else { Join-Path $PSScriptRoot '../../src-tauri/target/e2e' }
+$fixtureRoot = (Resolve-Path -LiteralPath $fixtureBase).ProviderPath.TrimEnd('\')
+if ((Split-Path -Path $fixtureDirectory -Parent) -ne $fixtureRoot -or (Split-Path -Path $fixtureDirectory -Leaf) -notmatch '^run-[^/\\]+$') {
   throw 'Refusing to control a window outside the isolated E2E root'
 }
 if ([IO.File]::ReadAllText((Join-Path $fixtureDirectory '.e2e-owner')) -ne $ExpectedOwner) {

@@ -85,30 +85,34 @@ async function startStub() {
   };
 }
 
-function seedPreferences(home, baseUrl) {
+function seedPreferences(home, baseUrl, { configured = true } = {}) {
   const write = (name, data) => {
     const file = path.join(home, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
   };
   write('config.json', {
-    modelProviders: [
-      {
-        id: model,
-        displayName: 'Desktop test model',
-        api: 'openai-completions',
-        baseUrl,
-        proxy: null,
-        models: [{ id: model, name: 'Desktop test model', contextWindow: 4096, maxTokens: 1024 }],
-        catalogProviderId: null,
-      },
-    ],
-    defaultModel: { providerId: model, modelId: model },
+    modelProviders: configured
+      ? [
+          {
+            id: model,
+            displayName: 'Desktop test model',
+            api: 'openai-completions',
+            baseUrl,
+            proxy: null,
+            models: [
+              { id: model, name: 'Desktop test model', contextWindow: 4096, maxTokens: 1024 },
+            ],
+            catalogProviderId: null,
+          },
+        ]
+      : [],
+    defaultModel: configured ? { providerId: model, modelId: model } : null,
     useTranslationMemory: false,
     batchSize: 10,
     timeoutSeconds: 10,
   });
-  write('config.secrets.json', { provider_keys: { [model]: key } });
+  write('config.secrets.json', { provider_keys: configured ? { [model]: key } : {} });
   write('app-settings.json', {
     language: 'zh-CN',
     preferences: {

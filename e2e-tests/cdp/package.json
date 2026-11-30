@@ -1,0 +1,7 @@
+{
+  "name": "ai-l10n-studio-desktop-tests",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.59.1"
+  }
+}

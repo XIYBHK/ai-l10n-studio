@@ -139,7 +139,13 @@ test('Windows desktop visual baselines', { timeout: 180_000 }, async (suite) => 
           },
         ],
       ];
-      const visual = startVisualRun(scenarios.map(([name]) => name));
+      const geometryOnly = process.env.E2E_VISUAL_GEOMETRY_ONLY === '1';
+      if (geometryOnly)
+        console.log('Geometry-only mode: capturing all views without pixel comparison');
+      const visual = startVisualRun(
+        scenarios.map(([name]) => name),
+        { geometryOnly }
+      );
       for (const [name, shot] of scenarios) {
         let captured = false;
         await suite.test(name, async () => {

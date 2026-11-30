@@ -2,11 +2,13 @@
 
 ## 三格式工作流验收（WebView2 CDP）
 
-在 Windows 上使用 WebView2 Runtime、PowerShell 7 和现有的 Playwright。已有与当前源码匹配的 release exe 时直接运行 `npm run test:e2e:desktop`，否则先运行 `npm run test:e2e:build`。若 Playwright 不在仓库的 Node 模块搜索路径内，用 `TAURI_DESKTOP_PLAYWRIGHT_MODULE` 指定机器上已有的 Playwright 模块目录。这个套件无需 EdgeDriver 或下载 Chromium。[Playwright WebView2 指南](https://playwright.dev/docs/webview2)
+在 Windows 上使用 WebView2 Runtime 和 PowerShell 7。运行 `npm ci --prefix e2e-tests/cdp` 安装锁定的 Playwright 客户端，或通过 `TAURI_DESKTOP_PLAYWRIGHT_MODULE` 指定现有模块目录。已有与当前源码匹配的 release exe 时运行 `npm run test:e2e:desktop`，否则先运行 `npm run test:e2e:build`。这个套件无需 EdgeDriver 或下载 Chromium。[Playwright WebView2 指南](https://playwright.dev/docs/webview2)
 
 套件在系统临时目录中启动便携副本，配置和 WebView2 用户目录都在副本内。测试模型请求只发送到 `127.0.0.1` 上的 Stub。文件选择器由测试提供临时路径，应用通过真实 IPC 和 Rust 导入、翻译、保存，套件随后读取磁盘文件核对内容。结束时回收副本、WebView2 进程、Stub 与临时文件。
 
-覆盖 PO 的 QA 徽章与告警、术语纠偏、单条 AI 建议、Spotlight 跳转和回写，JSON 的部分翻译与键顺序保留，以及 CSV 的 BOM、扩展列与多行单元格回写。
+覆盖 PO 的 QA 告警、术语纠偏、AI 建议、Spotlight 和回写，JSON 的部分翻译和键顺序，以及 CSV 的 BOM、扩展列和多行单元格。桌面回归还验证生产 CSP、设置、词库、主题同步、快捷键写盘、开发工具与原生关闭，包括取消、放弃和保存失败重试。
+
+GitHub 托管 Windows runner 若以管理员身份启动，WebView2 会忽略进程环境的浏览器参数。测试启动器只在该 runner 上为测试程序临时注册回环调试端口和隔离配置目录，退出时移除对应策略值。本地运行使用进程环境。
 
 ## 发版总验收与视觉基线
 
@@ -17,6 +19,8 @@ npm run verify:all
 ```
 
 命令顺序执行 TypeScript、Prettier、Vitest、Rust 测试/格式/Clippy、真机工作流和真机视觉门禁，全程使用本机服务。真机视觉门禁也可单独运行 `npm run test:e2e:visual`。它固定每帧为 1440×900 CSS 像素，验证页面溢出、浮层裁切、建议卡双栏对齐与控件可见性，再比对四张 PNG。暗色格式图上半部为 JSON、下半部为 CSV。差异像素定义为任一通道偏差超过 12，比例超过 0.1% 或尺寸不匹配即失败。
+
+Windows CI 以 `E2E_VISUAL_GEOMETRY_ONLY=1` 运行相同的四个场景及几何断言并上传截图。该开关只跳过像素比对，不能与基线重录或 `verify:all` 一起使用。
 
 受控基线位于 `e2e-tests/baselines/`，最新截图位于 `e2e-tests/.artifacts/visual/`，标红差异图位于 `e2e-tests/.artifacts/diff/`。使用与基线相同的 WebView2 环境和 Windows 字体。确认差异属于预期改动后才能重录：
 
@@ -37,7 +41,7 @@ npm run test:e2e:visual
 
 Codex 或 Playwright MCP 排查失败时，只可修复脆弱定位器和显式等待。严禁删除或放宽业务、磁盘回写及几何断言。对照当前图、基线和差异图定位问题，重录基线时在提交说明写明具体视觉变化及原因。
 
-## 界面和窗口关闭验收（WebDriverIO）
+## 本地补充验收（WebDriverIO）
 
 本目录使用 WebDriverIO、`tauri-driver` 和真实 WebView2 测试 release exe，覆盖生产 CSP 下的组件样式和常用界面操作。Vitest 继续覆盖状态流及失败分支。
 

@@ -178,14 +178,15 @@ async function compare(page, expected, actual) {
   );
 }
 
-function startVisualRun(names) {
+function startVisualRun(names, { geometryOnly = false } = {}) {
+  const update = process.env.UPDATE_VISUAL_BASELINES === '1';
+  assert.ok(!geometryOnly || !update, 'Geometry-only runs cannot update visual baselines');
   fs.mkdirSync(artifacts, { recursive: true });
   fs.mkdirSync(diffs, { recursive: true });
   for (const name of names) {
     fs.rmSync(path.join(artifacts, name + '.png'), { force: true });
     fs.rmSync(path.join(diffs, name + '.png'), { force: true });
   }
-  const update = process.env.UPDATE_VISUAL_BASELINES === '1';
   const recorded = new Map();
   return {
     async record(page, name, image) {
@@ -194,7 +195,7 @@ function startVisualRun(names) {
       const diff = path.join(diffs, name + '.png');
       fs.writeFileSync(actual, image);
       recorded.set(name, image);
-      if (update) return;
+      if (geometryOnly || update) return;
       const baseline = path.join(baselines, name + '.png');
       assert.ok(fs.existsSync(baseline), 'Missing baseline: ' + baseline);
       const result = await compare(page, fs.readFileSync(baseline), image);

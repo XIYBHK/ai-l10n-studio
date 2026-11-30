@@ -35,15 +35,17 @@ Trigger:
 
 What it does:
 
-- installs the dedicated desktop E2E toolchain under `e2e-tests/`
-- builds the debug Tauri desktop binary without bundling
-- runs the real Windows desktop shell smoke suite through `tauri-driver`
+- installs the locked Playwright CDP client from `e2e-tests/cdp/`
+- builds one release Tauri binary without bundling
+- runs `test:e2e:desktop` and `test:e2e:visual` against the isolated system WebView2
+- uploads the visual screenshots even when a check fails
 
 Current desktop E2E scope:
 
-- desktop app boot
-- WebDriver session attach
-- desktop webview handle discovery
+- PO, JSON and CSV workflows with loopback translation and disk validation
+- production CSP, settings, libraries, theme changes, editor shortcuts, and developer window behavior
+- native close, discard, and save failure/retry
+- four visual scenes with geometry checks; pixel comparisons run locally in `verify:all`
 
 ### 3. `build.yml`
 
