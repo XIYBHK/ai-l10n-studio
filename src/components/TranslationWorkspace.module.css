@@ -8,41 +8,36 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--color-bgPrimary);
-  box-shadow: var(--shadow-base);
 }
-.heading {
-  height: 48px;
+.fileBar {
+  order: 1;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 var(--space-5);
-  border-bottom: 1px solid var(--color-borderSecondary);
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--color-borderSecondary);
+  background: var(--color-bgSecondary);
+  color: var(--color-textSecondary);
+  font-size: var(--font-size-xs);
 }
-.fileHeading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.fileInfo,
+.fileInfo > :global(.ant-space-item:first-child) {
   min-width: 0;
 }
-.fileHeading > :global(.anticon) {
-  color: var(--color-textTertiary);
-  font-size: 16px;
-}
-.fileHeading h2 {
-  font: 600 var(--font-size-sm) var(--body-font);
-  color: var(--color-textPrimary);
+.fileInfo {
   white-space: nowrap;
+}
+.fileIcon {
+  color: var(--color-textTertiary);
+}
+.fileName {
+  font-size: inherit;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-textPrimary);
   overflow: hidden;
   text-overflow: ellipsis;
   margin: 0;
-}
-.fileBadge {
-  font: 10px var(--mono-font);
-  padding: 2px 5px;
-  color: var(--color-textTertiary);
-  border: 1px solid var(--color-borderSecondary);
-  border-radius: var(--radius-sm);
 }
 .unsaved {
   flex-shrink: 0;
@@ -50,11 +45,6 @@
   border-radius: var(--radius-full);
   background: var(--color-warningBg);
   color: var(--color-warning);
-  font-size: var(--font-size-xs);
-}
-.headingHint {
-  margin-left: auto;
-  color: var(--color-textTertiary);
   font-size: var(--font-size-xs);
 }
 .panels {
@@ -86,6 +76,7 @@
 }
 .assistantToggle {
   display: none;
+  flex-shrink: 0;
   margin-left: auto;
 }
 .resizeHandle {
@@ -109,9 +100,6 @@
   .assistantToggle {
     display: inline-flex;
   }
-  .headingHint {
-    display: none;
-  }
 }
 @media (max-width: 700px) {
   .workspace {
@@ -120,9 +108,6 @@
   .entries {
     min-width: 200px;
     max-width: 38%;
-  }
-  .heading {
-    padding: 0 12px;
   }
 }
 .reviewCount {

@@ -1,15 +1,22 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
+import { FileTextOutlined } from '@ant-design/icons';
 import { Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useFileFormat, useFileMetadata } from '../hooks/useFileFormat';
-import { CSS_COLORS } from '../hooks/useCssColors';
 import { useTranslationStore } from '../store/useTranslationStore';
+import styles from './TranslationWorkspace.module.css';
 
 interface FileInfoBarProps {
   filePath?: string | null;
+  dirty?: boolean;
+  children?: ReactNode;
 }
 
-export const FileInfoBar = memo(function FileInfoBar({ filePath }: FileInfoBarProps) {
+export const FileInfoBar = memo(function FileInfoBar({
+  filePath,
+  dirty,
+  children,
+}: FileInfoBarProps) {
   const { t } = useTranslation();
   const isPo = filePath?.toLowerCase().endsWith('.po');
   const document = useTranslationStore((state) =>
@@ -22,31 +29,28 @@ export const FileInfoBar = memo(function FileInfoBar({ filePath }: FileInfoBarPr
   const metadataPath = isPo ? null : filePath;
   const { format, isLoading: loadingFormat } = useFileFormat(metadataPath);
   const { metadata, isLoading: loadingMeta } = useFileMetadata(metadataPath);
-  const entryCount = isPo ? poEntryCount : metadata?.total_entries;
-
-  if (!filePath) {
-    return null;
-  }
+  const entryCount = !filePath ? undefined : isPo ? poEntryCount : metadata?.total_entries;
 
   return (
-    <div
-      style={{
-        padding: '8px 20px',
-        borderTop: `1px solid ${CSS_COLORS.borderSecondary}`,
-        backgroundColor: CSS_COLORS.bgPrimary,
-        fontSize: 'var(--font-size-xs)',
-        color: CSS_COLORS.textSecondary,
-      }}
-    >
-      <Space size={12} separator={<span aria-hidden="true">·</span>} wrap>
-        <span style={{ color: CSS_COLORS.textPrimary }}>{filePath.split(/[/\\]/).pop()}</span>
-        {isPo ? 'PO' : loadingFormat ? t('common.loading') : format?.toUpperCase()}
-        {!isPo && loadingMeta ? (
+    <header className={styles.fileBar}>
+      <FileTextOutlined className={styles.fileIcon} aria-hidden="true" />
+      <Space className={styles.fileInfo} size="small" separator={<span aria-hidden="true">·</span>}>
+        <h2 className={styles.fileName} title={filePath ?? undefined}>
+          {filePath?.split(/[/\\]/).pop() || t('workspace.title')}
+        </h2>
+        {!filePath || isPo ? 'PO' : loadingFormat ? t('common.loading') : format?.toUpperCase()}
+        {filePath && !isPo && loadingMeta ? (
           t('common.loading')
         ) : entryCount !== undefined ? (
           <span>{t('workspace.entryCount', { count: entryCount })}</span>
         ) : null}
       </Space>
-    </div>
+      {dirty && (
+        <span className={styles.unsaved} role="status">
+          {t('document.unsaved')}
+        </span>
+      )}
+      {children}
+    </header>
   );
 });

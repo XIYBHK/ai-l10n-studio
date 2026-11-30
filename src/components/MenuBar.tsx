@@ -80,10 +80,9 @@ export const MenuBar = memo(function MenuBar({
     <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
       <div className={styles.brand}>
         <img className={styles.brandMark} src={studioMark} alt="" />
-        <span className={styles.brandName}>
-          <strong>{isCompact ? t('app.nameShort') : t('app.name')}</strong>
-          <small>{t('workspace.eyebrow')}</small>
-        </span>
+        <strong className={styles.brandName}>
+          {isCompact ? t('app.nameShort') : t('app.name')}
+        </strong>
       </div>
       {hasEntries && (
         <div className={styles.language}>

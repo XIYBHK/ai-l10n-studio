@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Button } from 'antd';
-import { FileTextOutlined, RobotOutlined } from '@ant-design/icons';
+import { RobotOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { POEntry } from '../types/tauri';
 import { EntryList } from './EntryList';
@@ -96,20 +96,7 @@ export function TranslationWorkspace({
       <a href="#main-editor" className="skip-to-content">
         {t('workspace.skipToEditor')}
       </a>
-      <header className={styles.heading}>
-        <div className={styles.fileHeading}>
-          <FileTextOutlined aria-hidden="true" />
-          <h2 title={currentFilePath ?? undefined}>
-            {currentFilePath?.split(/[/\\]/).pop() || t('workspace.title')}
-          </h2>
-          <span className={styles.fileBadge}>PO</span>
-          {dirty && (
-            <span className={styles.unsaved} role="status">
-              {t('document.unsaved')}
-            </span>
-          )}
-        </div>
-        <span className={styles.headingHint}>{t('workspace.editorHint')}</span>
+      <FileInfoBar filePath={currentFilePath} dirty={dirty}>
         <Button
           className={styles.assistantToggle}
           size="small"
@@ -125,7 +112,7 @@ export function TranslationWorkspace({
             </span>
           )}
         </Button>
-      </header>
+      </FileInfoBar>
       <div className={styles.panels} ref={panelsRef}>
         <div className={styles.entries} style={{ width: leftWidth }}>
           <EntryList
@@ -187,7 +174,6 @@ export function TranslationWorkspace({
           </Suspense>
         </aside>
       </div>
-      <FileInfoBar filePath={currentFilePath} />
     </section>
   );
 }

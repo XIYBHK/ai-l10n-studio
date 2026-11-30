@@ -4,6 +4,8 @@
 
 `src/index.css` 是颜色、字体、圆角、阴影和时长 token 的唯一来源。`src/theme/config.ts` 通过 Vite 的 `?inline` 导入同一份 CSS，解析浅深主题变量，为 Ant Design 色板算法提供实际值；不读取或修改 DOM，也不维护第二份色板。
 
+亮色工作台以浅灰侧栏衬托白色编辑区，使用低对比分隔线和轻量阴影。Ant Design 常规控件采用 6px 圆角，卡片和浮层采用 8px，工作台外框采用 10px。顶栏高 48px。工作区底部统一展示文件名、格式、条目数和未保存状态，窄窗口也在这里打开翻译助手。
+
 ## 修改入口
 
 - 配色及设计 token：编辑 `src/index.css`。两种 Ant Design 主题从这些值生成；不要在 `config.ts` 复制色板。

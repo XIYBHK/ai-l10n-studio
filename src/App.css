@@ -38,23 +38,22 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner,
+::-webkit-scrollbar-thumb {
   background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-textTertiary) 35%, transparent);
-  border-radius: var(--radius-sm);
-  border: 2px solid transparent;
-  background-clip: content-box;
+  border-radius: var(--radius-full);
 }
 
-*:hover::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--color-textTertiary) 50%, transparent);
+*:is(:hover, :focus-visible)::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-textTertiary) 40%, transparent);
 }
 
 *:hover::-webkit-scrollbar-thumb:hover {
@@ -65,13 +64,15 @@ textarea {
   background-color: var(--color-textSecondary);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--color-textTertiary) 35%, transparent) transparent;
-}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
 
-*:hover {
-  scrollbar-color: var(--color-textTertiary) transparent;
+  *:is(:hover, :focus-visible) {
+    scrollbar-color: color-mix(in srgb, var(--color-textTertiary) 40%, transparent) transparent;
+  }
 }
 
 .virtual-scroll-optimized {

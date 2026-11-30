@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-4);
   background: var(--color-bgPrimary);
   border-bottom: 1px solid var(--color-borderSecondary);
   z-index: 10;
@@ -14,27 +14,18 @@
   align-items: center;
   gap: var(--space-2);
   flex: 0 0 auto;
-  min-width: 174px;
   color: var(--color-textPrimary);
 }
 .brandMark {
   display: block;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
 }
 .brandName {
-  display: grid;
-  gap: 1px;
   white-space: nowrap;
-}
-.brandName strong {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
-}
-.brandName small {
-  color: var(--color-textTertiary);
-  font-size: var(--font-size-xs);
 }
 .language {
   display: flex;
@@ -83,11 +74,7 @@
     gap: var(--space-1);
   }
   .brand {
-    min-width: auto;
     margin-right: var(--space-2);
-  }
-  .brandName small {
-    display: none;
   }
   .language {
     padding-left: var(--space-3);

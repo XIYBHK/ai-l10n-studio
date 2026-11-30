@@ -19,6 +19,7 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
     return value;
   };
   const color = (name: string) => token(`color-${name}`);
+  const controlRadius = Number.parseFloat(token('radius-base'));
   return {
     algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: {
@@ -40,7 +41,8 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
       colorBorderSecondary: color('borderSecondary'),
       colorSplit: color('borderSecondary'),
       colorBgMask: color('overlayBg'),
-      borderRadius: Number.parseFloat(token('radius-md')),
+      borderRadius: controlRadius,
+      borderRadiusSM: controlRadius,
       fontFamily: token('body-font'),
       fontSize: Number.parseFloat(token('font-size-base')),
       controlHeight: Number.parseFloat(token('control-height-base')),
@@ -48,6 +50,7 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
       controlHeightLG: Number.parseFloat(token('control-height-lg')),
       boxShadow: token('shadow-md'),
       boxShadowSecondary: token('shadow-lg'),
+      boxShadowTertiary: token('shadow-sm'),
       motionDurationFast: token('duration-fast'),
       motionDurationMid: token('duration-base'),
       motionDurationSlow: token('duration-slow'),
