@@ -39,13 +39,15 @@ export function maskSensitiveData(data: unknown): unknown {
 }
 
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const loggedArgs =
+    command === 'save_localization_file' ? { filePath: args?.filePath } : maskSensitiveData(args);
   try {
-    log.info(`Tauri调用开始: ${command}`, { args: maskSensitiveData(args) });
+    log.info(`Tauri调用开始: ${command}`, { args: loggedArgs });
     const result = await tauriInvoke<T>(command, args);
     log.info(`Tauri调用成功: ${command}`);
     return result;
   } catch (error) {
-    log.error(`Tauri调用失败: ${command}`, { args: maskSensitiveData(args), error });
+    log.error(`Tauri调用失败: ${command}`, { args: loggedArgs, error });
     throw error;
   }
 }

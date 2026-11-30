@@ -3,6 +3,7 @@ import { FileTextOutlined } from '@ant-design/icons';
 import { Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useFileFormat, useFileMetadata } from '../hooks/useFileFormat';
+import { localizationFormatForPath } from '../services/fileCommands';
 import { useTranslationStore } from '../store/useTranslationStore';
 import styles from './TranslationWorkspace.module.css';
 
@@ -18,18 +19,23 @@ export const FileInfoBar = memo(function FileInfoBar({
   children,
 }: FileInfoBarProps) {
   const { t } = useTranslation();
-  const isPo = filePath?.toLowerCase().endsWith('.po');
   const document = useTranslationStore((state) =>
-    isPo && state.currentFilePath === filePath ? state.document : null
+    state.currentFilePath === (filePath ?? null) ? state.document : null
   );
-  const poEntryCount = useMemo(
+  const pathFormat = filePath ? localizationFormatForPath(filePath) : 'po';
+  const loadedFormat = document?.format ?? (!filePath || pathFormat === 'po' ? 'po' : undefined);
+  const loadedEntryCount = useMemo(
     () => document?.entries.reduce((count, entry) => count + (entry.obsolete ? 0 : 1), 0),
     [document]
   );
-  const metadataPath = isPo ? null : filePath;
+  const metadataPath = loadedFormat ? null : filePath;
   const { format, isLoading: loadingFormat } = useFileFormat(metadataPath);
   const { metadata, isLoading: loadingMeta } = useFileMetadata(metadataPath);
-  const entryCount = !filePath ? undefined : isPo ? poEntryCount : metadata?.total_entries;
+  const entryCount = !filePath
+    ? undefined
+    : loadedFormat
+      ? loadedEntryCount
+      : metadata?.total_entries;
 
   return (
     <header className={styles.fileBar}>
@@ -38,8 +44,12 @@ export const FileInfoBar = memo(function FileInfoBar({
         <h2 className={styles.fileName} title={filePath ?? undefined}>
           {filePath?.split(/[/\\]/).pop() || t('workspace.title')}
         </h2>
-        {!filePath || isPo ? 'PO' : loadingFormat ? t('common.loading') : format?.toUpperCase()}
-        {filePath && !isPo && loadingMeta ? (
+        {loadedFormat
+          ? loadedFormat.toUpperCase()
+          : loadingFormat
+            ? t('common.loading')
+            : format?.toUpperCase()}
+        {filePath && !loadedFormat && loadingMeta ? (
           t('common.loading')
         ) : entryCount !== undefined ? (
           <span>{t('workspace.entryCount', { count: entryCount })}</span>

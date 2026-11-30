@@ -1,7 +1,7 @@
 //! AI L10n Studio - Backend Library
 //!
 //! 本地化文件翻译工具的后端库，提供：
-//! - PO 文件解析和生成
+//! - 本地化文件解析和生成
 //! - AI 翻译引擎（支持多供应商）
 //! - 翻译记忆库和术语库管理
 //! - 配置管理和持久化
@@ -11,6 +11,7 @@ pub mod utils;
 
 pub mod commands;
 pub mod error;
+pub mod formats;
 pub mod services;
 
 use commands::*;
@@ -42,6 +43,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init()) // Tauri 2.x: Notification Plugin
         .invoke_handler(tauri::generate_handler![
             workspace::parse_po_file,
+            workspace::parse_localization_file,
             translate_batch_with_channel, // Tauri 2.x: Channel API (统一翻译入口)
             translation_library::get_translation_memory,
             translation_library::get_builtin_phrases,
@@ -49,6 +51,7 @@ pub fn run() {
             translation_library::save_translation_memory,
             translation_library::confirm_translations,
             workspace::save_po_file,
+            workspace::save_localization_file,
             workspace::get_app_config,
             workspace::update_app_config,
             get_app_logs,

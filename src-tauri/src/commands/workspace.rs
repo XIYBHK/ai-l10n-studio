@@ -1,3 +1,4 @@
+use crate::formats::{self, UnifiedDocument};
 use crate::services::ai_translator::MAX_BATCH_SIZE;
 use crate::services::{ConfigDraft, PODocument, POParser};
 use crate::utils::path_validator::SafePathValidator;
@@ -36,6 +37,22 @@ pub fn save_po_file(file_path: String, document: PODocument) -> Result<(), Strin
             &document,
         )
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn parse_localization_file(file_path: String) -> Result<UnifiedDocument, String> {
+    let safe_path = SafePathValidator::new()
+        .validate_file_path(&file_path)
+        .map_err(|error| format!("路径验证失败: {error}"))?;
+    formats::read_file(&safe_path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn save_localization_file(file_path: String, document: UnifiedDocument) -> Result<(), String> {
+    let safe_path = SafePathValidator::new()
+        .validate_output_path(&file_path)
+        .map_err(|error| format!("路径验证失败: {error}"))?;
+    formats::write_file(&safe_path, &document).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

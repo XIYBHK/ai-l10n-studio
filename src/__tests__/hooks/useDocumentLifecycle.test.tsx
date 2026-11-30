@@ -27,8 +27,9 @@ vi.mock('swr', async (original) => ({
   ...(await original<typeof import('swr')>()),
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('../../services/fileCommands', () => ({
-  poFileCommands: { parse: mocks.parse, save: mocks.save },
+vi.mock('../../services/fileCommands', async (original) => ({
+  ...(await original<typeof import('../../services/fileCommands')>()),
+  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
   dialogCommands: { openFile: mocks.open, saveFile: mocks.saveDialog },
 }));
 vi.mock('../../services/termCommands', () => ({

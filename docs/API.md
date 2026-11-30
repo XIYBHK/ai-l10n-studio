@@ -4,16 +4,18 @@
 
 ## 已注册命令
 
-| 命令模块               | IPC 名称                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `translator.rs`        | `parse_po_file`、`cancel_translation`、`get_translation_memory`、`get_builtin_phrases`、`merge_builtin_phrases`、`save_translation_memory`、`confirm_translations`、`save_po_file`、`get_app_config`、`update_app_config`、`get_term_library`、`add_term_to_library`、`remove_term_from_library`、`generate_style_summary`、`contextual_refine`、`should_update_style_summary`、`translate_batch_with_channel` |
-| `ai_config.rs`         | `get_model_configuration`、`save_model_provider`、`remove_model_provider`、`set_default_model`、`test_model_provider`、`discover_provider_models`、`get_system_prompt`、`update_system_prompt`、`reset_system_prompt`                                                                                                                                                                                          |
-| `ai_model_commands.rs` | `get_model_info`、`get_all_providers`                                                                                                                                                                                                                                                                                                                                                                          |
-| `file_format.rs`       | `detect_file_format`、`get_file_metadata`                                                                                                                                                                                                                                                                                                                                                                      |
-| `language.rs`          | `detect_text_language`、`get_supported_langs`                                                                                                                                                                                                                                                                                                                                                                  |
-| `log.rs`               | `get_app_logs`、`clear_app_logs`                                                                                                                                                                                                                                                                                                                                                                               |
-| `prompt_log.rs`        | `get_prompt_logs`、`clear_prompt_logs`                                                                                                                                                                                                                                                                                                                                                                         |
-| `system.rs`            | `get_app_settings_path`                                                                                                                                                                                                                                                                                                                                                                                        |
+| 命令模块                 | IPC 名称                                                                                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace.rs`           | `parse_po_file`、`save_po_file`、`parse_localization_file`、`save_localization_file`、`get_app_config`、`update_app_config`                                                                                                                                 |
+| `translator.rs`          | `cancel_translation`、`contextual_refine`、`translate_batch_with_channel`、`assist_single_entry`                                                                                                                                                            |
+| `translation_library.rs` | `get_translation_memory`、`get_builtin_phrases`、`merge_builtin_phrases`、`save_translation_memory`、`confirm_translations`、`get_term_library`、`add_term_to_library`、`remove_term_from_library`、`generate_style_summary`、`should_update_style_summary` |
+| `ai_config.rs`           | `get_model_configuration`、`save_model_provider`、`remove_model_provider`、`set_default_model`、`test_model_provider`、`discover_provider_models`、`get_system_prompt`、`update_system_prompt`、`reset_system_prompt`                                       |
+| `ai_model_commands.rs`   | `get_model_info`、`get_all_providers`                                                                                                                                                                                                                       |
+| `file_format.rs`         | `detect_file_format`、`get_file_metadata`                                                                                                                                                                                                                   |
+| `language.rs`            | `detect_text_language`、`get_supported_langs`                                                                                                                                                                                                               |
+| `log.rs`                 | `get_app_logs`、`clear_app_logs`                                                                                                                                                                                                                            |
+| `prompt_log.rs`          | `get_prompt_logs`、`clear_prompt_logs`                                                                                                                                                                                                                      |
+| `system.rs`              | `get_app_settings_path`                                                                                                                                                                                                                                     |
 
 服务使用 `AppError` 分类并通过 `?` 传播；部分命令边界仍序列化为 String，前端以命令失败处理。日志清理失败会返回错误，不能显示为成功。
 
@@ -25,7 +27,7 @@
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | aiCommands.ts          | modelConfigurationCommands、aiProviderCommands、aiModelCommands、systemPromptCommands |
 | configCommands.ts      | configCommands                                                                        |
-| fileCommands.ts        | poFileCommands、fileFormatCommands、dialogCommands                                    |
+| fileCommands.ts        | localizationFileCommands、fileFormatCommands、dialogCommands                          |
 | logCommands.ts         | logCommands                                                                           |
 | termCommands.ts        | translationMemoryCommands、termLibraryCommands                                        |
 | translationCommands.ts | i18nCommands                                                                          |
@@ -34,7 +36,7 @@
 
 `configCommands.getSettingsPath()` 调用 `get_app_settings_path`，返回当前普通/便携模式下的偏好文件绝对路径；Tauri store 使用该路径，不再依赖插件默认的普通 AppData 根目录。开发工具仅拥有 store load/get 权限。
 
-原生文件选择/保存使用 dialog 插件；读写 PO 必须传完整 PODocument。读取路径必须存在，输出路径允许新文件名但要求已有合法父目录。
+原生文件选择/保存使用 dialog 插件。`parse_localization_file({ filePath })` 按扩展名返回 `UnifiedDocument`，`save_localization_file({ filePath, document })` 要求输出扩展名匹配其格式。`parse_po_file` 与 `save_po_file` 保留既有 `PODocument` 契约。工作区继续允许通过“所有文件”选择 `.txt` 中的 PO 内容。读取路径必须存在，输出路径允许新文件名但要求已有合法父目录。
 
 ## 模型配置
 
@@ -101,7 +103,7 @@ AI 输出不自动学习。保存 PO 与确认入库的结果分别处理；入�
 
 ## 格式、日志与错误
 
-FileFormat 为 PO/JSON/XLIFF/YAML。主编辑流程只处理 PO；JSON 元数据可读取，XLIFF/YAML 元数据返回不支持。FileMetadata 使用 total_entries 等生成字段；不要强制 cast 到 camelCase 镜像。
+`FileFormat` 为 PO/JSON/XLIFF/YAML，编辑器通过 PO 和 JSON 适配器读写。XLIFF/YAML 元数据返回不支持。`FileMetadata` 使用 `total_entries` 等生成字段。
 
 logCommands.clear 截断日志文件内容并清内存缓冲区，枚举或写入失败返回错误。没有前端日志文件时返回空列表，由 UI 显示空状态。
 

@@ -20,7 +20,11 @@ import {
   useResetSessionStats,
   useTranslationStore,
 } from '../store';
-import { poFileCommands, dialogCommands } from '../services/fileCommands';
+import {
+  localizationFileCommands,
+  localizationFormatForPath,
+  dialogCommands,
+} from '../services/fileCommands';
 import { i18nCommands } from '../services/translationCommands';
 import { createModuleLogger } from '../utils/logger';
 import { createTargetDocument, translationSlots } from '../utils/poDocument';
@@ -93,7 +97,7 @@ export function useTranslationFlow() {
       running.current = false;
       setTranslating(false);
       setProgress(0);
-      const document = await poFileCommands.parse(path);
+      const document = await localizationFileCommands.parse(path);
       if (!mounted.current || request !== generation.current) return;
       startTransition(() => useTranslationStore.getState().setDocument(document, path));
       resetSessionStats();
@@ -121,7 +125,7 @@ export function useTranslationFlow() {
     const register = async () => {
       const cleanup = await getCurrentWebviewWindow().onDragDropEvent((event) => {
         if (!active || event.payload.type !== 'drop') return;
-        const path = event.payload.paths.find((file) => file.toLowerCase().endsWith('.po'));
+        const path = event.payload.paths.find(localizationFormatForPath);
         if (path)
           void loadFile(path).catch((error: unknown) => {
             if (active) msg.error(t('errors.importFailed', { error: String(error) }));
@@ -192,7 +196,16 @@ export function useTranslationFlow() {
       if (!(await askTargetDocument(modal)) || !(await prepareLeave.current())) return;
       const current = useTranslationStore.getState();
       if (current.documentRevision !== state.documentRevision || !current.document) return;
-      const next = createTargetDocument(current.document, current.entries, language);
+      const next =
+        current.document.format === 'json'
+          ? {
+              ...current.document,
+              metadata: {
+                ...current.document.metadata,
+                Language: canonicalTargetLanguage(language),
+              },
+            }
+          : createTargetDocument(current.document, current.entries, language);
       generation.current++;
       reset();
       current.setDocument(next, null);

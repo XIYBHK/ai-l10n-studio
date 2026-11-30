@@ -24,8 +24,9 @@ vi.mock('swr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('swr')>()),
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('../../services/fileCommands', () => ({
-  poFileCommands: { parse: mocks.parse, save: mocks.save },
+vi.mock('../../services/fileCommands', async (original) => ({
+  ...(await original<typeof import('../../services/fileCommands')>()),
+  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
   dialogCommands: { openFile: mocks.openFile, saveFile: mocks.saveFile },
 }));
 vi.mock('../../hooks/useChannelTranslation', () => ({
@@ -256,6 +257,65 @@ describe('useTranslationFlow document boundaries', () => {
       Language: 'ja',
       'Plural-Forms': 'nplurals=1; plural=0;',
     });
+  });
+
+  it('keeps the JSON source tree for a new target language and uses the JSON save dialog', async () => {
+    const original = document('Home');
+    const formatMetadata = '{"nav":{"home":"Home"}}';
+    const doc = {
+      ...original,
+      format: 'json' as const,
+      formatMetadata,
+      metadata: {},
+      entries: [{ ...original.entries[0], msgctxt: 'nav.home' }],
+    };
+    useTranslationStore.getState().setDocument(doc, 'messages.json');
+    useTranslationStore.getState().updateEntries([{ index: 0, updates: { msgstr: '主页' } }]);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    mocks.saveFile.mockResolvedValueOnce('new.json');
+    mocks.save.mockResolvedValueOnce(undefined);
+
+    await act(async () => result.current.changeTargetLanguage('ja'));
+
+    expect(result.current.currentFilePath).toBeNull();
+    expect(result.current.targetLanguage).toBe('ja');
+    expect(result.current.entries[0]).toMatchObject({ msgid: 'Home', msgstr: '' });
+    expect(useTranslationStore.getState().document?.metadata).toEqual({ Language: 'ja' });
+
+    await act(async () => result.current.saveAsFile());
+    expect(mocks.saveFile).toHaveBeenCalledWith('json', undefined);
+    expect(mocks.save).toHaveBeenCalledWith('new.json', {
+      ...doc,
+      metadata: { Language: 'ja' },
+    });
+  });
+
+  it('exports JSON to a chosen path on first save and reuses it for later saves', async () => {
+    const source = document('Home');
+    const doc = {
+      ...source,
+      format: 'json' as const,
+      formatMetadata: '{"home":"Home"}',
+      entries: [{ ...source.entries[0], msgctxt: 'home' }],
+    };
+    useTranslationStore.getState().setDocument(doc, 'messages.JSON');
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    mocks.saveFile.mockResolvedValueOnce(null).mockResolvedValueOnce('messages.fr.json');
+    mocks.save.mockResolvedValue(undefined);
+
+    await act(async () => result.current.saveFile());
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(result.current.currentFilePath).toBe('messages.JSON');
+
+    await act(async () => result.current.saveFile());
+    expect(mocks.saveFile).toHaveBeenLastCalledWith('json', 'messages.fr.json');
+    expect(result.current.currentFilePath).toBe('messages.fr.json');
+    await act(async () => result.current.saveFile());
+    expect(mocks.saveFile).toHaveBeenCalledTimes(2);
+    expect(mocks.save.mock.calls).toEqual([
+      ['messages.fr.json', doc],
+      ['messages.fr.json', doc],
+    ]);
   });
 });
 vi.mock('../../services/documentActions', () => ({

@@ -1,19 +1,62 @@
 import i18n from '../i18n/config';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import type { PODocument } from '../types/tauri';
+import type { LocalizationFormatId, PODocument, WorkspaceDocument } from '../types/tauri';
+import type { UnifiedDocument } from '../types/generated/UnifiedDocument';
 import type { FileFormat, FileMetadata } from '../types/fileFormat';
 import { invoke } from './apiClient';
 
-export const poFileCommands = {
-  async parse(filePath: string): Promise<PODocument> {
-    return invoke<PODocument>(
-      'parse_po_file',
+function fileExtension(filePath: string): string {
+  const name = filePath.split(/[/\\]/).pop() ?? '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export function localizationFormatForPath(filePath: string): LocalizationFormatId | undefined {
+  const extension = fileExtension(filePath);
+  if (extension === 'po' || extension === 'pot') return 'po';
+  if (extension === 'json') return 'json';
+}
+
+export const localizationFileCommands = {
+  async parse(filePath: string): Promise<WorkspaceDocument> {
+    if (localizationFormatForPath(filePath) === 'po' || fileExtension(filePath) === 'txt') {
+      return invoke<PODocument>(
+        'parse_po_file',
+        { filePath },
+        {
+          errorMessage: i18n.t('errors.ipc.parsePo'),
+        }
+      );
+    }
+    const { document, format, formatMetadata } = await invoke<UnifiedDocument>(
+      'parse_localization_file',
       { filePath },
-      { errorMessage: i18n.t('errors.ipc.parsePo') }
+      { errorMessage: i18n.t('errors.ipc.parseLocalization') }
     );
+    return { ...document, format, formatMetadata };
   },
 
-  async save(filePath: string, document: PODocument): Promise<void> {
+  async save(
+    filePath: string,
+    { format, formatMetadata, ...document }: WorkspaceDocument
+  ): Promise<void> {
+    if (format === 'json') {
+      return invoke<void>(
+        'save_localization_file',
+        {
+          filePath,
+          document: {
+            format,
+            document,
+            formatMetadata: formatMetadata ?? null,
+          } satisfies UnifiedDocument,
+        },
+        { errorMessage: i18n.t('errors.ipc.saveLocalization') }
+      );
+    }
+    if (localizationFormatForPath(filePath) === 'json') {
+      throw new Error(i18n.t('fileDialogs.poExtension'));
+    }
     return invoke<void>(
       'save_po_file',
       { filePath, document },
@@ -43,18 +86,33 @@ export const fileFormatCommands = {
 export const dialogCommands = {
   async openFile(): Promise<string | null> {
     const result = await open({
-      title: i18n.t('fileDialogs.importPo'),
+      title: i18n.t('fileDialogs.importLocalization'),
       multiple: false,
       directory: false,
       filters: [
-        { name: i18n.t('fileDialogs.poFiles'), extensions: ['po'] },
+        { name: i18n.t('fileDialogs.localizationFiles'), extensions: ['po', 'json'] },
         { name: i18n.t('fileDialogs.allFiles'), extensions: ['*'] },
       ],
     });
-    return result as string | null;
+    return result;
   },
 
-  async saveFile(): Promise<string | null> {
+  async saveFile(
+    format: LocalizationFormatId = 'po',
+    defaultPath?: string
+  ): Promise<string | null> {
+    if (format === 'json') {
+      const path = await save({
+        title: i18n.t('fileDialogs.saveJson'),
+        defaultPath: defaultPath ?? 'messages.json',
+        filters: [{ name: i18n.t('fileDialogs.jsonFiles'), extensions: ['json'] }],
+      });
+      if (!path) return null;
+      if (!fileExtension(path)) return path + '.json';
+      if (localizationFormatForPath(path) !== 'json')
+        throw new Error(i18n.t('fileDialogs.jsonExtension'));
+      return path;
+    }
     const result = await save({
       title: i18n.t('fileDialogs.savePo'),
       filters: [
@@ -62,6 +120,6 @@ export const dialogCommands = {
         { name: i18n.t('fileDialogs.allFiles'), extensions: ['*'] },
       ],
     });
-    return result as string | null;
+    return result;
   },
 };

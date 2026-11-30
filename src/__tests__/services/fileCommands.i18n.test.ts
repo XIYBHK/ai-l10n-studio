@@ -1,5 +1,6 @@
 import i18n from '../../i18n/config';
-import { dialogCommands } from '../../services/fileCommands';
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { dialogCommands, localizationFileCommands } from '../../services/fileCommands';
 
 const mocks = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: mocks.open, save: mocks.save }));
@@ -14,15 +15,15 @@ afterEach(async () => {
   await i18n.changeLanguage('zh-CN');
 });
 
-it('uses the current language for native PO dialogs after each language switch', async () => {
+it('uses the current language for native localization dialogs after each language switch', async () => {
   await i18n.changeLanguage('en-US');
   await dialogCommands.openFile();
   expect(mocks.open).toHaveBeenLastCalledWith({
-    title: 'Import PO file',
+    title: 'Import localization file',
     multiple: false,
     directory: false,
     filters: [
-      { name: 'PO files', extensions: ['po'] },
+      { name: 'Localization files (PO, JSON)', extensions: ['po', 'json'] },
       { name: 'All files', extensions: ['*'] },
     ],
   });
@@ -36,4 +37,37 @@ it('uses the current language for native PO dialogs after each language switch',
       { name: '所有文件', extensions: ['*'] },
     ],
   });
+});
+
+it('defaults a JSON export to the current name and keeps the JSON extension', async () => {
+  await i18n.changeLanguage('en-US');
+  mocks.save.mockResolvedValueOnce('C:\\output\\messages.fr');
+  await expect(dialogCommands.saveFile('json', 'C:\\input\\messages.JSON')).rejects.toThrow(
+    'Use the .json extension'
+  );
+  expect(mocks.save).toHaveBeenLastCalledWith({
+    title: 'Save JSON file',
+    defaultPath: 'C:\\input\\messages.JSON',
+    filters: [{ name: 'JSON files', extensions: ['json'] }],
+  });
+
+  mocks.save.mockResolvedValueOnce('C:\\output\\messages');
+  await expect(dialogCommands.saveFile('json')).resolves.toBe('C:\\output\\messages.json');
+  expect(mocks.save).toHaveBeenLastCalledWith(
+    expect.objectContaining({ defaultPath: 'messages.json' })
+  );
+});
+
+it('preserves legacy PO text imports and guards against writing PO contents into JSON', async () => {
+  await i18n.changeLanguage('en-US');
+  const document = { header: null, metadata: {}, metadata_is_fuzzy: false, entries: [] };
+  const ipc = vi.fn((_command: string, _args?: unknown) => document);
+  mockIPC(ipc);
+
+  await expect(localizationFileCommands.parse('legacy.txt')).resolves.toEqual(document);
+  expect(ipc).toHaveBeenCalledWith('parse_po_file', { filePath: 'legacy.txt' });
+  await expect(localizationFileCommands.save('catalog.JSON', document)).rejects.toThrow(
+    'Use the .po extension'
+  );
+  expect(ipc).toHaveBeenCalledTimes(1);
 });

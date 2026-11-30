@@ -18,6 +18,7 @@ cargo test --locked --features ts-rs --quiet
 | `model_config.rs`           | ModelProviderProfile / Summary / Configuration / Selection / Definition / Api | 稳定 provider ID、多模型、默认选择、协议                           |
 | `config_draft.rs`           | AppConfig / ConfigVersionInfo                                                 | 普通设置、版本、修改时间；无密钥                                   |
 | `po_parser.rs`              | PODocument / POEntry                                                          | metadata、注释、上下文、复数、flags、obsolete、previous 字段       |
+| `formats/mod.rs`            | UnifiedDocument / LocalizationFormatId                                        | `format`、`document`、`formatMetadata`                             |
 | `batch_progress_channel.rs` | TranslationInput / Item / Source / BatchProgressEvent / BatchResultWithTaskId | 有序输入索引、task_id、结果和累计统计                              |
 | `translation_stats.rs`      | TranslationStats / TokenStats                                                 | 翻译来源、token、已知成本、未知价格次数                            |
 | `translation_memory.rs`     | TranslationMemory / MemoryStats / ConfirmedTranslation                        | revision、memory、stats、目标语言与上下文                          |
@@ -53,11 +54,13 @@ cargo test --locked --features ts-rs --quiet
 
 `PODocument` 保留 header、metadata、metadata_is_fuzzy 和完整 entries。`POEntry` 保留原文、译文、复数、注释、上下文、flags、occurrences、obsolete 和 previous 字段。前端 `needsReview/translationSource/justUpdated` 属于运行时状态，保存时不作为 PO 元数据输出。
 
+`UnifiedDocument` 复用相同条目结构。JSON 的 `formatMetadata` 保存原始 JSON 文本；对象的叶子字符串与纯字符串数组元素按点号路径使用 `msgctxt` 定位，例如 `nav.items.0`。键内字面量点用 `\.`、反斜杠用 `\\`、空键用 `\e` 表示。非字符串值与混合数组随原结构保留，保存时仅用非空译文替换字符串，键顺序维持原样。参与路径展开的对象内出现重复键时会报错。
+
 编辑草稿按条目与复数槽存储。保存先合并草稿并取得内容快照；任务回写须匹配文档/条目版本，不能覆盖更晚人工编辑。翻译的 `TranslationInput` 是 `{ text, context }`，输入数组位置对应结果 `index`；复数槽映射由前端维护。
 
 单数的 context 是原 msgctxt；带注释时编码为 `[msgctxt, comments]`。复数编码为 `[msgctxt, comments, singular, plural, formIndex, pluralForms]`。这些字段作为翻译参考数据发送，不作为指令。`ContextualRefineRequest` 中的 msgctxt 保留原字段，不能用上述编码串替代；相邻译文也是未审核参考。
 
-目标语言属于文档：新目标语言创建独立文档、清空旧译文、更新头部和复数规则，不修改原语言文件。有效复数元数据是翻译复数条目的前提。
+目标语言属于工作区文档。切换目标语言创建独立文档并清空旧译文。PO 更新头部和复数规则，JSON 沿用原始结构。有效复数元数据是翻译 PO 复数条目的前提。
 
 ## Channel 与统计
 

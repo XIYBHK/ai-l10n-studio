@@ -2,7 +2,7 @@ import { useRef, type RefObject } from 'react';
 import type { App } from 'antd';
 import type { TFunction } from 'i18next';
 import { askUnsavedDocument } from '../components/UnsavedDocumentDialog';
-import { dialogCommands, poFileCommands } from '../services/fileCommands';
+import { dialogCommands, localizationFileCommands } from '../services/fileCommands';
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
 
 interface DocumentPersistenceOptions {
@@ -29,6 +29,7 @@ export function useDocumentPersistence({
   logError,
 }: DocumentPersistenceOptions) {
   const saving = useRef(false);
+  const jsonExportedRevision = useRef<number | null>(null);
   const leavePrompt = useRef<Promise<boolean> | null>(null);
   const prepareLeave = useRef<() => Promise<boolean>>(async () => true);
 
@@ -44,8 +45,17 @@ export function useDocumentPersistence({
     }
     saving.current = true;
     try {
+      const exportingJson =
+        state.document.format === 'json' && jsonExportedRevision.current !== state.documentRevision;
+      const suggestedJsonPath = exportingJson
+        ? state.currentFilePath?.replace(/\.json$/i, `.${state.targetLanguage}.json`)
+        : (state.currentFilePath ?? undefined);
       const path =
-        saveAs || !state.currentFilePath ? await dialogCommands.saveFile() : state.currentFilePath;
+        saveAs || !state.currentFilePath || exportingJson
+          ? await (state.document.format === 'json'
+              ? dialogCommands.saveFile('json', suggestedJsonPath)
+              : dialogCommands.saveFile())
+          : state.currentFilePath;
       if (!path || useTranslationStore.getState().documentRevision !== state.documentRevision)
         return false;
       const draftedIndices = [
@@ -70,7 +80,7 @@ export function useDocumentPersistence({
         ({ needsReview: _review, translationSource: _source, justUpdated: _updated, ...entry }) =>
           entry
       );
-      await poFileCommands.save(path, {
+      await localizationFileCommands.save(path, {
         ...snapshot.document,
         metadata: { ...snapshot.document.metadata, Language: snapshot.targetLanguage },
         entries: persistedEntries,
@@ -79,6 +89,9 @@ export function useDocumentPersistence({
         mounted.current &&
         useTranslationStore.getState().documentRevision === state.documentRevision
       ) {
+        if (snapshot.document.format === 'json') {
+          jsonExportedRevision.current = snapshot.documentRevision;
+        }
         useTranslationStore
           .getState()
           .markSaved(snapshot.documentRevision, snapshot.contentRevision, path);

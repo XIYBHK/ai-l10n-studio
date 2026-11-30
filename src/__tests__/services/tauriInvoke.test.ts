@@ -51,4 +51,24 @@ describe('tauriInvoke', () => {
     });
     expect(args.credentials.nested.value).toBe('secret-value');
   });
+
+  it('omits localization document contents from transport logs without changing the IPC payload', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const handler = vi.fn((_command: string, _payload?: unknown) => null);
+    mockIPC(handler);
+    const args = {
+      filePath: 'messages.fr.json',
+      document: { format: 'json', formatMetadata: '{"private":"full original file"}' },
+    };
+    try {
+      await invoke('save_localization_file', args);
+      expect(handler).toHaveBeenCalledWith('save_localization_file', args);
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('save_localization_file'), {
+        args: { filePath: args.filePath },
+      });
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('full original file');
+    } finally {
+      logged.mockRestore();
+    }
+  });
 });

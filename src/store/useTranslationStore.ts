@@ -17,7 +17,7 @@
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import { POEntry, PODocument } from '../types/tauri';
+import type { POEntry, WorkspaceDocument } from '../types/tauri';
 import { createModuleLogger } from '../utils/logger';
 
 const log = createModuleLogger('useTranslationStore');
@@ -35,7 +35,7 @@ export const editorDraftKey = (index: number, pluralIndex: number | null) =>
 // State & Actions 定义
 // ============================================
 interface TranslationState {
-  document: PODocument | null;
+  document: WorkspaceDocument | null;
   documentRevision: number;
   contentRevision: number;
   savedContentRevision: number;
@@ -52,7 +52,7 @@ interface TranslationState {
   targetLanguage: string;
 
   setEntries: (entries: POEntry[]) => void;
-  setDocument: (document: PODocument, path: string | null) => void;
+  setDocument: (document: WorkspaceDocument, path: string | null) => void;
   setDraft: (index: number, pluralIndex: number | null, value: string) => void;
   discardDraft: (index: number, pluralIndex: number | null) => void;
   clearTranslations: (indices: number[]) => void;

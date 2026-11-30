@@ -6,7 +6,14 @@
  */
 
 import type { POEntry as BasePOEntry } from './generated/POEntry';
+import type { PODocument } from './generated/PODocument';
+import type { UnifiedDocument } from './generated/UnifiedDocument';
 export type { PODocument } from './generated/PODocument';
+export type { LocalizationFormatId } from './generated/LocalizationFormatId';
+
+/** The working document uses the editor entry shape plus opaque adapter data when present. */
+export type WorkspaceDocument = PODocument &
+  Partial<Pick<UnifiedDocument, 'format' | 'formatMetadata'>>;
 
 // 导出自动生成的类型（与后端 Rust 类型一致）
 export type { TranslationStats } from './generated/TranslationStats';
