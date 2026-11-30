@@ -27,9 +27,11 @@ const items: BatchResultWithTaskId['items'] = [
 ];
 function pendingRun() {
   let resolve!: (value: BatchResultWithTaskId) => void;
+  let reject!: (error: Error) => void;
   let emit!: (event: BatchProgressEvent) => void;
-  const promise = new Promise<BatchResultWithTaskId>((done) => {
+  const promise = new Promise<BatchResultWithTaskId>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
   invoke.mockImplementation((command, args) => {
     if (command === 'translate_batch_with_channel' || command === 'contextual_refine') {
@@ -38,7 +40,7 @@ function pendingRun() {
     }
     return Promise.resolve();
   });
-  return { resolve, emit: (event: BatchProgressEvent) => emit(event) };
+  return { resolve, reject, emit: (event: BatchProgressEvent) => emit(event) };
 }
 const inputs = [
   { text: 'A', context: null },
@@ -47,6 +49,65 @@ const inputs = [
 
 describe('useChannelTranslation', () => {
   beforeEach(() => invoke.mockReset());
+  afterEach(() => vi.useRealTimers());
+
+  it('coalesces progress, statistics and items in a 120 ms window and flushes the final result immediately', async () => {
+    vi.useFakeTimers();
+    const pending = pendingRun();
+    const { result } = renderHook(useChannelTranslation);
+    const onItems = vi.fn();
+    const onProgress = vi.fn();
+    const onStats = vi.fn();
+    const completion = result.current.translateBatch(inputs, 'fr', {
+      updateIntervalMs: 120,
+      onItems,
+      onProgress,
+      onStats,
+    });
+    for (let i = 0; i < 10; i++) {
+      pending.emit({ task_id: 7, processed: 1, total: 2, items: [items[0]], stats });
+    }
+    await vi.advanceTimersByTimeAsync(119);
+    expect(onItems).not.toHaveBeenCalled();
+    expect(onProgress).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onItems.mock.calls).toEqual([[[items[0]]]]);
+    expect(onProgress.mock.calls).toEqual([[1, 2, 50]]);
+    expect(onStats.mock.calls).toEqual([[stats]]);
+
+    pending.emit({ task_id: 7, processed: 1, total: 2, items: [], stats });
+    const finalStats = { ...stats, ai_translated: 2 };
+    pending.resolve({ task_id: 7, items, stats: finalStats, cancelled: false });
+    await completion;
+    expect(onItems.mock.calls).toEqual([[[items[0]]], [[items[1]]]]);
+    expect(onProgress.mock.calls).toEqual([
+      [1, 2, 50],
+      [2, 2, 100],
+    ]);
+    expect(onStats.mock.calls).toEqual([[stats], [finalStats]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('flushes received items before cancellation waits settle on a failed request', async () => {
+    vi.useFakeTimers();
+    const pending = pendingRun();
+    const { result } = renderHook(useChannelTranslation);
+    const onItems = vi.fn();
+    const completion = result.current.translateBatch(inputs, 'fr', {
+      updateIntervalMs: 120,
+      onItems,
+    });
+    const failure = expect(completion).rejects.toThrow('network');
+    pending.emit({ task_id: 9, processed: 1, total: 2, items: [items[0]], stats });
+    const cancelled = result.current.cancelAndWait();
+    expect(invoke).toHaveBeenCalledWith('cancel_translation', { taskId: 9 });
+    expect(onItems).not.toHaveBeenCalled();
+    pending.reject(new Error('network'));
+    await cancelled;
+    expect(onItems).toHaveBeenCalledWith([items[0]]);
+    await failure;
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it('applies streamed items once and fills missing items from the authoritative result', async () => {
     const pending = pendingRun();

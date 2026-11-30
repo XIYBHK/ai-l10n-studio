@@ -1,4 +1,67 @@
-import { checkPluralTranslationQa, checkTranslationQa } from '../../utils/qaChecker';
+import {
+  checkPluralTranslationQa,
+  checkTranslationQa,
+  countEntryQaIssues,
+} from '../../utils/qaChecker';
+import type { POEntry } from '../../types/tauri';
+
+it('reuses QA across 5,000 entries and only rechecks a changed entry', () => {
+  let checks = 0;
+  const entries: POEntry[] = Array.from({ length: 5_000 }, (_, index) => ({
+    comments: [],
+    translator_comments: '',
+    msgctxt: '',
+    occurrences: [],
+    get msgid() {
+      checks++;
+      return 'Open item ' + index + ' {name}';
+    },
+    msgstr: index % 10 === 0 ? '打开条目' : '打开条目 {name}',
+    msgid_plural: null,
+    msgstr_plural: [],
+    flags: [],
+    obsolete: false,
+    previous_msgid: null,
+    previous_msgid_plural: null,
+    previous_msgctxt: null,
+    line_start: index + 1,
+  }));
+  function filter() {
+    const start = performance.now();
+    const matched = entries.filter((entry) => countEntryQaIssues(entry) > 0).length;
+    return { matched, ms: performance.now() - start };
+  }
+  const cold = filter();
+  expect(cold.matched).toBe(500);
+  expect(checks).toBe(5_000);
+
+  checks = 0;
+  const cached = filter();
+  expect(cached.matched).toBe(500);
+  expect(checks).toBe(0);
+
+  entries[0] = {
+    ...entries[0],
+    msgstr: '打开条目 {name}',
+    get msgid() {
+      checks++;
+      return 'Open item 0 {name}';
+    },
+  };
+  checks = 0;
+  const oneChange = filter();
+  expect(oneChange.matched).toBe(499);
+  expect(checks).toBe(1);
+  expect(countEntryQaIssues(entries[0], ['草稿缺少参数'])).toBe(1);
+  expect(countEntryQaIssues(entries[0], ['草稿缺少参数'])).toBe(1);
+  expect(countEntryQaIssues(entries[0])).toBe(0);
+  expect(checks).toBe(2);
+  console.info('QA filter (5,000 entries, ms)', {
+    cold: cold.ms.toFixed(2),
+    cached: cached.ms.toFixed(2),
+    oneChange: oneChange.ms.toFixed(2),
+  });
+});
 
 describe('checkTranslationQa', () => {
   it.each([

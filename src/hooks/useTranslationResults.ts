@@ -17,7 +17,6 @@ import { statsDelta, type TranslationSlot } from '../utils/poDocument';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
 
 interface TranslationResultsOptions {
-  entries: POEntry[];
   t: TFunction;
   logError: (error: unknown, context: string) => void;
 }
@@ -27,11 +26,8 @@ type TranslationDocumentSnapshot = Pick<
   'documentRevision' | 'entryVersions' | 'targetLanguage'
 >;
 
-export function useTranslationResults({ entries, t, logError }: TranslationResultsOptions) {
+export function useTranslationResults({ t, logError }: TranslationResultsOptions) {
   const { mutate } = useSWRConfig();
-  const documentRevision = useTranslationStore((state) => state.documentRevision);
-  const entryVersions = useTranslationStore((state) => state.entryVersions);
-  const drafts = useTranslationStore((state) => state.drafts);
   const [memoryAdmission, setMemoryAdmission] = useState<{
     revision: number;
     candidates: MemoryCandidate[];
@@ -66,20 +62,54 @@ export function useTranslationResults({ entries, t, logError }: TranslationResul
   );
 
   useEffect(() => {
-    setMemoryAdmission((previous) => {
-      if (!previous) return previous;
-      if (previous.revision !== documentRevision) return null;
-      const drafted = new Set(Object.values(drafts).map((draft) => draft.entryIndex));
-      const candidates = previous.candidates.filter(
+    if (!memoryAdmission) return;
+    const candidateIndices = new Set(
+      memoryAdmission.candidates.map(({ entryIndex }) => entryIndex)
+    );
+    const reconcile = (state: ReturnType<typeof useTranslationStore.getState>) => {
+      if (memoryAdmission.revision !== state.documentRevision) {
+        setMemoryAdmission((previous) => (previous === memoryAdmission ? null : previous));
+        return;
+      }
+      const drafted = new Set(Object.values(state.drafts).map((draft) => draft.entryIndex));
+      const candidates = memoryAdmission.candidates.filter(
         (candidate) =>
-          entryVersions[candidate.entryIndex] === candidate.entryVersion &&
-          entries[candidate.entryIndex]?.needsReview &&
+          state.entryVersions[candidate.entryIndex] === candidate.entryVersion &&
+          state.entries[candidate.entryIndex]?.needsReview &&
           !drafted.has(candidate.entryIndex)
       );
-      if (candidates.length === previous.candidates.length) return previous;
-      return candidates.length ? { ...previous, candidates } : null;
+      if (candidates.length === memoryAdmission.candidates.length) return;
+      setMemoryAdmission((previous) =>
+        previous === memoryAdmission
+          ? candidates.length
+            ? { ...memoryAdmission, candidates }
+            : null
+          : previous
+      );
+    };
+    const unsubscribe = useTranslationStore.subscribe((state, previous) => {
+      if (
+        state.documentRevision === previous.documentRevision &&
+        state.entries === previous.entries &&
+        state.entryVersions !== previous.entryVersions &&
+        state.drafts !== previous.drafts
+      ) {
+        // setDraft replaces one draft and bumps only that entry's version.
+        const edited = Object.entries(state.drafts).find(
+          ([key, draft]) => previous.drafts[key] !== draft
+        );
+        if (edited && !candidateIndices.has(edited[1].entryIndex)) return;
+      }
+      if (
+        state.documentRevision !== previous.documentRevision ||
+        state.entryVersions !== previous.entryVersions ||
+        state.drafts !== previous.drafts
+      )
+        reconcile(state);
     });
-  }, [documentRevision, entryVersions, entries, drafts]);
+    reconcile(useTranslationStore.getState());
+    return unsubscribe;
+  }, [memoryAdmission]);
 
   const confirmMemoryCandidates = async (indices: number[]) => {
     if (!memoryAdmission) {
@@ -145,6 +175,7 @@ export function useTranslationResults({ entries, t, logError }: TranslationResul
         patch.translationSource = item.source;
         patches.set(slot.entryIndex, patch);
       }
+      if (!patches.size) return;
       current.updateEntries(
         Array.from(patches, ([index, updates]) => ({ index, updates })),
         revision
@@ -158,6 +189,8 @@ export function useTranslationResults({ entries, t, logError }: TranslationResul
       if (!isCurrent()) return;
       const delta = statsDelta(stats, previousStats);
       previousStats = stats;
+      const { token_stats, ...counts } = delta;
+      if (!Object.values(counts).some(Boolean) && !Object.values(token_stats).some(Boolean)) return;
       updateSessionStats(delta);
       updateCumulativeStats(delta);
     };
@@ -166,6 +199,7 @@ export function useTranslationResults({ entries, t, logError }: TranslationResul
       learned ||= result.stats.tm_learned > 0;
       if (!isCurrent() || result.cancelled) return false;
       const current = useTranslationStore.getState();
+      const drafted = new Set(Object.values(current.drafts).map((draft) => draft.entryIndex));
       const candidates = slots.flatMap((slot): MemoryCandidate[] => {
         const entry = current.entries[slot.entryIndex];
         const item = completed.get(slot.entryIndex);
@@ -176,7 +210,7 @@ export function useTranslationResults({ entries, t, logError }: TranslationResul
           !entry.needsReview ||
           !entry.msgstr.trim() ||
           current.entryVersions[slot.entryIndex] !== versions[slot.entryIndex] ||
-          Object.values(current.drafts).some((draft) => draft.entryIndex === slot.entryIndex) ||
+          drafted.has(slot.entryIndex) ||
           !isMemoryCandidatePhrase(entry.msgid)
         )
           return [];

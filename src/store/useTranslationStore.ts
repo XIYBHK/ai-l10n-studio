@@ -126,22 +126,25 @@ export const useTranslationStore = create<TranslationState>()(
       },
 
       setDocument: (document, path) => {
-        const entries = document.entries.map((entry) => ({
-          ...entry,
-          needsReview: entry.flags.includes('fuzzy'),
-        }));
-        const currentIndex = entries.findIndex((entry) => !entry.obsolete && !!entry.msgid);
+        const entryIndexMap = new Map<POEntry, number>();
+        let currentIndex = -1;
+        const entries = document.entries.map((entry, index) => {
+          const loaded = { ...entry, needsReview: entry.flags.includes('fuzzy') };
+          entryIndexMap.set(loaded, index);
+          if (currentIndex === -1 && !loaded.obsolete && loaded.msgid) currentIndex = index;
+          return loaded;
+        });
         set({
           document,
           entries,
-          entryIndexMap: new Map(entries.map((entry, index) => [entry, index])),
+          entryIndexMap,
           currentEntry: entries[currentIndex] ?? null,
           currentIndex,
           currentFilePath: path,
           documentRevision: get().documentRevision + 1,
           contentRevision: 0,
           savedContentRevision: path ? 0 : -1,
-          entryVersions: entries.map(() => 0),
+          entryVersions: new Array<number>(entries.length).fill(0),
           drafts: {},
           sourceLanguage: '',
           targetLanguage: document.metadata.Language || 'zh-CN',

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { editorDraftKey, useTranslationStore } from '../store/useTranslationStore';
 import type { POEntry } from '../types/tauri';
 import { pluralCount } from '../utils/poDocument';
-import { checkPluralTranslationQa, checkTranslationQa } from '../utils/qaChecker';
+import { countEntryQaIssues } from '../utils/qaChecker';
 import styles from './CommandPalette.module.css';
 
 export type WorkspaceLibrary = 'memory' | 'terms';
@@ -162,6 +162,7 @@ function PaletteSearch({
   const entryItems = useMemo(() => {
     const matches: PaletteItem[] = [];
     if (!deferredSearch && !qaOnly) return matches;
+    const matchesQuery = (text: string) => text.toLowerCase().includes(deferredSearch);
     for (let index = 0; index < entries.length && matches.length < 20; index++) {
       const entry = entries[index];
       if (!entry.msgid || entry.obsolete) continue;
@@ -173,24 +174,15 @@ function PaletteSearch({
               drafts[editorDraftKey(index, slot)]?.value ?? entry.msgstr_plural[slot] ?? ''
           )
         : [drafts[editorDraftKey(index, null)]?.value ?? entry.msgstr];
-      const matchesQuery = (text: string) => text.toLowerCase().includes(deferredSearch);
       const matchingTarget = targets.find(matchesQuery);
-      if (!matchingTarget && ![entry.msgid, plural ?? '', entry.msgctxt].some(matchesQuery))
+      const sourceMatches = matchesQuery(entry.msgid);
+      const pluralMatches = !!plural && matchesQuery(plural);
+      if (!matchingTarget && !sourceMatches && !pluralMatches && !matchesQuery(entry.msgctxt))
         continue;
-      if (
-        qaOnly &&
-        !targets.some(
-          (target) =>
-            (plural
-              ? checkPluralTranslationQa(entry.msgid, plural, target)
-              : checkTranslationQa(entry.msgid, target)
-            ).length
-        )
-      )
-        continue;
+      if (qaOnly && !countEntryQaIssues(entry, targets)) continue;
       matches.push({
         id: 'entry-' + index,
-        label: plural && !matchesQuery(entry.msgid) && matchesQuery(plural) ? plural : entry.msgid,
+        label: !sourceMatches && pluralMatches ? plural : entry.msgid,
         description: [matchingTarget || targets.find(Boolean), entry.msgctxt]
           .filter(Boolean)
           .join(' · '),

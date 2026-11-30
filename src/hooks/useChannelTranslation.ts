@@ -11,6 +11,7 @@ import type { ContextualRefineRequest, TranslationStats } from '../types/tauri';
 const log = createModuleLogger('useChannelTranslation');
 export type { BatchProgressEvent, BatchResultWithTaskId };
 export interface TranslationCallbacks {
+  updateIntervalMs?: number;
   onProgress?: (processed: number, total: number, percentage: number) => void;
   onStats?: (stats: TranslationStats) => void;
   onItems?: (items: TranslationItem[]) => void;
@@ -22,6 +23,13 @@ interface Run {
   cancelSent: boolean;
   finished: Promise<void>;
   finish: () => void;
+  discardUpdates: () => void;
+}
+
+interface ProgressSnapshot {
+  processed: number;
+  total: number;
+  stats: TranslationStats;
 }
 
 async function cancelRun(run: Run) {
@@ -45,6 +53,7 @@ export const useChannelTranslation = () => {
     return () => {
       mounted.current = false;
       if (activeRun.current) {
+        activeRun.current.discardUpdates();
         void cancelRun(activeRun.current).catch((error) => log.error('Cancel failed', error));
       }
       activeRun.current = null;
@@ -64,26 +73,49 @@ export const useChannelTranslation = () => {
       const finished = new Promise<void>((resolve) => {
         finish = resolve;
       });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let pending: ProgressSnapshot | undefined;
+      const pendingItems = new Map<number, TranslationItem>();
+      const discardUpdates = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+        pending = undefined;
+        pendingItems.clear();
+      };
       const run: Run = {
         taskId: null,
         cancelRequested: false,
         cancelSent: false,
         finished,
         finish,
+        discardUpdates,
       };
       activeRun.current = run;
       const isCurrent = () => mounted.current && activeRun.current === run;
       let processed = 0;
       const received = new Map<number, TranslationItem>();
-      const applyItems = (items: TranslationItem[]) => {
-        const changed = items.filter((item) => {
+      const flush = () => {
+        const snapshot = pending;
+        const items = [...pendingItems.values()];
+        discardUpdates();
+        if (!snapshot || !isCurrent()) return;
+        if (items.length) callbacks.onItems?.(items);
+        callbacks.onStats?.(snapshot.stats);
+        const { processed, total } = snapshot;
+        callbacks.onProgress?.(processed, total, total ? (processed / total) * 100 : 0);
+      };
+      const queue = (items: TranslationItem[], snapshot: ProgressSnapshot, final = false) => {
+        for (const item of items) {
           const previous = received.get(item.index);
           if (previous?.translation === item.translation && previous.source === item.source)
-            return false;
+            continue;
           received.set(item.index, item);
-          return true;
-        });
-        if (changed.length) callbacks.onItems?.(changed);
+          pendingItems.set(item.index, item);
+        }
+        pending = snapshot;
+        const interval = callbacks.updateIntervalMs ?? 0;
+        if (final || interval <= 0) flush();
+        else if (timer === undefined) timer = setTimeout(flush, interval);
       };
       const observeTask = (taskId: number) => {
         run.taskId = taskId;
@@ -97,10 +129,7 @@ export const useChannelTranslation = () => {
           observeTask(event.task_id);
           if (!isCurrent()) return;
           processed = Math.max(processed, event.processed);
-          const percentage = event.total ? (processed / event.total) * 100 : 0;
-          applyItems(event.items);
-          callbacks.onStats?.(event.stats);
-          callbacks.onProgress?.(processed, event.total, percentage);
+          queue(event.items, { processed, total: event.total, stats: event.stats });
         };
         const result = await invoke<BatchResultWithTaskId>(
           refineRequests ? 'contextual_refine' : 'translate_batch_with_channel',
@@ -113,16 +142,20 @@ export const useChannelTranslation = () => {
         observeTask(result.task_id);
         if (isCurrent()) {
           // The return value is authoritative even if a final channel event was lost.
-          applyItems(result.items);
-          callbacks.onStats?.(result.stats);
-          const percentage = (result.items.length / inputs.length) * 100;
-          callbacks.onProgress?.(result.items.length, inputs.length, percentage);
+          queue(
+            result.items,
+            { processed: result.items.length, total: inputs.length, stats: result.stats },
+            true
+          );
         }
         return result;
       } finally {
-        run.finish();
-        if (isCurrent()) {
-          activeRun.current = null;
+        try {
+          // Failed requests can still have reported completed items and usage.
+          flush();
+        } finally {
+          run.finish();
+          if (isCurrent()) activeRun.current = null;
         }
       }
     },
@@ -135,6 +168,7 @@ export const useChannelTranslation = () => {
 
   const reset = useCallback(() => {
     if (activeRun.current) {
+      activeRun.current.discardUpdates();
       void cancelRun(activeRun.current).catch((error) => log.error('Cancel failed', error));
     }
     activeRun.current = null;

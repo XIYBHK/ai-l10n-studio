@@ -1,3 +1,5 @@
+import type { POEntry } from '../types/tauri';
+
 type TokenQuantity = { token: string; count: number };
 type TokenDifference = { missing: TokenQuantity[]; extra: TokenQuantity[] };
 type PrintfOrderDifference = { source: string; target: string };
@@ -197,4 +199,52 @@ export function checkPluralTranslationQa(
   const score = (issues: QaIssue[]) =>
     issues.reduce((total, issue) => total + (issue.severity === 'error' ? 2 : 1), 0);
   return score(singularIssues) < score(pluralIssues) ? singularIssues : pluralIssues;
+}
+
+const entryQa = new WeakMap<
+  POEntry,
+  { saved?: number; draft?: { targets: readonly string[]; count: number } }
+>();
+
+/** Entries are replaced by the store when saved text changes. Keep only the latest draft result. */
+export function countEntryQaIssues(entry: POEntry, targets?: readonly string[]): number {
+  let cached = entryQa.get(entry);
+  if (!cached) {
+    cached = {};
+    entryQa.set(entry, cached);
+  }
+  if (targets) {
+    const saved = entry.msgid_plural ? entry.msgstr_plural : [entry.msgstr];
+    if (
+      targets.length === saved.length &&
+      targets.every((target, index) => target === saved[index])
+    ) {
+      targets = undefined;
+    }
+  }
+  const count = (translations: readonly string[]) => {
+    const source = entry.msgid;
+    const plural = entry.msgid_plural;
+    return translations.reduce(
+      (total, target) =>
+        total +
+        (plural
+          ? checkPluralTranslationQa(source, plural, target)
+          : checkTranslationQa(source, target)
+        ).length,
+      0
+    );
+  };
+  if (!targets) {
+    return (cached.saved ??= count(entry.msgid_plural ? entry.msgstr_plural : [entry.msgstr]));
+  }
+  const previous = cached.draft;
+  if (
+    previous?.targets.length === targets.length &&
+    targets.every((target, index) => target === previous.targets[index])
+  )
+    return previous.count;
+  const result = count(targets);
+  cached.draft = { targets: [...targets], count: result };
+  return result;
 }

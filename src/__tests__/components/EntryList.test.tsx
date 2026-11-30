@@ -6,6 +6,18 @@ import { useTranslationStore } from '../../store/useTranslationStore';
 import type { POEntry } from '../../types/tauri';
 import i18n from '../../i18n/config';
 
+const { renderText } = vi.hoisted(() => ({ renderText: vi.fn() }));
+vi.mock('../../components/TruncatedText', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../components/TruncatedText')>();
+  return {
+    ...actual,
+    TruncatedText: (props: React.ComponentProps<typeof actual.TruncatedText>) => {
+      renderText(props.text);
+      return <actual.TruncatedText {...props} />;
+    },
+  };
+});
+
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: vi.fn(({ count }: { count: number }) => ({
     getTotalSize: () => count * 80,
@@ -53,6 +65,32 @@ describe('EntryList', () => {
   beforeEach(() => {
     useTranslationStore.getState().reset();
     useTranslationStore.getState().setEntries(entries);
+  });
+
+  it('skips row renders during draft edits and only redraws the row whose selection changes', async () => {
+    const user = userEvent.setup();
+    const translated = ['Alpha item', 'Beta item', 'Gamma item'].map((msgid) =>
+      createEntry({ msgid, msgstr: msgid + ' translated' })
+    );
+    useTranslationStore.getState().setEntries(translated);
+    renderWithProviders(
+      <EntryList
+        entries={translated}
+        currentEntry={translated[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+        onConfirmEntries={async () => {}}
+      />
+    );
+    const second = screen.getByText('Beta item');
+    renderText.mockClear();
+    act(() => useTranslationStore.getState().setDraft(0, null, 'draft text'));
+    expect(renderText).not.toHaveBeenCalled();
+    await user.click(second);
+    expect(renderText).toHaveBeenCalledWith('Beta item');
+    expect(renderText).not.toHaveBeenCalledWith('Alpha item');
+    expect(renderText).not.toHaveBeenCalledWith('Gamma item');
   });
 
   it.each([
@@ -262,10 +300,11 @@ describe('EntryList', () => {
       />
     );
 
-    expect(screen.getByRole('listitem', { name: /已选中/ })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    const migrated = screen.getByRole('listitem', { name: /已选中/ });
+    expect(migrated).toHaveAttribute('aria-selected', 'true');
+    const list = screen.getByRole('region', { name: i18n.t('entryList.title') });
+    list.focus();
+    expect(list).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(
       screen.getAllByRole('listitem').find((item) => item.textContent?.includes('Close window'))

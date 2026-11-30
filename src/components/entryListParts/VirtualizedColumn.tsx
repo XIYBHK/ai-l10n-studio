@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Badge, Button, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { CheckOutlined, ExclamationCircleFilled } from '@ant-design/icons';
@@ -6,30 +6,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { POEntry } from '../../types/tauri';
 import { CSS_COLORS } from '../../hooks/useCssColors';
 import { getEntryStatusDescription } from '../../utils/accessibility';
-import { checkPluralTranslationQa, checkTranslationQa } from '../../utils/qaChecker';
+import { countEntryQaIssues } from '../../utils/qaChecker';
 import { TruncatedText } from '../TruncatedText';
 import { EmptyState } from '../ui/EmptyState';
 import styles from '../EntryList.module.css';
 
 export type ColumnType = 'untranslated' | 'needsReview' | 'translated';
 export type IndexedEntry = { entry: POEntry; index: number };
-
-const qaCounts = new WeakMap<POEntry, number>();
-
-function countEntryIssues(entry: POEntry): number {
-  const cached = qaCounts.get(entry);
-  if (cached !== undefined) return cached;
-
-  const plural = entry.msgid_plural;
-  const count = plural
-    ? entry.msgstr_plural.reduce(
-        (total, target) => total + checkPluralTranslationQa(entry.msgid, plural, target).length,
-        0
-      )
-    : checkTranslationQa(entry.msgid, entry.msgstr).length;
-  qaCounts.set(entry, count);
-  return count;
-}
 
 // 获取翻译来源样式
 function getSourceStyle(
@@ -60,22 +43,22 @@ export function getStatusClassName(entry: POEntry): string {
   return '';
 }
 
-// 渲染单个列表项
-const renderVirtualItem = (
-  entry: POEntry,
-  globalIndex: number,
-  virtualItem: { size: number; start: number },
-  selectedIndices: number[],
-  currentEntry: POEntry | null,
-  columnType: ColumnType,
+interface EntryRowProps {
+  entry: POEntry;
+  globalIndex: number;
+  size: number;
+  start: number;
+  isSelected: boolean;
+  isCurrent: boolean;
+  columnType: ColumnType;
   onRowClick: (
     entry: POEntry,
     index: number,
     event: React.MouseEvent,
     columnType: ColumnType
-  ) => void,
-  onConfirm: (index: number, event: React.MouseEvent) => void,
-  getEntryStatus: (entry: POEntry) => string,
+  ) => void;
+  onConfirm: (index: number, event: React.MouseEvent) => void;
+  getEntryStatus: (entry: POEntry) => string;
   labels: {
     tm: string;
     dedup: string;
@@ -85,14 +68,26 @@ const renderVirtualItem = (
     confirmItem: string;
     itemLabel: string;
     qaIssues: (count: number) => string;
-  }
-) => {
-  const isSelected = selectedIndices.includes(globalIndex);
-  const isCurrent = currentEntry === entry;
+  };
+}
+
+const EntryRow = memo(function EntryRow({
+  entry,
+  globalIndex,
+  size,
+  start,
+  isSelected,
+  isCurrent,
+  columnType,
+  onRowClick,
+  onConfirm,
+  getEntryStatus,
+  labels,
+}: EntryRowProps) {
   const status = getEntryStatus(entry) as 'untranslated' | 'needs-review' | 'translated' | 'empty';
   const statusClass = getStatusClassName(entry);
   const issueCount =
-    status === 'translated' || status === 'needs-review' ? countEntryIssues(entry) : 0;
+    status === 'translated' || status === 'needs-review' ? countEntryQaIssues(entry) : 0;
   const qaDescription = issueCount ? labels.qaIssues(issueCount) : undefined;
 
   return (
@@ -113,8 +108,8 @@ const renderVirtualItem = (
       `}
       data-global-index={globalIndex}
       style={{
-        height: `${virtualItem.size}px`,
-        transform: `translateY(${virtualItem.start}px)`,
+        height: `${size}px`,
+        transform: `translateY(${start}px)`,
       }}
       onClick={(event) => onRowClick(entry, globalIndex, event, columnType)}
       onKeyDown={(e) => {
@@ -185,7 +180,7 @@ const renderVirtualItem = (
       )}
     </div>
   );
-};
+});
 
 export interface EntryRevealRequest {
   entry: POEntry;
@@ -230,6 +225,20 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
 }: VirtualizedColumnProps) {
   const { t } = useTranslation();
   const parentRef = useRef<HTMLDivElement>(null);
+  const selected = useMemo(() => new Set(selectedIndices), [selectedIndices]);
+  const labels = useMemo<EntryRowProps['labels']>(
+    () => ({
+      tm: t('workspace.editor.sourceMemory'),
+      dedup: t('workspace.editor.sourceDedup'),
+      ai: t('workspace.list.sourceAI'),
+      empty: t('workspace.editor.empty'),
+      confirm: t('entryList.confirm'),
+      confirmItem: t('workspace.list.confirmItem'),
+      itemLabel: t('workspace.list.itemLabel'),
+      qaIssues: (count) => t('qa.issueCount', { count }),
+    }),
+    [t]
+  );
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -351,26 +360,21 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
           >
             {virtualizer.getVirtualItems().map((virtualItem) => {
               const { entry, index } = items[virtualItem.index];
-              return renderVirtualItem(
-                entry,
-                index,
-                virtualItem,
-                selectedIndices,
-                currentEntry,
-                columnType,
-                onRowClick,
-                onConfirm,
-                getEntryStatus,
-                {
-                  tm: t('workspace.editor.sourceMemory'),
-                  dedup: t('workspace.editor.sourceDedup'),
-                  ai: t('workspace.list.sourceAI'),
-                  empty: t('workspace.editor.empty'),
-                  confirm: t('entryList.confirm'),
-                  confirmItem: t('workspace.list.confirmItem'),
-                  itemLabel: t('workspace.list.itemLabel'),
-                  qaIssues: (count) => t('qa.issueCount', { count }),
-                }
+              return (
+                <EntryRow
+                  key={index}
+                  entry={entry}
+                  globalIndex={index}
+                  size={virtualItem.size}
+                  start={virtualItem.start}
+                  isSelected={selected.has(index)}
+                  isCurrent={currentEntry === entry}
+                  columnType={columnType}
+                  onRowClick={onRowClick}
+                  onConfirm={onConfirm}
+                  getEntryStatus={getEntryStatus}
+                  labels={labels}
+                />
               );
             })}
           </div>

@@ -43,7 +43,9 @@ export const EditorPane = memo(function EditorPane({
 }: EditorPaneProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const entries = useTranslationStore((state) => state.entries);
+  const entryIndex = useTranslationStore((state) =>
+    entry ? (state.entryIndexMap.get(entry) ?? -1) : -1
+  );
   const revision = useTranslationStore((state) => state.documentRevision);
   const document = useTranslationStore((state) => state.document);
   const {
@@ -54,7 +56,6 @@ export const EditorPane = memo(function EditorPane({
     handleTermCancel,
   } = useTermDetection();
 
-  const entryIndex = entry ? entries.indexOf(entry) : -1;
   const identity = `${revision}:${entryIndex}:${entry?.msgctxt}:${entry?.msgid}:${entry?.line_start}`;
   const [pluralSelection, setPluralSelection] = useState({ identity, index: 0 });
   const pluralIndex = pluralSelection.identity === identity ? pluralSelection.index : 0;

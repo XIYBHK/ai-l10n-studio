@@ -85,6 +85,30 @@ describe('useTranslationFlow document boundaries', () => {
     mocks.confirm.mockReset().mockResolvedValue(0);
   });
 
+  it('keeps draft keystrokes out of workspace renders for a 5,000-entry document', () => {
+    const doc = document('Edit current');
+    const entry = doc.entries[0];
+    doc.entries = Array.from({ length: 5_000 }, (_, index) => ({
+      ...entry,
+      msgid: entry.msgid + index,
+    }));
+    useTranslationStore.getState().setDocument(doc, 'large.po');
+    let renders = 0;
+    renderHook(
+      () => {
+        renders++;
+        return useTranslationFlow();
+      },
+      { wrapper: TestProviders }
+    );
+    const before = renders;
+    for (let index = 1; index <= 12; index++) {
+      act(() => useTranslationStore.getState().setDraft(0, null, 'x'.repeat(index)));
+    }
+    expect(renders - before).toBe(0);
+    expect(Object.values(useTranslationStore.getState().drafts)[0].value).toBe('x'.repeat(12));
+  });
+
   it('ignores a stale parse and saves the complete newer document', async () => {
     let resolveFirst!: (value: PODocument) => void;
     mocks.parse
@@ -318,6 +342,23 @@ describe('post-translation memory admission', () => {
     expect(result.current.entries[0].msgstr).toBe('Ouvrir');
     expect(result.current.entries[0].needsReview).toBe(true);
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+  it('leaves pending candidates alone when a different entry is edited or its draft is discarded', async () => {
+    const { result } = setup();
+    const doc = document('Open');
+    doc.entries[1] = { ...doc.entries[0], msgid: 'Undo' };
+    act(() => useTranslationStore.getState().setDocument(doc, 'queue.po'));
+    await act(() => result.current.handleTranslateSelected([0]));
+    const candidates = result.current.memoryCandidates;
+    expect(candidates).toHaveLength(1);
+
+    const state = useTranslationStore.getState();
+    act(() => state.setDraft(1, null, 'A draft'));
+    act(() => state.setDraft(1, null, 'A draft edit'));
+    act(() => state.discardDraft(1, null));
+    expect(result.current.memoryCandidates).toBe(candidates);
+    act(() => state.setDraft(0, null, 'Manual translation'));
+    expect(result.current.memoryCandidates).toEqual([]);
   });
   it('keeps unchecked candidates and merges later translations into the pending queue', async () => {
     const { result } = setup();

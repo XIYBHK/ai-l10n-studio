@@ -29,6 +29,7 @@ import { askTargetDocument } from '../components/UnsavedDocumentDialog';
 import { notificationManager } from '../utils/notificationManager';
 
 const log = createModuleLogger('useTranslationFlow');
+const TRANSLATION_UPDATE_INTERVAL_MS = 120;
 
 export function useTranslationFlow() {
   const { modal, message: msg } = App.useApp();
@@ -62,7 +63,7 @@ export function useTranslationFlow() {
     memoryCandidates,
     confirmMemoryCandidates,
     dismissMemoryCandidates,
-  } = useTranslationResults({ entries, t, logError: log.logError });
+  } = useTranslationResults({ t, logError: log.logError });
 
   useEffect(() => {
     mounted.current = true;
@@ -96,11 +97,12 @@ export function useTranslationFlow() {
       if (!mounted.current || request !== generation.current) return;
       startTransition(() => useTranslationStore.getState().setDocument(document, path));
       resetSessionStats();
-      const sample = document.entries
-        .filter((entry) => !entry.obsolete && entry.msgid.trim())
-        .slice(0, 5)
-        .map((entry) => entry.msgid)
-        .join(' ');
+      const samples: string[] = [];
+      for (const entry of document.entries) {
+        if (!entry.obsolete && entry.msgid.trim()) samples.push(entry.msgid);
+        if (samples.length === 5) break;
+      }
+      const sample = samples.join(' ');
       if (!sample) return;
       try {
         const language = await i18nCommands.detectLanguage(sample);
@@ -210,11 +212,10 @@ export function useTranslationFlow() {
       () => mounted.current && request === generation.current
     );
     try {
+      const drafted = new Set(Object.values(state.drafts).map((draft) => draft.entryIndex));
       const slots = translationSlots(
         state.entries,
-        indices.filter(
-          (index) => !Object.values(state.drafts).some((draft) => draft.entryIndex === index)
-        ),
+        indices.filter((index) => !drafted.has(index)),
         state.document?.metadata ?? {},
         !refine
       );
@@ -239,6 +240,7 @@ export function useTranslationFlow() {
         slots.map((slot) => slot.input),
         state.targetLanguage,
         {
+          updateIntervalMs: TRANSLATION_UPDATE_INTERVAL_MS,
           onItems: (items) => results.applyItems(slots, items),
           onProgress: (_processed, _total, percentage) => {
             if (results.isCurrent()) setProgress(percentage);

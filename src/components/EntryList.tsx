@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useRef, memo, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  memo,
+  useCallback,
+  useMemo,
+} from 'react';
 import { App, Progress } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../types/tauri';
@@ -37,19 +45,19 @@ export const EntryList = memo(function EntryList({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const clearTranslations = useTranslationStore((state) => state.clearTranslations);
-  const document = useTranslationStore((state) => state.document);
+  const metadata = useTranslationStore((state) => state.document?.metadata);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
   const getEntryStatus = useCallback(
     (entry: POEntry) => {
       if (!entry.msgid || entry.obsolete) return 'empty';
-      const translated = isEntryTranslated(entry, document?.metadata ?? {});
+      const translated = isEntryTranslated(entry, metadata ?? {});
       if (translated && entry.needsReview) return 'needs-review';
       if (translated) return 'translated';
       return 'untranslated';
     },
-    [document]
+    [metadata]
   );
 
   // 按状态分组条目
@@ -87,6 +95,14 @@ export const EntryList = memo(function EntryList({
       activeColumn,
       onEntrySelect,
     });
+  const rowClick = useRef(handleRowClick);
+  useLayoutEffect(() => {
+    rowClick.current = handleRowClick;
+  }, [handleRowClick]);
+  const onRowClick = useCallback(
+    (...args: Parameters<typeof handleRowClick>) => rowClick.current(...args),
+    []
+  );
 
   const confirmEntries = useCallback(
     (indices: number[]) => {
@@ -95,7 +111,7 @@ export const EntryList = memo(function EntryList({
         message.error(t('document.confirmFailed', { error: String(error) }));
       });
     },
-    [onConfirmEntries, t]
+    [onConfirmEntries, message, t]
   );
 
   // 确认翻译
@@ -277,7 +293,10 @@ export const EntryList = memo(function EntryList({
       <div className={styles.header}>
         <span className={styles.headerText} aria-live="polite" aria-atomic="true">
           {t('entryList.total', {
-            count: entries.filter((entry) => !entry.obsolete && entry.msgid).length,
+            count:
+              groupedEntries.untranslated.length +
+              groupedEntries.needsReview.length +
+              groupedEntries.translated.length,
           })}{' '}
           {selectedIndices.length > 0 && t('entryList.selected', { count: selectedIndices.length })}
         </span>
@@ -310,7 +329,7 @@ export const EntryList = memo(function EntryList({
         currentEntry={currentEntry}
         selectedIndices={selectedIndices}
         getEntryStatus={getEntryStatus}
-        onRowClick={handleRowClick}
+        onRowClick={onRowClick}
         onConfirm={handleConfirm}
         onConfirmAll={handleConfirmAll}
         onRemoveAll={handleRemoveAll}
