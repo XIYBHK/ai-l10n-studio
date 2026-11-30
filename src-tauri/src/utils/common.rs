@@ -58,11 +58,7 @@ pub fn is_simple_phrase(text: &str) -> bool {
     let descriptive_words = [
         "duration", "spacing", "radius", "distance", "example", "tips", "mappings", "examples",
     ];
-    if descriptive_words.iter().any(|&w| text_lower.contains(w)) {
-        return false;
-    }
-
-    true
+    !descriptive_words.iter().any(|&w| text_lower.contains(w))
 }
 
 #[cfg(test)]

@@ -135,13 +135,8 @@ impl<'a> NoModuleFilter<'a> {
         }
 
         let msg = format!("{}", record.args());
-        if msg.contains("NewEvents emitted without explicit RedrawEventsCleared")
-            || msg.contains("RedrawEventsCleared emitted without explicit MainEventsCleared")
-        {
-            return false;
-        }
-
-        true
+        !(msg.contains("NewEvents emitted without explicit RedrawEventsCleared")
+            || msg.contains("RedrawEventsCleared emitted without explicit MainEventsCleared"))
     }
 }
 
