@@ -23,6 +23,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({ lineNumber, charCount, sta
       <span>
         <kbd className={styles.kbd}>Ctrl + ↑ / ↓</kbd> {t('workspace.editor.navigation')}
       </span>
+      <div className={styles.listShortcuts}>
+        <strong>{t('entryList.title')}</strong>
+        <p>{t('entryList.shortcuts')}</p>
+      </div>
     </div>
   );
   return (

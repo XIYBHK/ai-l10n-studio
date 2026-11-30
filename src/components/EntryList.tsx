@@ -281,24 +281,17 @@ export const EntryList = memo(function EntryList({
           })}{' '}
           {selectedIndices.length > 0 && t('entryList.selected', { count: selectedIndices.length })}
         </span>
-        <div className={styles.headerActions}>
-          {selectedIndices.length > 0 && (
-            <>
-              <BatchActions
-                selectedIndices={selectedIndices}
-                entries={entries}
-                getEntryStatus={getEntryStatus}
-                onConfirmSelected={handleConfirmSelected}
-                onContextualRefine={handleContextualRefine}
-                onTranslateSelected={handleTranslateSelected}
-                isTranslating={isTranslating}
-              />
-              <span className={styles.shortcutHint} aria-label={t('workspace.editor.shortcuts')}>
-                {t('entryList.shortcuts')}
-              </span>
-            </>
-          )}
-        </div>
+        {selectedIndices.length > 0 && (
+          <BatchActions
+            selectedIndices={selectedIndices}
+            entries={entries}
+            getEntryStatus={getEntryStatus}
+            onConfirmSelected={handleConfirmSelected}
+            onContextualRefine={handleContextualRefine}
+            onTranslateSelected={handleTranslateSelected}
+            isTranslating={isTranslating}
+          />
+        )}
       </div>
 
       {isTranslating && (

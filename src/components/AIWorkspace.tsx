@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useEffect, useState } from 'react';
-import { Card, Divider, Drawer, Tag } from 'antd';
+import { Drawer, Tag } from 'antd';
 import {
   ArrowRightOutlined,
   BookOutlined,
@@ -107,13 +107,7 @@ export const AIWorkspace = memo(function AIWorkspace({
     </div>
   );
   const content = (
-    <Card
-      className={styles.workspace}
-      variant="borderless"
-      styles={{ body: { padding: 0 } }}
-      role="complementary"
-      aria-label={t('aiWorkspace.title')}
-    >
+    <div className={styles.workspace} role="complementary" aria-label={t('aiWorkspace.title')}>
       {!compact && <header className={styles.header}>{heading}</header>}
       <div className={styles.status}>
         <span className={styles.statusDot} data-active={!!activeAIConfig} aria-hidden="true" />
@@ -153,41 +147,42 @@ export const AIWorkspace = memo(function AIWorkspace({
           <div className={styles.empty}>
             <ThunderboltOutlined className={styles.emptyIcon} aria-hidden="true" />
             <div className={styles.emptyTitle}>{t('aiWorkspace.readyTitle')}</div>
-            <div>{t('aiWorkspace.readyDescription')}</div>
+            <p className={styles.emptyDescription}>{t('aiWorkspace.readyDescription')}</p>
           </div>
         )}
-        <Divider />
-        <div className={styles.resourcesTitle}>{t('aiWorkspace.resources')}</div>
-        <div className={styles.resources}>
-          <button
-            type="button"
-            className={styles.resource}
-            onClick={() => setMemoryManagerVisible(true)}
-            data-testid="open-memory-manager"
-          >
-            <DatabaseOutlined aria-hidden="true" />
-            <span>
-              <strong>{t('aiWorkspace.memory')}</strong>
-              <small>{t('aiWorkspace.memoryDescription')}</small>
-            </span>
-            <ArrowRightOutlined className={styles.resourceArrow} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={styles.resource}
-            onClick={() => setTermLibraryVisible(true)}
-            data-testid="open-term-manager"
-          >
-            <BookOutlined aria-hidden="true" />
-            <span>
-              <strong>{t('aiWorkspace.terms')}</strong>
-              <small>{t('aiWorkspace.termsDescription')}</small>
-            </span>
-            <ArrowRightOutlined className={styles.resourceArrow} aria-hidden="true" />
-          </button>
-        </div>
+        <section className={styles.resourcesSection}>
+          <h3 className={styles.resourcesTitle}>{t('aiWorkspace.resources')}</h3>
+          <div className={styles.resources}>
+            <button
+              type="button"
+              className={styles.resource}
+              onClick={() => setMemoryManagerVisible(true)}
+              data-testid="open-memory-manager"
+            >
+              <DatabaseOutlined aria-hidden="true" />
+              <span className={styles.resourceText}>
+                <strong>{t('aiWorkspace.memory')}</strong>
+                <small>{t('aiWorkspace.memoryDescription')}</small>
+              </span>
+              <ArrowRightOutlined className={styles.resourceArrow} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={styles.resource}
+              onClick={() => setTermLibraryVisible(true)}
+              data-testid="open-term-manager"
+            >
+              <BookOutlined aria-hidden="true" />
+              <span className={styles.resourceText}>
+                <strong>{t('aiWorkspace.terms')}</strong>
+                <small>{t('aiWorkspace.termsDescription')}</small>
+              </span>
+              <ArrowRightOutlined className={styles.resourceArrow} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
       </div>
-    </Card>
+    </div>
   );
   return (
     <>
