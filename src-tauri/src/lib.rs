@@ -41,24 +41,24 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build()) // Tauri 2.x: Store Plugin
         .plugin(tauri_plugin_notification::init()) // Tauri 2.x: Notification Plugin
         .invoke_handler(tauri::generate_handler![
-            parse_po_file,
+            workspace::parse_po_file,
             translate_batch_with_channel, // Tauri 2.x: Channel API (统一翻译入口)
-            get_translation_memory,
-            get_builtin_phrases,
-            merge_builtin_phrases,
-            save_translation_memory,
-            confirm_translations,
-            save_po_file,
-            get_app_config,
-            update_app_config,
+            translation_library::get_translation_memory,
+            translation_library::get_builtin_phrases,
+            translation_library::merge_builtin_phrases,
+            translation_library::save_translation_memory,
+            translation_library::confirm_translations,
+            workspace::save_po_file,
+            workspace::get_app_config,
+            workspace::update_app_config,
             get_app_logs,
             clear_app_logs,
             // 术语库相关
-            get_term_library,
-            add_term_to_library,
-            remove_term_from_library,
-            generate_style_summary,
-            should_update_style_summary,
+            translation_library::get_term_library,
+            translation_library::add_term_to_library,
+            translation_library::remove_term_from_library,
+            translation_library::generate_style_summary,
+            translation_library::should_update_style_summary,
             // AI 配置管理
             get_model_configuration,
             save_model_provider,

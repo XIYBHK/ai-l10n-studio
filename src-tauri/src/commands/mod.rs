@@ -5,7 +5,9 @@ pub mod language;
 pub mod log;
 pub mod prompt_log;
 pub mod system;
+pub mod translation_library;
 pub mod translator;
+pub mod workspace;
 
 pub use ai_config::*;
 pub use ai_model_commands::*;
@@ -14,4 +16,6 @@ pub use language::*;
 pub use log::*;
 pub use prompt_log::*;
 pub use system::*;
+pub use translation_library::*;
 pub use translator::*;
+pub use workspace::*;
