@@ -5,7 +5,12 @@ import { NotificationTab } from '../../../components/settings/NotificationTab';
 import { LogsTab } from '../../../components/settings/LogsTab';
 import i18n from '../../../i18n/config';
 
-const mocks = vi.hoisted(() => ({ init: vi.fn(), permission: vi.fn(), getConfig: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  init: vi.fn(),
+  permission: vi.fn(),
+  getConfig: vi.fn(),
+  updateConfig: vi.fn(),
+}));
 vi.mock('../../../utils/notificationManager', () => ({
   notificationManager: {
     init: mocks.init,
@@ -13,13 +18,16 @@ vi.mock('../../../utils/notificationManager', () => ({
     requestPermission: mocks.permission,
   },
 }));
-vi.mock('../../../services/configCommands', () => ({ configCommands: { get: mocks.getConfig } }));
+vi.mock('../../../services/configCommands', () => ({
+  configCommands: { get: mocks.getConfig, update: mocks.updateConfig },
+}));
 
 describe('settings failure feedback', () => {
   beforeEach(async () => {
     mocks.init.mockReset();
     mocks.permission.mockReset();
     mocks.getConfig.mockReset();
+    mocks.updateConfig.mockReset().mockResolvedValue(undefined);
     await i18n.changeLanguage('zh-CN');
   });
 
@@ -38,18 +46,29 @@ describe('settings failure feedback', () => {
   });
 
   it('blocks log-setting saves after a read failure and enables them only after retry succeeds', async () => {
+    const user = userEvent.setup();
     mocks.getConfig.mockRejectedValueOnce(new Error('read denied')).mockResolvedValue({
       logLevel: 'warn',
       logRetentionDays: 15,
       logMaxSize: 128,
-      logMaxCount: 8,
+      logMaxCount: null,
+      batchSize: 10,
     });
     renderWithProviders(<LogsTab />);
     expect(await screen.findByText('日志设置读取失败，请重试。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /保\s*存/ })).toBeDisabled();
-    await userEvent.setup().click(screen.getByRole('button', { name: /重\s*试/ }));
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /保\s*存/ })).toBeEnabled());
     expect(screen.getByDisplayValue('15')).toBeInTheDocument();
     expect(screen.queryByText('日志设置读取失败，请重试。')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mocks.updateConfig).toHaveBeenCalledExactlyOnceWith({
+        logLevel: 'warn',
+        logRetentionDays: 15,
+        logMaxSize: 128,
+        logMaxCount: 8,
+      })
+    );
   });
 });

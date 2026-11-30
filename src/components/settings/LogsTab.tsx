@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Form, Select, InputNumber, Button, Alert, App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { configCommands } from '../../services/configCommands';
+import type { AppConfig } from '../../types/tauri';
 import { createModuleLogger } from '../../utils/logger';
 import styles from './Preferences.module.css';
 
 const log = createModuleLogger('LogsTab');
+type LogSettings = Pick<AppConfig, 'logLevel' | 'logRetentionDays' | 'logMaxSize' | 'logMaxCount'>;
 
 export function LogsTab() {
   const { t } = useTranslation();
-  const [form] = Form.useForm();
+  const [form] = Form.useForm<LogSettings>();
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -25,10 +27,10 @@ export function LogsTab() {
       .then((config) => {
         if (generation !== loadGeneration.current) return;
         form.setFieldsValue({
-          log_level: config.logLevel || 'info',
-          log_retention_days: config.logRetentionDays ?? 7,
-          log_max_size: config.logMaxSize ?? 128,
-          log_max_count: config.logMaxCount ?? 8,
+          logLevel: config.logLevel || 'info',
+          logRetentionDays: config.logRetentionDays ?? 7,
+          logMaxSize: config.logMaxSize ?? 128,
+          logMaxCount: config.logMaxCount ?? 8,
         });
         setLoaded(true);
         log.debug('日志配置已加载', config);
@@ -46,21 +48,11 @@ export function LogsTab() {
     };
   }, [loadConfig]);
 
-  async function handleSave(values: {
-    log_level: string;
-    log_retention_days: number;
-    log_max_size: number;
-    log_max_count: number;
-  }) {
+  async function handleSave(values: LogSettings) {
     if (!loaded) return;
     setLoading(true);
     try {
-      await configCommands.update({
-        logLevel: values.log_level,
-        logRetentionDays: values.log_retention_days,
-        logMaxSize: values.log_max_size,
-        logMaxCount: values.log_max_count,
-      });
+      await configCommands.update(values);
       message.success(t('messages.logSettingsSaved'));
       log.info('日志设置已保存', values);
     } catch (error) {
@@ -92,16 +84,16 @@ export function LogsTab() {
         />
       )}
 
-      <Form
+      <Form<LogSettings>
         form={form}
         layout="vertical"
         onFinish={handleSave}
         disabled={!loaded}
         className={styles.logForm}
       >
-        <Form.Item
+        <Form.Item<LogSettings>
           label={t('settings.logs.level')}
-          name="log_level"
+          name="logLevel"
           tooltip={t('settings.logs.levelHelp')}
         >
           <Select>
@@ -112,25 +104,25 @@ export function LogsTab() {
           </Select>
         </Form.Item>
 
-        <Form.Item
+        <Form.Item<LogSettings>
           label={t('settings.logs.retention')}
-          name="log_retention_days"
+          name="logRetentionDays"
           tooltip={t('settings.logs.retentionHelp')}
         >
           <InputNumber min={0} max={365} style={{ width: '100%' }} />
         </Form.Item>
 
-        <Form.Item
+        <Form.Item<LogSettings>
           label={t('settings.logs.size')}
-          name="log_max_size"
+          name="logMaxSize"
           tooltip={t('settings.logs.sizeHelp')}
         >
           <InputNumber min={64} max={1024} style={{ width: '100%' }} />
         </Form.Item>
 
-        <Form.Item
+        <Form.Item<LogSettings>
           label={t('settings.logs.count')}
-          name="log_max_count"
+          name="logMaxCount"
           tooltip={t('settings.logs.countHelp')}
         >
           <InputNumber min={1} max={50} style={{ width: '100%' }} />

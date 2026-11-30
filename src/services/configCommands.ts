@@ -2,6 +2,19 @@ import i18n from '../i18n/config';
 import type { AppConfig } from '../types/tauri';
 import { invoke } from './apiClient';
 
+type AppConfigPatch = Partial<
+  Pick<
+    AppConfig,
+    | 'useTranslationMemory'
+    | 'logLevel'
+    | 'batchSize'
+    | 'timeoutSeconds'
+    | 'logRetentionDays'
+    | 'logMaxSize'
+    | 'logMaxCount'
+  >
+>;
+
 export const configCommands = {
   async getSettingsPath(): Promise<string> {
     return invoke<string>('get_app_settings_path', undefined, {
@@ -14,7 +27,7 @@ export const configCommands = {
     });
   },
 
-  async update(config: Record<string, unknown>): Promise<void> {
+  async update(config: AppConfigPatch): Promise<void> {
     return invoke<void>(
       'update_app_config',
       { config },
