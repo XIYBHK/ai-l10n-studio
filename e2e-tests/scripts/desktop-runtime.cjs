@@ -55,7 +55,8 @@ function createDesktopRuntime() {
   const chromium = loadChromium();
   const source = path.resolve(__dirname, '../../src-tauri/target/release/po-translator-gui.exe');
   assert.ok(fs.existsSync(source), 'Build the release binary first with npm run test:e2e:build');
-  const fixture = createIsolatedApp(source, os.tmpdir());
+  // The PowerShell guards use GetTempPath(), which checks TMP before TEMP.
+  const fixture = createIsolatedApp(source, process.env.TMP || os.tmpdir());
   const home = path.join(fixture.directory, '.config', 'com.potranslator.gui');
   const profile = path.join(fixture.directory, 'webview');
   const userProfile = path.join(fixture.directory, 'profile');
@@ -164,8 +165,8 @@ function createDesktopRuntime() {
         window.__TAURI_INTERNALS__.invoke('get_app_settings_path')
       );
       assert.equal(
-        fs.realpathSync(path.dirname(preferencePath)).toLowerCase(),
-        fs.realpathSync(home).toLowerCase(),
+        fs.realpathSync.native(path.dirname(preferencePath)).toLowerCase(),
+        fs.realpathSync.native(home).toLowerCase(),
         'The running app must resolve preferences to the portable fixture'
       );
       return page;

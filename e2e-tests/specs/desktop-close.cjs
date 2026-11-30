@@ -1,11 +1,86 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 const zh = require('../../src/i18n/locales/zh-CN.json');
+const { createIsolatedApp, cleanupIsolatedApp } = require('../scripts/app-fixture.cjs');
 const { withDesktopWorkflow } = require('../scripts/desktop-workflow.cjs');
 const { nativeWindow } = require('../scripts/native-window.cjs');
+
+test('desktop guard accepts path aliases and rejects non-owned directories', (t) => {
+  const container = createIsolatedApp(__filename, process.env.TMP || os.tmpdir());
+  t.after(() => cleanupIsolatedApp(container));
+  const tempRoot = path.join(container.directory, 'Windows desktop temporary fixtures');
+  const fixture = createIsolatedApp(__filename, tempRoot);
+  const probe = (directory, owner = fixture.token) =>
+    spawnSync(
+      'pwsh.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        path.join(__dirname, '../scripts/desktop-processes.ps1'),
+        '-Directory',
+        directory,
+        '-Owner',
+        owner,
+        '-Action',
+        'probe',
+      ],
+      {
+        env: { ...process.env, TMP: tempRoot },
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 15000,
+      }
+    );
+
+  const short = spawnSync(
+    'pwsh.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:E2E_FIXTURE_PATH).ShortPath',
+    ],
+    {
+      env: { ...process.env, E2E_FIXTURE_PATH: fixture.directory },
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15000,
+    }
+  );
+  assert.equal(short.status, 0, short.stderr);
+  const shortPath = short.stdout.trim();
+  assert.ok(shortPath);
+  const aliases = [fixture.directory, fixture.directory.toUpperCase() + '\\.'];
+  if (path.dirname(shortPath).toLowerCase() !== fixture.root.toLowerCase()) {
+    aliases.push(shortPath);
+    t.diagnostic('Exercised a distinct Windows short path for the fixture parent');
+  } else {
+    t.diagnostic('No 8.3 alias for the fixture parent; exercised case and dot-segment aliases');
+  }
+  for (const alias of aliases) {
+    const result = probe(alias);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), []);
+  }
+
+  const junction = path.join(fixture.root, 'run-junction');
+  fs.symlinkSync(fixture.directory, junction, 'junction');
+  for (const result of [
+    probe(fixture.directory, 'wrong-owner'),
+    probe(container.directory, container.token),
+    probe(junction),
+  ]) {
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /unowned desktop fixture/);
+  }
+});
 
 async function pick(page, name) {
   const prompt = page.locator('.ant-modal-confirm:visible');

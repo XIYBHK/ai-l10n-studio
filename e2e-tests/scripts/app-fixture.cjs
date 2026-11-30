@@ -5,14 +5,14 @@ const { randomUUID } = require('node:crypto');
 const ownerFile = '.e2e-owner';
 
 function createIsolatedApp(sourcePath, fixtureRoot) {
-  const source = fs.realpathSync(sourcePath);
+  const source = fs.realpathSync.native(sourcePath);
   if (!fs.statSync(source).isFile()) {
     throw new Error(`Tauri app binary is not a file: ${source}`);
   }
 
   fs.mkdirSync(fixtureRoot, { recursive: true });
-  const root = fs.realpathSync(fixtureRoot);
-  const directory = fs.mkdtempSync(path.join(root, 'run-'));
+  const root = fs.realpathSync.native(fixtureRoot);
+  const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(root, 'run-')));
   const token = randomUUID();
   const fixture = { root, directory, token, appPath: path.join(directory, path.basename(source)) };
   fs.writeFileSync(path.join(directory, ownerFile), token);
@@ -36,8 +36,8 @@ function createIsolatedApp(sourcePath, fixtureRoot) {
 function cleanupIsolatedApp(fixture) {
   const { root, directory, token } = fixture;
   if (!fs.existsSync(directory)) return;
-  const resolvedRoot = fs.realpathSync(root);
-  const resolvedDirectory = fs.realpathSync(directory);
+  const resolvedRoot = fs.realpathSync.native(root);
+  const resolvedDirectory = fs.realpathSync.native(directory);
   const relative = path.relative(resolvedRoot, resolvedDirectory);
   if (
     fs.lstatSync(directory).isSymbolicLink() ||

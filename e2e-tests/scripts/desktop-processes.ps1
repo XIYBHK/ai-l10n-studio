@@ -6,12 +6,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).ProviderPath.TrimEnd('\')
-$run = (Resolve-Path -LiteralPath $Directory).ProviderPath
-if ((Split-Path -Path $run -Parent) -ine $root -or (Split-Path -Path $run -Leaf) -notlike 'run-*' -or
-    ([IO.File]::ReadAllText((Join-Path $run '.e2e-owner')) -cne $Owner)) {
-  throw 'Refusing to inspect processes for an unowned desktop fixture'
-}
+. (Join-Path $PSScriptRoot 'fixture-path.ps1')
+$run = Get-OwnedFixtureDirectory -Directory $Directory -Root ([IO.Path]::GetTempPath()) -Owner $Owner
 $binary = Join-Path $run 'po-translator-gui.exe'
 $profile = Join-Path $run 'webview'
 if ($Action -in 'policy-start', 'policy-stop') {

@@ -10,16 +10,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$resolvedExecutable = (Resolve-Path -LiteralPath $ExecutablePath).Path
-$fixtureDirectory = Split-Path -Path $resolvedExecutable -Parent
-$fixtureBase = if ($TemporaryFixture) { [IO.Path]::GetTempPath() } else { Join-Path $PSScriptRoot '../../src-tauri/target/e2e' }
-$fixtureRoot = (Resolve-Path -LiteralPath $fixtureBase).ProviderPath.TrimEnd('\')
-if ((Split-Path -Path $fixtureDirectory -Parent) -ne $fixtureRoot -or (Split-Path -Path $fixtureDirectory -Leaf) -notmatch '^run-[^/\\]+$') {
+. (Join-Path $PSScriptRoot 'fixture-path.ps1')
+$executable = Get-Item -LiteralPath $ExecutablePath
+if ($executable.PSIsContainer -or ($executable.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
   throw 'Refusing to control a window outside the isolated E2E root'
 }
-if ([IO.File]::ReadAllText((Join-Path $fixtureDirectory '.e2e-owner')) -ne $ExpectedOwner) {
-  throw 'Refusing to control an unowned E2E window'
-}
+$fixtureBase = if ($TemporaryFixture) { [IO.Path]::GetTempPath() } else { Join-Path $PSScriptRoot '../../src-tauri/target/e2e' }
+$null = Get-OwnedFixtureDirectory -Directory $executable.DirectoryName -Root $fixtureBase -Owner $ExpectedOwner
+$resolvedExecutable = [E2EFixturePath]::Resolve($executable.FullName)
 $ownedProcesses = @(Get-Process -Name 'po-translator-gui' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $resolvedExecutable })
 if ($Action -eq 'probe') {
   @{ running = $ownedProcesses.Count -gt 0; count = $ownedProcesses.Count } | ConvertTo-Json -Compress
