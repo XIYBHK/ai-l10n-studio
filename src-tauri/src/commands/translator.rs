@@ -1,5 +1,7 @@
+use crate::error::AppError;
 use crate::services::ai_translator::MAX_BATCH_SIZE;
 use crate::services::batch_progress_channel::{BatchResultWithTaskId, TranslationInput};
+use crate::services::entry_assist::{EntryAssistRequest, suggest_translation};
 use crate::services::translation_stats::TranslationStats;
 use crate::services::{AITranslator, ConfigDraft};
 use serde::{Deserialize, Serialize};
@@ -30,6 +32,17 @@ pub fn cancel_translation(task_id: u64) -> Result<bool, String> {
     use crate::services::translation_task::get_task_manager;
     let cancelled = get_task_manager().cancel_task(task_id);
     Ok(cancelled)
+}
+
+#[tauri::command]
+pub async fn assist_single_entry(request: EntryAssistRequest) -> Result<String, AppError> {
+    let (model, timeout_seconds) = {
+        let draft = ConfigDraft::global().await;
+        draft.ensure_loaded()?;
+        let config = draft.data();
+        (config.active_model()?, config.timeout_seconds)
+    };
+    suggest_translation(model, timeout_seconds, request).await
 }
 
 // translate_batch (Event API) 已移除

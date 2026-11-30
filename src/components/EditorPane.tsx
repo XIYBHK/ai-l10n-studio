@@ -16,6 +16,7 @@ import { SourceSection } from './editor/SourceSection';
 import { EditorTermText } from './editor/EditorTermText';
 import { useEditorTerms } from './editor/useEditorTerms';
 import { TargetSection } from './editor/TargetSection';
+import { EditorAssist } from './editor/EditorAssist';
 import { StatusBar } from './editor/StatusBar';
 import { EditorPaneQaNotice } from './EditorPaneQaNotice';
 import { EmptyState } from './ui/EmptyState';
@@ -266,6 +267,28 @@ export const EditorPane = memo(function EditorPane({
         />
       </div>
 
+      <EditorAssist
+        key={editorKey}
+        source={pluralSource || source}
+        alternateSource={pluralSource ? source : undefined}
+        currentTarget={translation}
+        context={
+          pluralSource
+            ? JSON.stringify({
+                context: entry.msgctxt,
+                targetPluralForm: pluralIndex,
+                pluralRule: document?.metadata['Plural-Forms'],
+              })
+            : entry.msgctxt || null
+        }
+        comment={entry.comments.join('\n') || null}
+        matches={pluralSource ? [...matches.singular, ...matches.plural] : matches.singular}
+        qaIssues={qaIssues}
+        onAdopt={(suggestion) => {
+          handleTranslationChange(suggestion);
+          targetRef.current?.focus({ preventScroll: true });
+        }}
+      />
       <EditorPaneQaNotice issues={qaIssues} />
 
       {/* 状态栏 */}

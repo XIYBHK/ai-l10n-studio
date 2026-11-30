@@ -1,20 +1,25 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal, Input } from 'antd';
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { EditorPane } from '../../components/EditorPane';
 import { useTranslationStore } from '../../store/useTranslationStore';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import type { POEntry } from '../../types/tauri';
+import type { TermEntry } from '../../types/generated/TermEntry';
+
+const settings = vi.hoisted(() => ({ configured: false, terms: [] as TermEntry[] }));
 
 vi.mock('../../hooks/useConfig', () => ({
   useActiveAIConfig: () => ({
-    activeAIConfig: null,
+    activeAIConfig: settings.configured ? { model: 'test-model' } : null,
   }),
 }));
 
 vi.mock('../../hooks/useTermLibrary', () => ({
   useTermLibrary: () => ({
     refresh: vi.fn(),
+    termLibrary: { terms: settings.terms },
   }),
 }));
 
@@ -38,7 +43,166 @@ const createEntry = (overrides: Partial<POEntry> = {}): POEntry => ({
 
 describe('EditorPane', () => {
   beforeEach(() => {
+    settings.configured = false;
+    settings.terms = [];
     useTranslationStore.getState().reset();
+  });
+
+  it('shows a configuration hint and enables only generation for an empty draft', () => {
+    const entry = createEntry({ msgstr: '' });
+    useTranslationStore.getState().setEntries([entry]);
+    const pane = <EditorPane entry={entry} onConfirmEntries={vi.fn()} />;
+    const view = renderWithProviders(pane);
+    expect(screen.getByText('请先在 AI 设置中选择默认模型。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'AI 生成' })).toBeDisabled();
+
+    settings.configured = true;
+    view.rerender(<EditorPane entry={entry} onConfirmEntries={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'AI 生成' })).toBeEnabled();
+    for (const name of ['润色语气', '更简洁', '术语对齐']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+  });
+
+  it('sends the selected mode and QA details, then replaces only the draft after adoption', async () => {
+    settings.configured = true;
+    const entry = createEntry({
+      msgid: 'Open {name}',
+      msgctxt: 'menu.file',
+      comments: ['Use the imperative'],
+    });
+    const suggest = vi.fn().mockResolvedValue('Ouvrez {name}');
+    mockIPC((cmd, args) => (cmd === 'assist_single_entry' ? suggest(args) : null));
+    useTranslationStore.getState().setEntries([entry]);
+    const confirm = vi.fn();
+    renderWithProviders(<EditorPane entry={entry} onConfirmEntries={confirm} />);
+    const input = screen.getByDisplayValue(entry.msgstr);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '润色语气' }));
+    expect(suggest).toHaveBeenCalledWith({
+      request: expect.objectContaining({
+        mode: 'polish',
+        source: 'Open {name}',
+        currentTarget: entry.msgstr,
+        context: 'menu.file',
+        comment: 'Use the imperative',
+        targetLang: 'zh-CN',
+        qaIssues: [expect.stringContaining('{name}')],
+      }),
+    });
+    const card = await screen.findByRole('region', { name: 'AI 建议' });
+    expect(within(card).getByText('Ouvrez {name}')).toBeInTheDocument();
+    expect(input).toHaveValue(entry.msgstr);
+    expect(useTranslationStore.getState().drafts).toEqual({});
+
+    await user.click(within(card).getByRole('button', { name: '采纳替换' }));
+    expect(input).toHaveValue('Ouvrez {name}');
+    expect(input).toHaveFocus();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(useTranslationStore.getState().entries[0].msgstr).toBe(entry.msgstr);
+    expect(screen.queryByRole('region', { name: 'AI 建议' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the translation on failure or dismissal', async () => {
+    settings.configured = true;
+    const entry = createEntry();
+    const suggest = vi.fn().mockRejectedValueOnce('offline').mockResolvedValueOnce('Ouvrir');
+    mockIPC((cmd) => (cmd === 'assist_single_entry' ? suggest() : null));
+    useTranslationStore.getState().setEntries([entry]);
+    renderWithProviders(<EditorPane entry={entry} onConfirmEntries={vi.fn()} />);
+    const user = userEvent.setup();
+    const concise = screen.getByRole('button', { name: '更简洁' });
+    await user.click(concise);
+    expect(await screen.findByText('未能获取有效建议，请重试或检查 AI 设置。')).toBeInTheDocument();
+    await user.click(concise);
+    await user.click(await screen.findByRole('button', { name: '忽略' }));
+    expect(screen.getByDisplayValue(entry.msgstr)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'AI 建议' })).not.toBeInTheDocument();
+    expect(concise).toHaveFocus();
+  });
+
+  it('discards late suggestions after navigating or editing the request draft', async () => {
+    settings.configured = true;
+    const first = createEntry();
+    const second = createEntry({ msgid: 'Close project', line_start: 43 });
+    const navigated = Promise.withResolvers<string>();
+    const edited = Promise.withResolvers<string>();
+    const suggest = vi
+      .fn()
+      .mockReturnValueOnce(navigated.promise)
+      .mockReturnValueOnce(edited.promise);
+    mockIPC((cmd) => (cmd === 'assist_single_entry' ? suggest() : null));
+    useTranslationStore.getState().setEntries([first, second]);
+    const view = renderWithProviders(<EditorPane entry={first} onConfirmEntries={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'AI 生成' }));
+    expect(screen.getByText('正在生成建议…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '更简洁' })).toBeDisabled();
+    view.rerender(<EditorPane entry={second} onConfirmEntries={vi.fn()} />);
+    await act(async () => navigated.resolve('Suggestion for first entry'));
+    expect(screen.queryByRole('region', { name: 'AI 建议' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '术语对齐' }));
+    const input = screen.getByDisplayValue(second.msgstr);
+    await user.type(input, ' (draft)');
+    await act(async () => edited.resolve('Suggestion for old draft'));
+    expect(input).toHaveValue(second.msgstr + ' (draft)');
+    expect(screen.queryByRole('region', { name: 'AI 建议' })).not.toBeInTheDocument();
+  });
+
+  it('passes both plural source forms and matches, and adopts into only the active slot', async () => {
+    settings.configured = true;
+    settings.terms = [
+      ['One file', 'un fichier'],
+      ['files', 'fichiers'],
+    ].map(([source, user_translation]) => ({
+      source,
+      user_translation,
+      ai_translation: '',
+      context: null,
+      language: 'fr',
+      frequency: 1,
+      created_at: '',
+    }));
+    const source = createEntry({
+      msgid: 'One file',
+      msgid_plural: '%d files',
+      msgstr: '',
+      msgstr_plural: ['Un fichier', '%d fichiers'],
+    });
+    useTranslationStore.getState().setDocument(
+      {
+        header: null,
+        metadata: { Language: 'fr', 'Plural-Forms': 'nplurals=2; plural=n>1;' },
+        metadata_is_fuzzy: false,
+        entries: [source],
+      },
+      'plural.po'
+    );
+    const entry = useTranslationStore.getState().entries[0];
+    const suggest = vi.fn().mockResolvedValue('Un seul fichier');
+    mockIPC((cmd, args) => (cmd === 'assist_single_entry' ? suggest(args) : null));
+    renderWithProviders(<EditorPane entry={entry} onConfirmEntries={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '术语对齐' }));
+    expect(suggest).toHaveBeenCalledWith({
+      request: expect.objectContaining({
+        source: '%d files',
+        alternateSource: 'One file',
+        currentTarget: 'Un fichier',
+        targetLang: 'fr',
+        mode: 'align_terms',
+        matchedTerms: [
+          { source: 'One file', preferred: 'un fichier' },
+          { source: 'files', preferred: 'fichiers' },
+        ],
+      }),
+    });
+    await user.click(await screen.findByRole('button', { name: '采纳替换' }));
+    expect(screen.getByDisplayValue('Un seul fichier')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByText('复数形式 1'));
+    expect(screen.getByDisplayValue('%d fichiers')).toBeInTheDocument();
   });
 
   it('renders the current entry source and translation', () => {

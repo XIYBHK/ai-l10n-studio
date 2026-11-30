@@ -123,7 +123,21 @@
     "translationCompleted": "Translation Completed",
     "translationFailed": "Translation Failed",
     "pluralForm": "Plural form {{index}}",
-    "pluralRule": "Plural rule"
+    "pluralRule": "Plural rule",
+    "assist": {
+      "actions": "AI translation actions",
+      "generate": "AI Generate",
+      "polish": "Polish Tone",
+      "concise": "Make Concise",
+      "alignTerms": "Align Terms",
+      "noModel": "Select a default model in AI settings to get suggestions.",
+      "loading": "Preparing a suggestion…",
+      "failed": "Could not get a valid suggestion. Try again or check your AI settings.",
+      "current": "Current translation",
+      "suggestion": "AI suggestion",
+      "adopt": "Use Suggestion",
+      "ignore": "Ignore"
+    }
   },
   "aiWorkspace": {
     "configureService": "Translation service not configured",

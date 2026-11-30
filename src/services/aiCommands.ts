@@ -7,8 +7,15 @@ import type {
 } from '../types/aiProvider';
 import type { ModelInfo } from '../types/generated/ModelInfo';
 import type { ProviderInfo } from '../types/generated/ProviderInfo';
+import type { EntryAssistRequest } from '../types/generated/EntryAssistRequest';
 import { invoke } from './apiClient';
 import i18n from '../i18n/config';
+
+export const entryAssistCommands = {
+  suggest(request: EntryAssistRequest): Promise<string> {
+    return invoke<string>('assist_single_entry', { request }, { silent: true });
+  },
+};
 
 export const modelConfigurationCommands = {
   async get(): Promise<ModelConfiguration> {

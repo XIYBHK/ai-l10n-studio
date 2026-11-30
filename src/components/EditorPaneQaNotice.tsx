@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import type { QaIssue } from '../utils/qaChecker';
 import styles from './EditorPane.module.css';
 
-function issueDetails(issue: QaIssue, t: TFunction): string[] {
+export function issueDetails(issue: QaIssue, t: TFunction): string[] {
   if (issue.type === 'newline') {
     return issue.detail.map(({ part, source, target }) =>
       t(`qa.newlineDetail.${part}`, { source, target })

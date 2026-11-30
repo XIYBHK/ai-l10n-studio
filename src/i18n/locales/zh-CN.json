@@ -117,7 +117,21 @@
     "translationCompleted": "翻译完成",
     "translationFailed": "翻译失败",
     "pluralForm": "复数形式 {{index}}",
-    "pluralRule": "复数规则"
+    "pluralRule": "复数规则",
+    "assist": {
+      "actions": "AI 译文操作",
+      "generate": "AI 生成",
+      "polish": "润色语气",
+      "concise": "更简洁",
+      "alignTerms": "术语对齐",
+      "noModel": "请先在 AI 设置中选择默认模型。",
+      "loading": "正在生成建议…",
+      "failed": "未能获取有效建议，请重试或检查 AI 设置。",
+      "current": "当前译文",
+      "suggestion": "AI 建议",
+      "adopt": "采纳替换",
+      "ignore": "忽略"
+    }
   },
   "aiWorkspace": {
     "configureService": "尚未配置翻译服务",

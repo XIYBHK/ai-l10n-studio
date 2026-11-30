@@ -344,6 +344,56 @@ mod protocol_tests {
         }
     }
 
+    #[tokio::test]
+    async fn entry_assist_sends_plain_text_request_with_editor_context() {
+        use crate::services::entry_assist::{EntryAssistRequest, suggest_translation};
+        use crate::services::model_config::AIConfig;
+
+        let (base_url, server) =
+            mock(r#"{"choices":[{"message":{"content":"<b>打开 {name}</b>"}}]}"#);
+        let config = AIConfig {
+            base_url,
+            api: ModelApi::OpenaiCompletions,
+            api_key: "test-key".into(),
+            model: "selected-model".into(),
+            provider_id: "local".into(),
+            catalog_provider_id: None,
+            max_tokens: Some(300),
+            proxy: None,
+        };
+        let payload = serde_json::json!({
+            "source": "<b>Open {name}</b>", "currentTarget": "开启", "mode": "align_terms",
+            "context": "menu.file", "comment": "verb", "targetLang": "zh-CN",
+            "matchedTerms": [{"source": "Open", "preferred": "打开"}],
+            "qaIssues": ["Missing {name}"],
+        });
+        let request: EntryAssistRequest = serde_json::from_value(payload.clone()).unwrap();
+        let text = suggest_translation(config, 5, request).await.unwrap();
+        assert_eq!(text, "<b>打开 {name}</b>");
+        let wire = server.join().unwrap();
+        assert!(wire.starts_with("POST /chat/completions HTTP/1.1"));
+        assert!(wire.contains("authorization: Bearer test-key"));
+        let (_, body) = wire.split_once("\r\n\r\n").unwrap();
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["model"], "selected-model");
+        assert_eq!(body["max_tokens"], 300);
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("preferred terms") && system.contains("plain translated text"));
+        let user: serde_json::Value =
+            serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        for key in [
+            "source",
+            "currentTarget",
+            "context",
+            "comment",
+            "matchedTerms",
+            "qaIssues",
+        ] {
+            assert_eq!(user[key], payload[key], "{key}");
+        }
+        assert_eq!(user["targetLang"], "zh-Hans");
+    }
+
     #[test]
     fn empty_protocol_text_is_rejected_by_response_validation() {
         let empty = parse_api_response(

@@ -12,6 +12,7 @@ pub mod translation_task;
 
 // AI 和翻译相关
 pub mod ai;
+pub mod entry_assist;
 pub mod language_detector;
 pub mod placeholder_validator;
 pub mod prompt_builder;

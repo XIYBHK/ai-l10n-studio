@@ -79,6 +79,7 @@ pub fn run() {
             get_app_settings_path,
             // Contextual Refine (Phase 7)
             contextual_refine,
+            assist_single_entry,
             // 提示词日志
             get_prompt_logs,
             clear_prompt_logs,
