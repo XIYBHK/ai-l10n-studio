@@ -7,7 +7,7 @@ Tauri 2 + React 19 + TypeScript + Rust 桌面 PO 翻译工具。当前主编辑�
 - PO 是当前主编辑格式；JSON 仅用于检测和元信息，XLIFF/YAML 当前不支持翻译编辑。
 - AI 配置使用 `ConfigDraft` 事务模型，以稳定 `providerId` 管理多个模型，并单独选择 `defaultModel`。
 - `config.json` 保存公开配置，API key 按供应商 ID 写入同目录 `config.secrets.json`；查询仅返回 `hasApiKey` 状态。
-- 快速预设：DeepSeek、Qwen、Kimi、Zhipu、MiniMax、SiliconFlow。TOML 目录另含 OpenAI、Moonshot、DeepSeek、Gemini、MiniMax、Zhipu。Rust 请求层支持 OpenAI Completions、OpenAI Responses、Anthropic Messages；Gemini 使用 OpenAI 兼容接口。
+- Rust 内置 8 个供应商。DeepSeek、Qwen、Kimi、智谱、MiniMax、硅基流动可快速接入，OpenAI 和 Gemini 可从“添加内置供应商”进入。快速配置可填 Key 直接保存，也可在线发现模型后选择默认项。Rust 支持 OpenAI Completions、OpenAI Responses 和 Anthropic Messages，Gemini 使用 OpenAI 兼容接口。
 - 翻译记忆库和术语库按 `revision` 原子写入，冲突拒绝提交；记录按上下文和语言隔离，旧格式不自动迁移。
 - 新建目标语言文档会保留原文和上下文并清空译文，需另存为独立文件。
 - 插件自动升级依赖仍存在，但当前主流程未启用自动升级。
@@ -38,7 +38,7 @@ npm run tauri:build
 npm run tauri:portable
 ```
 
-便携包包含 exe、`_up_/plugins/` 和 `.config/PORTABLE`，不包含个人配置、翻译记忆库或 API key。
+便携 ZIP 只包含 `po-translator-gui.exe` 和新建的 `.config/PORTABLE` 标记。供应商目录编译在程序中，个人配置、翻译记忆库和密钥由便携数据目录管理。
 
 ## 文档入口
 
@@ -49,4 +49,4 @@ npm run tauri:portable
 - [颜色系统](./docs/COLOR_SYSTEM.md)
 - [错误目录](./docs/ERRORS.md)
 
-`src/` 是 React 前端，`src-tauri/src/` 是 Tauri 命令和 Rust 服务，`plugins/` 是随应用资源加载的 TOML 目录，`example-plugins/` 是配置示例，`e2e-tests/` 是基于 release exe 的桌面界面回归项目。当前架构与本轮复查见 [Architecture.md](docs/Architecture.md)、[ArchitectureReview.md](docs/ArchitectureReview.md) 和 [UIRuntimeAudit.md](docs/UIRuntimeAudit.md)。
+`src/` 是 React 前端，`src-tauri/src/` 是 Tauri 命令和 Rust 服务，`e2e-tests/` 是基于 release exe 的桌面界面回归项目。供应商预设以 [Rust 内置目录](src-tauri/src/services/ai/builtin_catalog.rs) 为准。当前架构见 [Architecture.md](docs/Architecture.md)，历史复查见 [ArchitectureReview.md](docs/ArchitectureReview.md) 和 [UIRuntimeAudit.md](docs/UIRuntimeAudit.md)。

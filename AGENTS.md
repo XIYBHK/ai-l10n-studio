@@ -6,21 +6,22 @@ Current reference: 2026-10-03. Architecture and interfaces follow the current so
 
 Tauri 2 desktop PO translator; React 19, TypeScript, Vite, Ant Design 6 and Rust 2024.
 
-| Work                                                 | Entry                                                        |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| Desktop startup / command registration               | src-tauri/src/lib.rs::run; main.rs only delegates            |
-| File lifecycle, save, translation, cancellation      | src/hooks/useTranslationFlow.ts                              |
-| Document and editor drafts / stale-result protection | src/store/useTranslationStore.ts                             |
-| Channel transport                                    | src/hooks/useChannelTranslation.ts; refs/callbacks only      |
-| Config access                                        | src/hooks/useConfig.ts; separate SWR subscriptions           |
-| Persistent backend settings                          | src-tauri/src/services/config_draft.rs; transaction only     |
-| AI request protocols                                 | src-tauri/src/services/ai_translator.rs + model_config.rs    |
-| Provider / price catalog                             | plugins/\*/plugin.toml; no dynamically compiled Rust plugins |
-| TM / terminology                                     | services/translation_memory.rs and term_library.rs           |
-| Theme runtime                                        | src/hooks/useTheme.ts::useThemeRuntime, once in AppShell     |
-| Design tokens                                        | src/index.css                                                |
-| Current documentation                                | docs/README.md, Architecture.md, API.md, DataContract.md     |
-| Historical evidence and plans                        | docs/archive/; not current instructions                      |
+| Work                                                 | Entry                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| Desktop startup / command registration               | src-tauri/src/lib.rs::run; main.rs only delegates           |
+| File lifecycle, save, translation, cancellation      | src/hooks/useTranslationFlow.ts                             |
+| Document and editor drafts / stale-result protection | src/store/useTranslationStore.ts                            |
+| Channel transport                                    | src/hooks/useChannelTranslation.ts; refs/callbacks only     |
+| Config access                                        | src/hooks/useConfig.ts; separate SWR subscriptions          |
+| Persistent backend settings                          | src-tauri/src/services/config_draft.rs; transaction only    |
+| AI request protocols                                 | src-tauri/src/services/provider_client.rs + model_config.rs |
+| Provider / price catalog                             | src-tauri/src/services/ai/builtin_catalog.rs                |
+| Online model discovery                               | src-tauri/src/services/ai/model_discovery.rs                |
+| TM / terminology                                     | services/translation_memory.rs and term_library.rs          |
+| Theme runtime                                        | src/hooks/useTheme.ts::useThemeRuntime, once in AppShell    |
+| Design tokens                                        | src/index.css                                               |
+| Current documentation                                | docs/README.md, Architecture.md, API.md, DataContract.md    |
+| Historical evidence and plans                        | docs/archive/; not current instructions                     |
 
 Read src/AGENTS.md and src-tauri/src/AGENTS.md for scoped conventions. CLAUDE.md is a compatibility pointer, not a second rule source.
 

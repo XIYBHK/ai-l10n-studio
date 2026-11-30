@@ -16,13 +16,15 @@ Current service responsibilities; historical plans are in docs/archive/.
 | file_format                       | Format detection and metadata; PO/JSON supported metadata         |
 | language_detector                 | Language definitions and detection                                |
 | prompt_logger                     | Bounded prompt/response debug history                             |
-| ai/                               | Pure TOML catalog, metadata registry and cost calculation         |
+| ai/builtin_catalog                | Bundled provider presets, model metadata and prices               |
+| ai/model_discovery                | Model listing, authentication, pagination and catalog enrichment  |
+| ai/provider, ai/cost_calculator   | Provider registry and estimated cost                              |
 
 ConfigDraft keeps one current state. transaction clones it, applies the closure, validates, persists and publishes; failed transactions retain live state.
 Theme/language and unused concurrency/auto-save settings are not backend configuration authorities.
 
 AIProvider borrows catalog metadata; ModelApi selects actual HTTP behavior. Never use Box::leak to return runtime strings.
-TOML is the only bundled model/price source. Explicit zero cache prices are meaningful; absent prices use the documented fallback.
+The Rust catalog is the bundled model and price source. Explicit zero cache prices are meaningful; absent prices use the documented fallback. Discovery supplements missing metadata for models returned by the endpoint.
 
 TM keys are JSON tuples of source/context/canonical target language. Exact phrase terms and summaries use matching scopes.
 AI output is not automatically learned. Confirmation commits to the latest library; manager replacement requires a matching revision.

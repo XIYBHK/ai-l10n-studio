@@ -20,6 +20,6 @@ npm run tauri:build
 npm run tauri:portable
 ```
 
-输出包含主 exe、`_up_/plugins/<provider>/plugin.toml` 和 `.config/PORTABLE`。仅收录当前运行时使用的 catalog，忽略增量构建目录残留的 Rust 源码和 DLL；不读取或打包已有个人配置和密钥。架构参数可传入 `node scripts/portable.js x86_64-pc-windows-msvc`。
+ZIP 只收录 `po-translator-gui.exe` 和新建的空文件 `.config/PORTABLE`。Rust 内置供应商目录随 exe 发布。架构参数可传入 `node scripts/portable.js x86_64-pc-windows-msvc`。
 
 脚本依赖以根目录 `package.json` 为准，当前便携打包使用 `adm-zip`。

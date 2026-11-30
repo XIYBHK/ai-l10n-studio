@@ -1,6 +1,6 @@
 # 架构概览
 
-核验日期：2026-10-05。本文描述当前工作树。历史方案见 [archive](archive/README.md)，架构收敛见 [ArchitectureReview.md](ArchitectureReview.md)，本轮交互与库逻辑复查见 [DetailAudit.md](DetailAudit.md)。
+本文描述当前工作树。历史方案见 [archive](archive/README.md)，阶段性架构和界面复查见 [ArchitectureReview.md](ArchitectureReview.md) 与 [DetailAudit.md](DetailAudit.md)。
 
 ## 入口与边界
 
@@ -39,8 +39,11 @@ flowchart LR
   Cmd --> AI[AITranslator]
   Cmd --> PO[POParser]
   Cmd --> Config[ConfigDraft transaction]
+  Cmd --> Discovery[Model discovery]
   AI --> Wire[ModelApi request / response parsing]
-  AI --> Catalog[TOML model metadata]
+  AI --> Catalog[Built-in Rust provider catalog]
+  Discovery --> Catalog
+  Discovery --> Models[Provider model endpoint]
   Cmd --> Libraries[TM / terms disk transactions]
 ```
 
@@ -48,30 +51,32 @@ flowchart LR
 
 ## 后端职责
 
-| 位置                                                | 职责                                                         |
-| --------------------------------------------------- | ------------------------------------------------------------ |
-| `commands/translator.rs`                            | PO 读写、翻译/优化 Channel、确认入库、术语操作、普通配置入口 |
-| `commands/ai_config.rs`                             | 供应商与默认模型事务、连接测试、模型发现、系统提示词         |
-| `commands/log.rs`                                   | 应用/前端日志读取与清理；清理 I/O 错误向上传播               |
-| `services/ai_translator.rs`                         | 记忆命中、去重、提示词、三协议请求、响应解析与 usage         |
-| `services/po_parser.rs`                             | rspolib 解析、保留 PO 字段、UTF-8 原子输出                   |
-| `services/config_draft.rs`                          | 配置加载、校验、版本与事务持久化                             |
-| `services/translation_memory.rs`、`term_library.rs` | 语言/上下文作用域与短时磁盘事务                              |
-| `services/ai/`                                      | TOML 目录、供应商元数据注册表、价格与成本计算                |
+| 位置                                                   | 职责                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------ |
+| `commands/translator.rs`                               | PO 读写、翻译/优化 Channel、确认入库、术语操作、普通配置入口       |
+| `commands/ai_config.rs`                                | 供应商与默认模型事务、连接测试、发现请求校验与凭据读取、系统提示词 |
+| `commands/log.rs`                                      | 应用/前端日志读取与清理；清理 I/O 错误向上传播                     |
+| `services/ai_translator.rs`                            | 记忆命中、去重、提示词、翻译编排与 usage                           |
+| `services/provider_client.rs`、`response_validator.rs` | 模型请求协议、重试、响应解析与译文校验                             |
+| `services/po_parser.rs`                                | rspolib 解析、保留 PO 字段、UTF-8 原子输出                         |
+| `services/config_draft.rs`                             | 配置加载、校验、版本与事务持久化                                   |
+| `services/translation_memory.rs`、`term_library.rs`    | 语言/上下文作用域与短时磁盘事务                                    |
+| `services/ai/builtin_catalog.rs`                       | 编译进程序的供应商预设、模型元数据和估价依据                       |
+| `services/ai/model_discovery.rs`                       | 本地目录回退、在线模型列表请求、认证、翻页及元数据补全             |
 
-请求协议是 `openai-completions`、`openai-responses`、`anthropic-messages`。供应商 trait 管理目录元数据，HTTP 执行由 `AITranslator` 按 `ModelApi` 选择；不会加载或编译插件中的 Rust 代码。
+请求协议是 `openai-completions`、`openai-responses`、`anthropic-messages`。`AIProvider` 提供目录元数据，`ModelApi` 选择 HTTP 协议。
 
-## 配置与插件
+## 配置、供应商目录与模型发现
 
 `ConfigDraft::transaction` 在一个写锁内克隆当前配置、执行修改、校验、持久化，再发布内存状态。所有配置命令使用此入口；失败不发布新状态。旧 `draft/apply/update` API 已移除。
 
 公开配置保存为 `config.json`，凭据保存为 `config.secrets.json` 并按稳定 provider ID 定位。查询仅提供 `hasApiKey`，不返回密钥。每个文件原子替换；配置写入失败时恢复原凭据文件。界面主题/语言的唯一持久化入口是 Tauri store，加载路径来自 `get_app_settings_path`。普通模式保留 AppData 路径；便携模式使用 exe 旁 `.config/com.potranslator.gui/app-settings.json`，与后端数据同样隔离。
 
-插件目录是 `plugins/*/plugin.toml`。debug 从源码目录加载，release 从 `resource_dir/_up_/plugins` 加载。六个内置 TOML 目录与六个快速预设是不同集合，分别维护；预设详情见 [ModelPresets.md](ModelPresets.md)。目录价目仅用于本地估算，不表示在线供应商实时价格。
+启动时 `utils/init.rs` 注册 [Rust 静态目录](../src-tauri/src/services/ai/builtin_catalog.rs)。开发版和发行版使用同一目录。设置页通过 `get_all_providers` 加载 8 个内置供应商，快速入口从同一结果中展示 6 个国产预设。预设详情见 [ModelPresets.md](ModelPresets.md)。
 
-快捷配置仍独立保存连接参数。运行时仅在官方端点、协议和精确模型 ID 均匹配且目录没有歧义时推断价格目录；第三方中转端点保持无价。当前没有接入 Pi SDK，TOML 目录仍是使用中的元数据和价格来源。
+已绑定目录且没有可用 Key 的档案从内置目录读取模型。绑定档案有 Key 时，通过 `discover_provider_models` 调用地址对应的 `GET /models`。自定义档案也走模型列表端点，可用于无 Key 的本地服务。服务按协议认证和翻页，仅补全远端已返回模型的缺失元数据。快速入口可直接保存目录默认模型，也可选用发现结果。
 
-目录只接受实际支持的配置字段，缓存价格缺失为 `None`，显式零价为 `Some(0)`。元数据方法借用配置字符串，不再泄漏永久字符串。移除未挂载的 providers/models 源码、旧目录翻译器和独立 file chunker；当前批次由 Channel 命令按配置分组，PO 解析仍完整读入文件。
+快速配置保存目录 ID 和连接参数。对于未绑定目录的档案，仅在 Base URL、协议和模型 ID 唯一匹配时推断目录。目录价目用于本地估算，未知价格请求单独计数。缓存价格缺失为 `None`，显式零价为 `Some(0)`。当前批次由 Channel 命令按配置分组，PO 解析仍完整读入文件。
 
 ## 文档与库的一致性
 
