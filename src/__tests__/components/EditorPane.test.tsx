@@ -91,7 +91,12 @@ describe('EditorPane', () => {
       }),
     });
     const card = await screen.findByRole('region', { name: 'AI 建议' });
-    expect(within(card).getByText('Ouvrez {name}')).toBeInTheDocument();
+    const currentLabel = within(card).getByText('当前译文');
+    const suggestedLabel = within(card).getByText('建议译文');
+    const suggestion = within(card).getByText('Ouvrez {name}');
+    expect(suggestion).toBeInTheDocument();
+    expect(currentLabel.nextElementSibling).toHaveTextContent(entry.msgstr);
+    expect(suggestedLabel.nextElementSibling).toBe(suggestion);
     expect(input).toHaveValue(entry.msgstr);
     expect(useTranslationStore.getState().drafts).toEqual({});
 

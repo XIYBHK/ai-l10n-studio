@@ -138,7 +138,10 @@ export function EditorAssist({
                 <p className={styles.assistText}>{currentTarget}</p>
               </div>
             )}
-            <p className={styles.assistText}>{visible.text}</p>
+            <div>
+              <div className={styles.assistHint}>{t('editor.assist.suggested')}</div>
+              <p className={styles.assistText}>{visible.text}</p>
+            </div>
           </div>
           <div className={styles.assistActions}>
             <Button

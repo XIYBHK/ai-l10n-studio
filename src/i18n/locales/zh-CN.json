@@ -145,6 +145,7 @@
       "loading": "正在生成建议…",
       "failed": "未能获取有效建议，请重试或检查 AI 设置。",
       "current": "当前译文",
+      "suggested": "建议译文",
       "suggestion": "AI 建议",
       "adopt": "采纳替换",
       "ignore": "忽略"
