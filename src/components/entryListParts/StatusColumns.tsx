@@ -63,6 +63,7 @@ export const StatusColumns = memo(function StatusColumns({
       <div className={styles.statusFilters}>
         <Segmented<ColumnType>
           block
+          shape="round"
           size="small"
           value={visible}
           onChange={setVisible}

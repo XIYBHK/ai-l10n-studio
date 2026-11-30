@@ -3,11 +3,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin: var(--space-3);
-  border: 1px solid var(--color-borderSecondary);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background: var(--color-bgSecondary);
+  margin: 0 var(--workspace-gap) var(--workspace-gap);
 }
 .fileBar {
   order: 1;
@@ -15,9 +11,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border-top: 1px solid var(--color-borderSecondary);
-  background: var(--color-bgSecondary);
+  min-height: 30px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-2);
   color: var(--color-textSecondary);
   font-size: var(--font-size-xs);
 }
@@ -26,6 +22,7 @@
   min-width: 0;
 }
 .fileInfo {
+  overflow: hidden;
   white-space: nowrap;
 }
 .fileIcon {
@@ -58,23 +55,46 @@
   max-width: 40%;
   flex-shrink: 0;
   position: relative;
+  border-radius: var(--radius-dialog);
 }
 .editor {
   min-width: 0;
   flex: 1;
-  padding: var(--space-3);
+  margin-inline-start: var(--workspace-gap);
 }
 .assistant {
-  width: 288px;
+  width: 0;
   flex-shrink: 0;
   min-height: 0;
-  overflow: auto;
-  background: var(--color-bgSecondary);
+  overflow: clip;
+  visibility: hidden;
+  transition:
+    width var(--duration-slow) var(--ease-spring),
+    margin-inline-start var(--duration-slow) var(--ease-spring),
+    visibility 0s var(--duration-slow);
 }
-.assistantToggle {
-  display: none;
+.assistant[data-open='true'] {
+  width: var(--assistant-width);
+  margin-inline-start: var(--workspace-gap);
+  visibility: visible;
+  transition-delay: 0s;
+}
+.assistantToggle:global(.ant-btn) {
   flex-shrink: 0;
+  height: var(--control-height-sm);
   margin-left: auto;
+  border-radius: var(--radius-full);
+  border-color: var(--glass-border);
+  background: var(--bezel-bg);
+  color: var(--color-textPrimary);
+  box-shadow: var(--shadow-bezel);
+}
+.assistantToggle:global(.ant-btn):hover {
+  background: var(--bezel-bg-hover);
+}
+.assistantToggle[aria-expanded='true']:global(.ant-btn) {
+  background: var(--color-selectedBg);
+  color: var(--color-textPrimary);
 }
 .resizeHandle {
   position: absolute;
@@ -92,26 +112,22 @@
 }
 @media (max-width: 1180px) {
   .assistant {
-    display: none;
-  }
-  .assistantToggle {
-    display: inline-flex;
+    transition: none;
   }
 }
 @media (max-width: 700px) {
-  .workspace {
-    margin: 0 6px 6px;
-  }
   .entries {
     min-width: 200px;
     max-width: 38%;
   }
-  .editor {
-    padding: var(--space-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant {
+    transition: none;
   }
 }
 .reviewCount {
-  color: var(--color-brandPrimary);
+  color: var(--color-textSecondary);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }

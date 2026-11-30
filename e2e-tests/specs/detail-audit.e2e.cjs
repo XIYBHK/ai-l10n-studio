@@ -414,6 +414,7 @@ describe('Local translation detail audit', () => {
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     await drawer.waitForDisplayed({ reverse: true });
     await browser.setWindowSize(1440, 960);
+    await toggle.click();
     await browser.$('button=暂不入库').click();
   });
 

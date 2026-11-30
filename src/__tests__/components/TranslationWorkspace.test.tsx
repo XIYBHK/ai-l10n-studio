@@ -158,6 +158,7 @@ describe('TranslationWorkspace', () => {
   });
 
   it('renders the list, editor, AI panel, and file info together', async () => {
+    const user = userEvent.setup();
     const filePath = 'C:\\projects\\messages.po';
     const document = {
       header: null,
@@ -174,7 +175,14 @@ describe('TranslationWorkspace', () => {
     expect(screen.queryByText('Save file')).not.toBeInTheDocument();
     expect(screen.getAllByText('Open project')).toHaveLength(2);
     expect(screen.getByDisplayValue('Ouvrir le projet')).toBeInTheDocument();
+    const assistant = screen.getByRole('button', { name: '翻译助手' });
+    expect(assistant).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'AI workspace' })).not.toBeInTheDocument();
+    await user.click(assistant);
     expect(await screen.findByRole('complementary', { name: 'AI workspace' })).toBeInTheDocument();
+    expect(assistant).toHaveAttribute('aria-expanded', 'true');
+    await user.click(assistant);
+    expect(assistant).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('heading', { name: 'messages.po' })).toBeInTheDocument();
     expect(screen.getByText('共 3 条条目').closest('.ant-space')).toHaveTextContent(
       /messages\.po\s*·\s*PO\s*·\s*共 3 条条目/
@@ -211,9 +219,20 @@ describe('TranslationWorkspace', () => {
 
     expect(props.onConfirmEntries).toHaveBeenCalledWith([2]);
 
+    await user.click(screen.getByRole('button', { name: '翻译助手' }));
     const aiPanel = await screen.findByRole('complementary', { name: 'AI workspace' });
     await user.click(within(aiPanel).getByRole('button', { name: 'Reset stats' }));
 
     expect(props.onResetStats).toHaveBeenCalled();
+  });
+
+  it('opens the inspector when a translation starts', async () => {
+    renderWorkspace({ isTranslating: true, progress: 25 });
+
+    expect(screen.getByRole('button', { name: '翻译助手' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(await screen.findByRole('complementary', { name: 'AI workspace' })).toBeInTheDocument();
   });
 });

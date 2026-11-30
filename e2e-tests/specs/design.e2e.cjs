@@ -254,7 +254,12 @@ describe('Frontend design release regressions', () => {
     );
     assert.equal(error, null);
     await browser.$('textarea[aria-label="译文编辑"]').waitForDisplayed();
+    const inspectorToggle = await browser.$('button[aria-controls="workspace-assistant"]');
+    assert.equal(await inspectorToggle.getAttribute('aria-expanded'), 'false');
+    await inspectorToggle.click();
     await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed();
+    await inspectorToggle.click();
+    await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed({ reverse: true });
     await capture('editor-light');
     const textStyles = await browser.execute(() => ({
       font: getComputedStyle(document.querySelector('#main-editor')).fontFamily,
@@ -377,7 +382,11 @@ describe('Frontend design release regressions', () => {
     assert.equal(await editor.getValue(), draft, 'Library dismissal must preserve the PO draft');
     await browser.$('button[aria-label="' + en.workspace.editor.cancelEdit + '"]').click();
     await browser.setWindowSize(1400, 850);
+    const inspectorToggle = await browser.$('button[aria-controls="workspace-assistant"]');
+    await inspectorToggle.click();
     await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed();
+    await inspectorToggle.click();
+    await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed({ reverse: true });
     await capture('editor-en-light');
     await setTheme('dark');
     await capture('editor-en-dark');

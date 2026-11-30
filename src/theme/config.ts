@@ -25,7 +25,7 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
       mode === 'dark'
         ? (seed) => ({
             ...theme.darkAlgorithm(seed),
-            // Keep the ivory fill after Ant Design generates its dark palette.
+            // Preserve the system accent after Ant Design generates its dark palette.
             colorPrimary: seed.colorPrimary,
           })
         : theme.defaultAlgorithm,
@@ -69,6 +69,8 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
     components: {
       Button: {
         primaryColor: color('onBrand'),
+        colorPrimaryHover: color('brandButtonHover'),
+        colorPrimaryActive: color('brandPrimary'),
         primaryShadow: 'none',
         defaultShadow: 'none',
         defaultBg: color('bgPrimary'),

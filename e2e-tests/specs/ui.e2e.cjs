@@ -296,9 +296,10 @@ describe('Production desktop UI', () => {
         );
     }, process.env.TAURI_E2E_PO_PATH);
     assert.equal(error, null);
-    await browser.$('[data-testid="open-memory-manager"]').waitForExist();
     const assistant = await browser.$('button[aria-controls="workspace-assistant"]');
-    if (await assistant.isDisplayed()) await assistant.click();
+    await assistant.waitForDisplayed();
+    if ((await assistant.getAttribute('aria-expanded')) !== 'true') await assistant.click();
+    await browser.$('[data-testid="open-memory-manager"]').waitForExist();
     await browser.$('[data-testid="open-memory-manager"]').waitForDisplayed();
     for (const entry of ['open-memory-manager', 'open-term-manager']) {
       await browser.$(`[data-testid="${entry}"]`).click();

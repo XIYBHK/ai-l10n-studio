@@ -58,14 +58,22 @@ export function TranslationWorkspace({
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [compactAssistant, setCompactAssistant] = useState(() => window.innerWidth <= 1180);
   const panelsRef = useRef<HTMLDivElement>(null);
+  const assistantToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1180px)');
     setCompactAssistant(media.matches);
-    const update = (event: MediaQueryListEvent) => setCompactAssistant(event.matches);
+    const update = (event: MediaQueryListEvent) => {
+      setCompactAssistant(event.matches);
+      setAssistantOpen(false);
+    };
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+
+  useEffect(() => {
+    if (isTranslating) setAssistantOpen(true);
+  }, [isTranslating]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -98,11 +106,12 @@ export function TranslationWorkspace({
       </a>
       <FileInfoBar filePath={currentFilePath} dirty={dirty}>
         <Button
+          ref={assistantToggleRef}
           className={styles.assistantToggle}
           size="small"
-          icon={<RobotOutlined />}
+          icon={<RobotOutlined aria-hidden="true" />}
           onClick={() => setAssistantOpen((value) => !value)}
-          aria-expanded={compactAssistant && assistantOpen}
+          aria-expanded={assistantOpen}
           aria-controls="workspace-assistant"
         >
           {t('aiWorkspace.title')}
@@ -114,7 +123,7 @@ export function TranslationWorkspace({
         </Button>
       </FileInfoBar>
       <div className={styles.panels} ref={panelsRef}>
-        <div className={styles.entries} style={{ width: leftWidth }}>
+        <div className={`glass-surface ${styles.entries}`} style={{ width: leftWidth }}>
           <EntryList
             entries={entries}
             currentEntry={currentEntry}
@@ -159,20 +168,28 @@ export function TranslationWorkspace({
             )}
           />
         </main>
-        <aside className={styles.assistant}>
+        <div
+          className={styles.assistant}
+          data-open={!compactAssistant && assistantOpen}
+          inert={!compactAssistant && !assistantOpen}
+          aria-hidden={!compactAssistant && !assistantOpen}
+        >
           <Suspense fallback={null}>
             <AIWorkspace
               isTranslating={isTranslating}
               onResetStats={onResetStats}
               compact={compactAssistant}
               open={assistantOpen}
-              onClose={() => setAssistantOpen(false)}
+              onClose={() => {
+                assistantToggleRef.current?.focus();
+                setAssistantOpen(false);
+              }}
               memoryCandidates={memoryCandidates}
               onConfirmMemoryCandidates={onConfirmMemoryCandidates}
               onDismissMemoryCandidates={onDismissMemoryCandidates}
             />
           </Suspense>
-        </aside>
+        </div>
       </div>
     </section>
   );

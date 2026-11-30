@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useState, type KeyboardEvent } from 'react';
 import { Drawer, Tag } from 'antd';
 import {
   ArrowRightOutlined,
@@ -91,6 +91,18 @@ export const AIWorkspace = memo(function AIWorkspace({
   const handleReset = () => {
     resetCumulativeStats();
     onResetStats?.();
+  };
+  const handleEscape = (event: KeyboardEvent) => {
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      !event.nativeEvent.isComposing &&
+      event.target instanceof Node &&
+      event.currentTarget.contains(event.target)
+    ) {
+      event.stopPropagation();
+      onClose?.();
+    }
   };
   const heading = (
     <div className={styles.heading}>
@@ -196,19 +208,9 @@ export const AIWorkspace = memo(function AIWorkspace({
           autoFocus={false}
           focusable={{ trap: false, focusTriggerAfterClose: false }}
           keyboard={false}
-          onKeyDown={(event) => {
-            if (
-              event.key === 'Escape' &&
-              !event.defaultPrevented &&
-              !event.nativeEvent.isComposing &&
-              event.target instanceof Node &&
-              event.currentTarget.contains(event.target)
-            ) {
-              event.stopPropagation();
-              onClose?.();
-            }
-          }}
-          size={320}
+          onKeyDown={handleEscape}
+          size="min(320px, calc(100vw - 20px))"
+          classNames={{ wrapper: styles.drawerWrapper, section: styles.drawerGlass }}
           styles={{ body: { padding: 0 } }}
         >
           <div id="workspace-assistant" className={styles.drawerContent}>
@@ -216,7 +218,11 @@ export const AIWorkspace = memo(function AIWorkspace({
           </div>
         </Drawer>
       ) : (
-        <div id="workspace-assistant" className={styles.inlineContent}>
+        <div
+          id="workspace-assistant"
+          className={`glass-surface ${styles.inlineContent}`}
+          onKeyDown={handleEscape}
+        >
           {content}
         </div>
       )}
