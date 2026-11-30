@@ -3,16 +3,18 @@ import { GlobalOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../../types/tauri';
 import { useSourceLanguage } from '../../store';
+import { EditorTermText, type EditorTermTextProps } from './EditorTermText';
 import styles from '../EditorPane.module.css';
 
 interface SourceSectionProps {
   entry: POEntry;
+  terms: EditorTermTextProps;
 }
 
 /**
  * 源码展示区域组件
  */
-export const SourceSection: React.FC<SourceSectionProps> = ({ entry }) => {
+export const SourceSection: React.FC<SourceSectionProps> = ({ entry, terms }) => {
   const { t } = useTranslation();
   const sourceLanguage = useSourceLanguage();
   const hasContext = entry.msgctxt || (entry.comments && entry.comments.length > 0);
@@ -31,13 +33,13 @@ export const SourceSection: React.FC<SourceSectionProps> = ({ entry }) => {
       <div className={styles.sourceContent}>
         <div
           className={styles.sourceText}
-          role="textbox"
+          role={terms.matches.length ? 'group' : 'textbox'}
           aria-label={t('workspace.editor.sourceContent')}
-          aria-readonly="true"
+          aria-readonly={terms.matches.length ? undefined : true}
           tabIndex={0}
         >
           {entry.msgid ? (
-            entry.msgid
+            <EditorTermText text={entry.msgid} {...terms} />
           ) : (
             <span className={styles.emptyText}>{t('workspace.editor.empty')}</span>
           )}

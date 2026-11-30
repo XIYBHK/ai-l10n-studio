@@ -1,6 +1,7 @@
 import React from 'react';
 import { TranslationOutlined } from '@ant-design/icons';
 import { Input, Badge } from 'antd';
+import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { useTranslation } from 'react-i18next';
 import { CSS_COLORS } from '../../hooks/useCssColors';
 import { POEntry } from '../../types/tauri';
@@ -37,6 +38,8 @@ interface TargetSectionProps {
   onTranslationChange: (value: string) => void;
   hasUnsavedChanges: boolean;
   saveStatusId?: string;
+  textareaRef: React.Ref<TextAreaRef>;
+  onSelectionChange: (textarea: HTMLTextAreaElement) => void;
 }
 
 /**
@@ -48,6 +51,8 @@ export const TargetSection: React.FC<TargetSectionProps> = ({
   onTranslationChange,
   hasUnsavedChanges,
   saveStatusId,
+  textareaRef,
+  onSelectionChange,
 }) => {
   const { t } = useTranslation();
   const targetLanguage = useTargetLanguage();
@@ -79,8 +84,12 @@ export const TargetSection: React.FC<TargetSectionProps> = ({
       </h3>
       <div className={styles.targetContentContainer}>
         <TextArea
+          ref={textareaRef}
           value={translation}
           onChange={(e) => onTranslationChange(e.target.value)}
+          onFocus={(event) => onSelectionChange(event.currentTarget)}
+          onSelect={(event) => onSelectionChange(event.currentTarget)}
+          onBlur={(event) => onSelectionChange(event.currentTarget)}
           placeholder={t('workspace.editor.translationPlaceholder')}
           className={`${styles.textArea} ${hasUnsavedChanges ? styles.unsaved : ''}`}
           aria-label={t('workspace.editor.translationEditor')}

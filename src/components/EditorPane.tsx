@@ -13,6 +13,8 @@ import { pluralCount } from '../utils/poDocument';
 import { checkPluralTranslationQa, checkTranslationQa } from '../utils/qaChecker';
 import { EditorToolbar } from './editor/EditorToolbar';
 import { SourceSection } from './editor/SourceSection';
+import { EditorTermText } from './editor/EditorTermText';
+import { useEditorTerms } from './editor/useEditorTerms';
 import { TargetSection } from './editor/TargetSection';
 import { StatusBar } from './editor/StatusBar';
 import { EditorPaneQaNotice } from './EditorPaneQaNotice';
@@ -64,6 +66,15 @@ export const EditorPane = memo(function EditorPane({
     hasUnsavedChanges,
     cancel,
   } = useEditorState(entryIndex, entry?.msgid_plural ? pluralIndex : null, savedTranslation);
+  const editorKey = `${identity}:${pluralIndex}`;
+  const { matches, targetRef, rememberSelection, getCorrection, applyCorrection } = useEditorTerms({
+    entry,
+    editorKey,
+    metadata: document?.metadata,
+    pluralIndex,
+    translation,
+    onChange: handleTranslationChange,
+  });
   const [saving, setSaving] = useState(false);
   const canConfirm = hasUnsavedChanges || (!!translation.trim() && !!entry?.needsReview);
   const source = entry?.msgid ?? '';
@@ -222,14 +233,26 @@ export const EditorPane = memo(function EditorPane({
               {t('editor.pluralRule')}: {document?.metadata['Plural-Forms'] ?? ''}
             </span>
           </div>
-          <div className={styles.pluralSource}>{entry.msgid_plural}</div>
+          <div className={styles.pluralSource}>
+            <EditorTermText
+              key={editorKey}
+              text={entry.msgid_plural}
+              matches={matches.plural}
+              getCorrection={getCorrection}
+              applyCorrection={applyCorrection}
+            />
+          </div>
         </div>
       )}
 
       {/* 双栏编辑区域 */}
       <div className={styles.splitView} role="form" aria-label={t('workspace.editor.form')}>
         {/* 原文区域 */}
-        <SourceSection entry={entry} />
+        <SourceSection
+          key={editorKey}
+          entry={entry}
+          terms={{ matches: matches.singular, getCorrection, applyCorrection }}
+        />
 
         {/* 译文区域 */}
         <TargetSection
@@ -238,6 +261,8 @@ export const EditorPane = memo(function EditorPane({
           onTranslationChange={handleTranslationChange}
           hasUnsavedChanges={hasUnsavedChanges}
           saveStatusId={saveStatusId}
+          textareaRef={targetRef}
+          onSelectionChange={rememberSelection}
         />
       </div>
 

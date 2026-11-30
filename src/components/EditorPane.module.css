@@ -159,6 +159,55 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.termMatch {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: underline dashed var(--color-statusNeedsReview);
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+.termMatch[data-aligned='true'] {
+  text-decoration-color: var(--color-statusTranslated);
+}
+.termMatch:is(:hover, [aria-expanded='true']) {
+  background: var(--color-selectedBg);
+}
+.termCard {
+  max-width: min(300px, calc(100vw - 48px));
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
+.termCardHeader,
+.termCardActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.termCardActions {
+  margin-top: var(--space-3);
+}
+.termCardActions :global(.ant-btn) {
+  height: auto;
+  min-height: var(--control-height-sm);
+  white-space: normal;
+}
+.termAligned {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-sourceTmBg);
+  color: var(--color-sourceTmColor);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
 .emptyText {
   color: var(--color-textTertiary);
 }

@@ -4,6 +4,16 @@
     "nameShort": "AI L10n",
     "title": "PO Translator"
   },
+  "editorTerms": {
+    "cardLabel": "Terminology suggestion",
+    "inspect": "Inspect term: {{source}}",
+    "aligned": "Aligned",
+    "replaceOriginal": "Replace with “{{term}}”",
+    "replaceSelection": "Replace selection",
+    "insert": "Insert at cursor",
+    "copy": "Copy",
+    "copied": "Term copied"
+  },
   "qa": {
     "title": "Translation quality checks",
     "placeholder": "Placeholder mismatch",

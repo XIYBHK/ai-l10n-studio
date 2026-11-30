@@ -4,6 +4,16 @@
     "nameShort": "AI L10n",
     "title": "PO 翻译工具"
   },
+  "editorTerms": {
+    "cardLabel": "术语建议",
+    "inspect": "查看术语「{{source}}」",
+    "aligned": "已对齐",
+    "replaceOriginal": "替换为「{{term}}」",
+    "replaceSelection": "替换选中",
+    "insert": "插入光标处",
+    "copy": "复制",
+    "copied": "已复制术语"
+  },
   "qa": {
     "title": "译文质量检查",
     "placeholder": "占位符不一致",
