@@ -21,21 +21,30 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
   const color = (name: string) => token(`color-${name}`);
   const controlRadius = Number.parseFloat(token('radius-base'));
   return {
-    algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    algorithm:
+      mode === 'dark'
+        ? (seed) => ({
+            ...theme.darkAlgorithm(seed),
+            // Keep the ivory fill after Ant Design generates its dark palette.
+            colorPrimary: seed.colorPrimary,
+          })
+        : theme.defaultAlgorithm,
     token: {
       colorPrimary: color('brandPrimary'),
+      colorPrimaryHover: color('brandHover'),
+      colorPrimaryActive: color('brandActive'),
       colorSuccess: color('statusTranslated'),
       colorWarning: color('warning'),
       colorError: color('error'),
       colorInfo: color('brandSecondary'),
       colorBgBase: color('bgSecondary'),
       colorBgContainer: color('bgPrimary'),
-      colorBgElevated: color('bgPrimary'),
+      colorBgElevated: color('bgElevated'),
       colorBgLayout: color('bgSecondary'),
       colorText: color('textPrimary'),
       colorTextSecondary: color('textSecondary'),
       colorTextTertiary: color('textTertiary'),
-      colorTextDisabled: color('textDisabled'),
+      colorTextDisabled: color('textMuted'),
       colorTextPlaceholder: color('textTertiary'),
       colorBorder: color('borderPrimary'),
       colorBorderSecondary: color('borderSecondary'),
@@ -84,8 +93,8 @@ function createTheme(mode: 'light' | 'dark'): ThemeConfig {
         headerColor: color('textSecondary'),
         rowHoverBg: color('hoverBg'),
       },
-      Modal: { contentBg: color('bgPrimary'), headerBg: color('bgPrimary') },
-      Drawer: { colorBgElevated: color('bgPrimary') },
+      Modal: { contentBg: color('bgElevated'), headerBg: color('bgElevated') },
+      Drawer: { colorBgElevated: color('bgElevated') },
       Layout: { headerBg: color('bgSecondary'), bodyBg: color('bgSecondary') },
     },
   };

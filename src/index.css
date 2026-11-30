@@ -27,19 +27,21 @@
      优化：使用 CSS 变量替代 Hook，避免每次渲染创建对象
      ============================================ */
   --color-bgPrimary: #ffffff;
-  --color-bgSecondary: #f7f8f9;
-  --color-bgTertiary: #eef0f2;
-  --color-textPrimary: #20282e;
-  --color-textSecondary: #4c5963;
-  --color-textTertiary: #63717b;
-  --color-textDisabled: #8995a3;
-  --color-borderPrimary: #e5e7eb;
-  --color-borderSecondary: rgba(15, 23, 42, 0.08);
+  --color-bgSecondary: #f5f4f0;
+  --color-bgTertiary: #ebe9e3;
+  --color-bgElevated: #ffffff;
+  --color-textPrimary: #1c1917;
+  --color-textSecondary: #57534e;
+  --color-textTertiary: #6f6861;
+  --color-textMuted: #a8a29e;
+  --color-textDisabled: #716a63;
+  --color-borderPrimary: rgba(28, 25, 23, 0.14);
+  --color-borderSecondary: rgba(28, 25, 23, 0.08);
 
   /* 状态颜色 */
-  --color-statusUntranslated: #475569;
-  --color-statusNeedsReview: #92400e;
-  --color-statusTranslated: #047857;
+  --color-statusUntranslated: #57534e;
+  --color-statusNeedsReview: #b45309;
+  --color-statusTranslated: #15803d;
 
   /* 警示色（警告 / 错误） */
   --color-warning: #92400e;
@@ -48,17 +50,20 @@
   --color-errorBg: #fff0f1;
 
   /* 高亮闪烁（使用品牌次要色） */
-  --color-flashGlow: rgba(15, 118, 110, 0.24);
-  --color-flashGlowSoft: rgba(15, 118, 110, 0.12);
+  --color-flashGlow: rgba(28, 25, 23, 0.24);
+  --color-flashGlowSoft: rgba(28, 25, 23, 0.12);
 
   /* 交互状态 */
-  --color-selectedBg: #e9f4f0;
-  --color-hoverBg: #f2f5f4;
-  --color-activeBg: #d9ece5;
-  --color-selectedBorder: #166d64;
+  --color-selectedBg: #eeeae4;
+  --color-selectionSurface: #ffffff;
+  --color-hoverBg: #eeece7;
+  --color-activeBg: #e7e4dd;
+  --color-selectedBorder: #57534e;
 
   /* 品牌色 */
-  --color-brandPrimary: #166d64;
+  --color-brandPrimary: #1c1917;
+  --color-brandHover: #292524;
+  --color-brandActive: #0c0a09;
   --color-brandSecondary: #0369a1;
 
   /* 翻译来源标识 */
@@ -70,7 +75,7 @@
   --color-sourceAiColor: #92400e;
 
   /* 遮罩层 */
-  --color-overlayBg: rgba(15, 23, 32, 0.45);
+  --color-overlayBg: rgba(28, 25, 23, 0.45);
   --color-overlayText: #ffffff;
   --color-onBrand: #ffffff;
   --color-onError: #ffffff;
@@ -86,6 +91,7 @@
   --font-size-sm: 13px; /* 正文、按钮 */
   --font-size-base: 14px; /* 列表标题、菜单 */
   --font-size-md: 15px; /* 编辑器正文 */
+  --font-size-paper: 16px;
   --font-size-lg: 18px; /* 小标题 */
   --font-size-xl: 22px; /* 标题 */
   --font-size-2xl: 28px; /* Logo */
@@ -113,17 +119,23 @@
   --radius-base: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
+  --radius-paper: 12px;
+  --radius-dialog: 14px;
   --radius-xl: 16px;
   --radius-full: 9999px;
 
   /* ============================================
      设计系统规范 - 阴影
      ============================================ */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-base: 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
-  --shadow-focus: 0 0 0 2px rgba(15, 118, 110, 0.15);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-base: 0 2px 6px rgba(28, 25, 23, 0.04);
+  --shadow-md: 0 6px 20px rgba(28, 25, 23, 0.08);
+  --shadow-lg: 0 12px 32px rgba(28, 25, 23, 0.12);
+  --shadow-focus: 0 0 0 2px rgba(28, 25, 23, 0.15);
+  --shadow-paper: 0 1px 3px rgba(28, 25, 23, 0.04), 0 10px 30px rgba(28, 25, 23, 0.04);
+  --shadow-selection: 0 1px 3px rgba(28, 25, 23, 0.08);
+  --shadow-dialog: 0 18px 54px rgba(28, 25, 23, 0.19), 0 4px 14px rgba(28, 25, 23, 0.07);
+  --blur-dialog: 4px;
 
   /* ============================================
      设计系统规范 - 过渡动画
@@ -141,20 +153,22 @@
    ============================================ */
 [data-theme='dark'] {
   color-scheme: dark;
-  --color-bgPrimary: #1b2227;
-  --color-bgSecondary: #141a1e;
-  --color-bgTertiary: #252e34;
-  --color-textPrimary: #e8eef3;
-  --color-textSecondary: #bcc9d5;
-  --color-textTertiary: #97a9bb;
-  --color-textDisabled: #687e90;
+  --color-bgPrimary: #18181b;
+  --color-bgSecondary: #111113;
+  --color-bgTertiary: #27272b;
+  --color-bgElevated: #202024;
+  --color-textPrimary: #f4f4f5;
+  --color-textSecondary: #c2bfc1;
+  --color-textTertiary: #a9a5a7;
+  --color-textMuted: #71717a;
+  --color-textDisabled: #92929c;
   --color-borderPrimary: rgba(255, 255, 255, 0.14);
   --color-borderSecondary: rgba(255, 255, 255, 0.08);
 
   /* 状态颜色 - 暗色模式更亮 */
-  --color-statusUntranslated: #b2c2d1;
-  --color-statusNeedsReview: #f5c47a;
-  --color-statusTranslated: #6ee7b7;
+  --color-statusUntranslated: #c2bfc1;
+  --color-statusNeedsReview: #fbbf24;
+  --color-statusTranslated: #4ade80;
 
   /* 警示色（暗色模式） */
   --color-warning: #f5c47a;
@@ -163,17 +177,20 @@
   --color-errorBg: #38252d;
 
   /* 高亮闪烁（暗色模式增强） */
-  --color-flashGlow: rgba(94, 234, 212, 0.24);
-  --color-flashGlowSoft: rgba(94, 234, 212, 0.12);
+  --color-flashGlow: rgba(244, 244, 245, 0.24);
+  --color-flashGlowSoft: rgba(244, 244, 245, 0.12);
 
   /* 交互状态 - 暗色模式降低透明度 */
-  --color-selectedBg: #203b3d;
-  --color-hoverBg: #202d38;
-  --color-activeBg: #27494a;
-  --color-selectedBorder: #5eead4;
+  --color-selectedBg: #2d2d32;
+  --color-selectionSurface: #232328;
+  --color-hoverBg: #212125;
+  --color-activeBg: #303037;
+  --color-selectedBorder: #a9a5a7;
 
   /* 深色面板上的操作强调色 */
-  --color-brandPrimary: #7edac4;
+  --color-brandPrimary: #f4f4f5;
+  --color-brandHover: #e4e4e7;
+  --color-brandActive: #d4d4d8;
   --color-brandSecondary: #7dd3fc;
 
   /* 翻译来源标识 - 暗色模式使用更高对比度 */
@@ -185,15 +202,18 @@
   --color-sourceAiColor: #f5c47a;
 
   /* 遮罩层 */
-  --color-overlayBg: rgba(5, 10, 15, 0.65);
-  --color-overlayText: #e8eef3;
-  --color-onBrand: #102b28;
+  --color-overlayBg: rgba(0, 0, 0, 0.6);
+  --color-overlayText: #f4f4f5;
+  --color-onBrand: #111113;
   --color-onError: #38252d;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --shadow-base: 0 2px 6px rgba(0, 0, 0, 0.12);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.18);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.24);
-  --shadow-focus: 0 0 0 2px rgba(94, 234, 212, 0.18);
+  --shadow-focus: 0 0 0 2px rgba(244, 244, 245, 0.18);
+  --shadow-paper: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px rgba(0, 0, 0, 0.22);
+  --shadow-selection: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-dialog: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 64px rgba(0, 0, 0, 0.58);
 }
 
 /* 移除固定的链接颜色，由 Ant Design 主题控制 */

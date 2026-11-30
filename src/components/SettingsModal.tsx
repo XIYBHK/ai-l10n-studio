@@ -86,6 +86,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
 
   return (
     <Modal
+      rootClassName="settings-modal"
       title={
         <div>
           <div>{t('settings.title')}</div>

@@ -1,13 +1,18 @@
-.emptyContainer {
+.emptyContainer,
+.container {
   height: 100%;
+  background: var(--color-bgPrimary);
+  border-radius: var(--radius-paper);
+  box-shadow: var(--shadow-paper);
+}
+.emptyContainer {
   display: grid;
   place-content: center;
-  background: var(--color-bgPrimary);
   color: var(--color-textTertiary);
   padding: var(--space-6);
 }
 .container {
-  height: 100%;
+  --editor-gutter: var(--space-6);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -91,12 +96,24 @@
   display: flex;
   flex-direction: column;
 }
+.targetArea::before {
+  content: '';
+  flex-shrink: 0;
+  margin-inline: var(--editor-gutter);
+  border-top: 1px solid var(--color-borderSecondary);
+}
+.targetArea:has(.textArea.unsaved)::before {
+  border-color: color-mix(in srgb, var(--color-warning) 35%, var(--color-borderSecondary));
+}
+.targetArea:has(.textArea:focus)::before {
+  border-color: var(--color-selectedBorder);
+}
 .sectionHeader {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
-  padding: var(--space-4) var(--space-5) var(--space-2);
+  padding: var(--space-4) var(--editor-gutter) var(--space-2);
   color: var(--color-textSecondary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
@@ -112,30 +129,25 @@
 .sourceContent {
   flex: 1 1 auto;
   min-height: 0;
-  padding: var(--space-4) var(--space-6);
-  margin: 0 var(--space-5) var(--space-2);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-bgSecondary) 84%, var(--color-bgPrimary));
+  padding: var(--space-2) var(--editor-gutter) var(--space-4);
   overflow: auto;
 }
 .sourceText {
   max-width: 72ch;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-paper);
   font-weight: var(--font-weight-medium);
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--color-textPrimary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .emptyText {
-  color: var(--color-textDisabled);
+  color: var(--color-textTertiary);
 }
 .contextBox {
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-borderSecondary);
 }
 .contextItem {
   display: grid;
@@ -162,35 +174,24 @@
   min-height: 0;
   display: flex;
   position: relative;
-  padding: 0 var(--space-5) var(--space-4);
+  padding: 0 var(--editor-gutter) var(--space-4);
 }
-.textArea {
+.textArea:global(.ant-input) {
   flex: 1;
   min-height: 100px;
-  padding: var(--space-4) var(--space-5) 52px;
-  font: var(--font-size-md) / 1.8 var(--body-font);
-  resize: none;
-  background: var(--color-bgPrimary);
-  border-color: var(--color-borderSecondary);
-  border-radius: var(--radius-md);
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
-}
-.textArea:global(.ant-input),
-.textArea :global(textarea) {
+  padding: var(--space-2) 0 52px;
+  font: var(--font-size-paper) / 1.65 var(--body-font);
   resize: none;
   overflow-y: auto;
 }
-.textArea.unsaved {
-  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-borderPrimary));
-}
-.textArea:is(:focus, :focus-within) {
-  border-color: var(--color-brandPrimary);
-  box-shadow: var(--shadow-focus);
+.textArea:global(.ant-input),
+.textArea:global(.ant-input):is(:hover, :focus, :focus-within) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 @media (prefers-contrast: no-preference) and (forced-colors: none) {
-  .textArea:focus-visible {
+  .textArea:global(.ant-input):focus-visible {
     outline: none;
   }
 }
@@ -203,7 +204,7 @@
 .charCounter {
   position: absolute;
   bottom: var(--space-6);
-  right: var(--space-8);
+  right: var(--editor-gutter);
   font-size: var(--font-size-xs);
   color: var(--color-textTertiary);
   font-variant-numeric: tabular-nums;
@@ -212,7 +213,7 @@
 .unsavedBadge {
   position: absolute;
   bottom: var(--space-6);
-  left: var(--space-8);
+  left: var(--editor-gutter);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -318,14 +319,7 @@
   .toolbarStatus {
     max-width: 150px;
   }
-  .sourceContent {
-    padding: var(--space-3);
-    margin-inline: var(--space-4);
-  }
-  .sectionHeader {
-    padding-inline: var(--space-4);
-  }
-  .targetContentContainer {
-    padding-inline: var(--space-4);
+  .splitView {
+    --editor-gutter: var(--space-4);
   }
 }

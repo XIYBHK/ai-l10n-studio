@@ -1,3 +1,10 @@
+:global(.ant-modal-root):has(.manager) > :global(.ant-modal-mask) {
+  backdrop-filter: blur(var(--blur-dialog));
+}
+.manager :global(.ant-modal-container) {
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+}
 .manager :global(.ant-modal-header) {
   margin-bottom: var(--space-3);
 }

@@ -117,3 +117,11 @@ textarea {
     transition: none !important;
   }
 }
+.settings-modal > .ant-modal-mask {
+  backdrop-filter: blur(var(--blur-dialog));
+}
+
+.settings-modal .ant-modal-container {
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+}

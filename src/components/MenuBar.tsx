@@ -139,7 +139,7 @@ export const MenuBar = memo(function MenuBar({
       </Tooltip>
       <Tooltip title={t('menu.saveHint')}>
         <ActionButton
-          variant="ghost"
+          variant="primary"
           size="small"
           icon={<SaveOutlined />}
           onClick={(event) => (event.shiftKey ? onSaveAsFile() : onSaveFile())}

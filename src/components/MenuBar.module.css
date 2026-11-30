@@ -5,7 +5,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-4);
-  background: var(--color-bgPrimary);
+  background: var(--color-bgSecondary);
   border-bottom: 1px solid var(--color-borderSecondary);
   z-index: 10;
 }
@@ -44,7 +44,7 @@
   font-size: var(--font-size-sm);
 }
 .arrow {
-  color: var(--color-textTertiary);
+  color: var(--color-textMuted);
   font-size: var(--font-size-xs);
 }
 .spacer {
