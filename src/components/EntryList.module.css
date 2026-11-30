@@ -24,6 +24,9 @@
   padding: var(--space-2) var(--space-4);
   flex-shrink: 0;
 }
+.progressContainer :global(.ant-progress)::after {
+  content: none;
+}
 .columnsContainer {
   flex: 1;
   height: 0;

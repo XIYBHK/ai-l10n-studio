@@ -295,15 +295,13 @@ export const EntryList = memo(function EntryList({
       </div>
 
       {isTranslating && (
-        <div
-          className={styles.progressContainer}
-          role="progressbar"
-          aria-valuenow={Math.round(progress)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={t('aiWorkspace.translating')}
-        >
-          <Progress percent={Math.round(progress)} size="small" status="active" />
+        <div className={styles.progressContainer}>
+          <Progress
+            percent={Math.round(progress)}
+            size="small"
+            status="active"
+            aria-label={t('aiWorkspace.translating')}
+          />
         </div>
       )}
 
