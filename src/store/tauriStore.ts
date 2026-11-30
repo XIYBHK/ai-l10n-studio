@@ -7,6 +7,13 @@
 import { Store } from '@tauri-apps/plugin-store';
 import { isTauri } from '@tauri-apps/api/core';
 import { configCommands } from '../services/configCommands';
+import {
+  createEmptyTranslationStats,
+  toStoredCumulativeStats,
+  type StoredCumulativeStats,
+} from './translationStats';
+
+const EMPTY_CUMULATIVE_STATS = toStoredCumulativeStats(createEmptyTranslationStats());
 
 /**
  * Store 数据类型定义
@@ -17,20 +24,7 @@ export interface AppStoreData {
   language: string;
 
   // 累计统计
-  cumulativeStats: {
-    totalTranslated: number;
-    totalTokens: number;
-    totalCost: number;
-    unpricedRequests: number;
-    sessionCount: number;
-    lastUpdated: number;
-    tmHits: number;
-    deduplicated: number;
-    aiTranslated: number;
-    tmLearned: number;
-    inputTokens: number;
-    outputTokens: number;
-  };
+  cumulativeStats: StoredCumulativeStats;
 
   // 最近文件列表
   recentFiles: string[];
@@ -270,22 +264,14 @@ export class TauriStore {
 
   async getCumulativeStats(): Promise<AppStoreData['cumulativeStats']> {
     const stats = await this.get('cumulativeStats');
-    return stats && Number.isSafeInteger(stats.unpricedRequests) && stats.unpricedRequests >= 0
-      ? stats
-      : {
-          totalTranslated: 0,
-          totalTokens: 0,
-          totalCost: 0,
-          unpricedRequests: 0,
-          sessionCount: 0,
-          lastUpdated: Date.now(),
-          tmHits: 0,
-          deduplicated: 0,
-          aiTranslated: 0,
-          tmLearned: 0,
-          inputTokens: 0,
-          outputTokens: 0,
-        };
+    const unpricedRequests = stats?.unpricedRequests ?? 0;
+    return {
+      ...EMPTY_CUMULATIVE_STATS,
+      lastUpdated: Date.now(),
+      ...stats,
+      unpricedRequests:
+        Number.isSafeInteger(unpricedRequests) && unpricedRequests >= 0 ? unpricedRequests : 0,
+    };
   }
 
   async updateCumulativeStats(updates: Partial<AppStoreData['cumulativeStats']>): Promise<void> {

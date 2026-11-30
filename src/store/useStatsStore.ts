@@ -9,26 +9,23 @@
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import { TranslationStats } from '../types/tauri';
+import type { TranslationStats } from '../types/tauri';
 import { tauriStore } from './tauriStore';
 import { createModuleLogger } from '../utils/logger';
+import {
+  addTranslationStats,
+  createEmptyTranslationStats,
+  fromStoredCumulativeStats,
+  toStoredCumulativeStats,
+} from './translationStats';
 
 const log = createModuleLogger('useStatsStore');
 
-const INITIAL_STATS: TranslationStats = {
-  total: 0,
-  tm_hits: 0,
-  deduplicated: 0,
-  ai_translated: 0,
-  token_stats: {
-    input_tokens: 0,
-    output_tokens: 0,
-    total_tokens: 0,
-    cost: 0,
-    unpriced_requests: 0,
-  },
-  tm_learned: 0,
-};
+function persistStats(stats: TranslationStats, errorMessage = '保存累计统计失败') {
+  void tauriStore
+    .updateCumulativeStats(toStoredCumulativeStats(stats))
+    .catch((err) => log.error(errorMessage, err));
+}
 
 interface StatsState {
   // 累计统计
@@ -44,91 +41,27 @@ export const useStatsStore = create<StatsState>()(
   devtools(
     (set) => ({
       // 初始状态
-      cumulativeStats: INITIAL_STATS,
+      cumulativeStats: createEmptyTranslationStats(),
 
       // Actions
       setCumulativeStats: (stats) => {
+        persistStats(stats);
         set({ cumulativeStats: stats });
         log.info('累计统计已更新', stats);
-
-        tauriStore
-          .updateCumulativeStats({
-            totalTranslated: stats.total,
-            totalTokens: stats.token_stats.total_tokens,
-            totalCost: stats.token_stats.cost,
-            unpricedRequests: stats.token_stats.unpriced_requests,
-            sessionCount: stats.total > 0 ? 1 : 0,
-            lastUpdated: Date.now(),
-            tmHits: stats.tm_hits,
-            deduplicated: stats.deduplicated,
-            aiTranslated: stats.ai_translated,
-            tmLearned: stats.tm_learned,
-            inputTokens: stats.token_stats.input_tokens,
-            outputTokens: stats.token_stats.output_tokens,
-          })
-          .catch((err) => log.error('保存累计统计失败', err));
       },
 
-      updateCumulativeStats: (stats) => {
-        set((state) => {
-          const prev = state.cumulativeStats;
-          const next: TranslationStats = {
-            total: prev.total + stats.total,
-            tm_hits: prev.tm_hits + stats.tm_hits,
-            deduplicated: prev.deduplicated + stats.deduplicated,
-            ai_translated: prev.ai_translated + stats.ai_translated,
-            token_stats: {
-              input_tokens: prev.token_stats.input_tokens + stats.token_stats.input_tokens,
-              output_tokens: prev.token_stats.output_tokens + stats.token_stats.output_tokens,
-              total_tokens: prev.token_stats.total_tokens + stats.token_stats.total_tokens,
-              cost: prev.token_stats.cost + stats.token_stats.cost,
-              unpriced_requests:
-                prev.token_stats.unpriced_requests + stats.token_stats.unpriced_requests,
-            },
-            tm_learned: prev.tm_learned + stats.tm_learned,
-          };
-
-          tauriStore
-            .updateCumulativeStats({
-              totalTranslated: next.total,
-              totalTokens: next.token_stats.total_tokens,
-              totalCost: next.token_stats.cost,
-              unpricedRequests: next.token_stats.unpriced_requests,
-              sessionCount: next.total > 0 ? 1 : 0,
-              lastUpdated: Date.now(),
-              tmHits: next.tm_hits,
-              deduplicated: next.deduplicated,
-              aiTranslated: next.ai_translated,
-              tmLearned: next.tm_learned,
-              inputTokens: next.token_stats.input_tokens,
-              outputTokens: next.token_stats.output_tokens,
-            })
-            .catch((err) => log.error('保存累计统计失败', err));
-
+      updateCumulativeStats: (stats) =>
+        set(({ cumulativeStats }) => {
+          const next = addTranslationStats(cumulativeStats, stats);
+          persistStats(next);
           return { cumulativeStats: next };
-        });
-      },
+        }),
 
       resetCumulativeStats: () => {
-        set({ cumulativeStats: INITIAL_STATS });
+        const stats = createEmptyTranslationStats();
+        persistStats(stats, '重置累计统计失败');
+        set({ cumulativeStats: stats });
         log.warn('累计统计已重置');
-
-        tauriStore
-          .updateCumulativeStats({
-            totalTranslated: 0,
-            totalTokens: 0,
-            totalCost: 0,
-            unpricedRequests: 0,
-            sessionCount: 0,
-            lastUpdated: Date.now(),
-            tmHits: 0,
-            deduplicated: 0,
-            aiTranslated: 0,
-            tmLearned: 0,
-            inputTokens: 0,
-            outputTokens: 0,
-          })
-          .catch((err) => log.error('重置累计统计失败', err));
       },
     }),
     { name: 'StatsStore' }
@@ -158,22 +91,7 @@ export async function loadStats() {
 
     const stats = await tauriStore.getCumulativeStats();
 
-    useStatsStore.setState({
-      cumulativeStats: {
-        total: stats.totalTranslated,
-        tm_hits: stats.tmHits,
-        deduplicated: stats.deduplicated,
-        ai_translated: stats.aiTranslated,
-        token_stats: {
-          input_tokens: stats.inputTokens,
-          output_tokens: stats.outputTokens,
-          total_tokens: stats.totalTokens,
-          cost: stats.totalCost,
-          unpriced_requests: stats.unpricedRequests,
-        },
-        tm_learned: stats.tmLearned,
-      },
-    });
+    useStatsStore.setState({ cumulativeStats: fromStoredCumulativeStats(stats) });
 
     log.info('统计加载成功', stats);
   } catch (error) {
