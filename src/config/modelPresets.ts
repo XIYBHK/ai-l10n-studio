@@ -1,61 +1,18 @@
-import type { ModelApi, ModelProviderProfile, ModelProviderSummary } from '../types/aiProvider';
+import type { ModelProviderProfile, ModelProviderSummary } from '../types/aiProvider';
+import type { ProviderInfo } from '../types/generated/ProviderInfo';
 
-interface ModelPreset {
-  id: string;
-  labelKey: string;
-  baseUrl: string;
-  api: ModelApi;
-  modelId: string;
-}
-
-// Ordinary mainland-China API endpoints. Sources and verification date: docs/ModelPresets.md.
-export const MODEL_PRESETS: readonly ModelPreset[] = [
-  {
-    id: 'deepseek',
-    labelKey: 'modelSettings.quick.deepseek',
-    baseUrl: 'https://api.deepseek.com',
-    api: 'openai-completions',
-    modelId: 'deepseek-flash',
-  },
-  {
-    id: 'qwen',
-    labelKey: 'modelSettings.quick.qwen',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    api: 'openai-completions',
-    modelId: 'qwen-plus',
-  },
-  {
-    id: 'kimi',
-    labelKey: 'modelSettings.quick.kimi',
-    baseUrl: 'https://api.moonshot.cn/v1',
-    api: 'openai-completions',
-    modelId: 'kimi-k3',
-  },
-  {
-    id: 'zhipu',
-    labelKey: 'modelSettings.quick.zhipu',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    api: 'openai-completions',
-    modelId: 'glm-5.2',
-  },
-  {
-    id: 'minimax',
-    labelKey: 'modelSettings.quick.minimax',
-    baseUrl: 'https://api.minimax.cn/anthropic/v1',
-    api: 'anthropic-messages',
-    modelId: 'MiniMax-M3',
-  },
-  {
-    id: 'siliconflow',
-    labelKey: 'modelSettings.quick.siliconflow',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    api: 'openai-completions',
-    modelId: 'deepseek-ai/DeepSeek-V4-Flash',
-  },
-];
+// Keep the order and localized labels of the Chinese-model quick setup.
+export const QUICK_PROVIDER_OPTIONS = [
+  { id: 'deepseek', labelKey: 'modelSettings.quick.deepseek' },
+  { id: 'qwen', labelKey: 'modelSettings.quick.qwen' },
+  { id: 'moonshot', labelKey: 'modelSettings.quick.kimi' },
+  { id: 'zhipu', labelKey: 'modelSettings.quick.zhipu' },
+  { id: 'minimax', labelKey: 'modelSettings.quick.minimax' },
+  { id: 'siliconflow', labelKey: 'modelSettings.quick.siliconflow' },
+] as const;
 
 export function createPresetProfile(
-  preset: ModelPreset,
+  preset: ProviderInfo,
   displayName: string,
   providers: ModelProviderSummary[]
 ): ModelProviderProfile {
@@ -66,11 +23,10 @@ export function createPresetProfile(
   return {
     id,
     displayName,
-    // Keep connection settings independent; runtime matches official endpoints and exact model IDs.
-    catalogProviderId: null,
-    baseUrl: preset.baseUrl,
+    catalogProviderId: preset.id,
+    baseUrl: preset.default_url,
     api: preset.api,
-    models: [{ id: preset.modelId, name: null, contextWindow: null, maxTokens: null }],
+    models: [{ id: preset.default_model, name: null, contextWindow: null, maxTokens: null }],
     proxy: null,
   };
 }

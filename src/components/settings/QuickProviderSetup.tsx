@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { App, Button, Card, Form, Input, Space } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { MODEL_PRESETS, createPresetProfile } from '../../config/modelPresets';
+import { QUICK_PROVIDER_OPTIONS, createPresetProfile } from '../../config/modelPresets';
 import { modelConfigurationCommands } from '../../services/aiCommands';
 import type { ModelProviderProfile, ModelProviderSummary } from '../../types/aiProvider';
+import type { ProviderInfo } from '../../types/generated/ProviderInfo';
 import { createModuleLogger } from '../../utils/logger';
 import styles from './AIConfigTab.module.css';
 
 const log = createModuleLogger('QuickProviderSetup');
 
 interface Props {
+  catalog: ProviderInfo[];
   providers: ModelProviderSummary[];
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -19,6 +21,7 @@ interface Props {
 }
 
 export function QuickProviderSetup({
+  catalog,
   providers,
   disabled,
   onBusyChange,
@@ -29,14 +32,18 @@ export function QuickProviderSetup({
   const { message } = App.useApp();
   const [selectedId, setSelectedId] = useState<string>();
   const [form] = Form.useForm<{ apiKey: string }>();
-  const preset = MODEL_PRESETS.find(({ id }) => id === selectedId);
+  const presets = QUICK_PROVIDER_OPTIONS.flatMap(({ id, labelKey }) => {
+    const provider = catalog.find((item) => item.id === id);
+    return provider ? [{ ...provider, labelKey }] : [];
+  });
+  const preset = presets.find(({ id }) => id === selectedId);
 
   const save = async ({ apiKey }: { apiKey: string }) => {
     if (!preset) return;
     onBusyChange(true);
     try {
       const profile = createPresetProfile(preset, t(preset.labelKey), providers);
-      await modelConfigurationCommands.saveProvider(profile, apiKey.trim(), preset.modelId);
+      await modelConfigurationCommands.saveProvider(profile, apiKey.trim(), preset.default_model);
       await onSaved();
       form.resetFields();
       setSelectedId(undefined);
@@ -53,7 +60,7 @@ export function QuickProviderSetup({
     <Card size="small" title={t('modelSettings.quick.title')}>
       <p className={styles.quickDescription}>{t('modelSettings.quick.description')}</p>
       <div className={styles.presetGrid}>
-        {MODEL_PRESETS.map((item) => (
+        {presets.map((item) => (
           <Button
             key={item.id}
             className={styles.presetButton}
@@ -67,7 +74,7 @@ export function QuickProviderSetup({
             }}
           >
             <span>{t(item.labelKey)}</span>
-            <span className={styles.presetModel}>{item.modelId}</span>
+            <span className={styles.presetModel}>{item.default_model}</span>
             {selectedId === item.id && (
               <CheckCircleOutlined className={styles.presetCheck} aria-hidden="true" />
             )}
@@ -76,7 +83,7 @@ export function QuickProviderSetup({
       </div>
       {preset && (
         <Form form={form} layout="vertical" onFinish={(values) => void save(values)}>
-          <p className={styles.quickEndpoint}>{preset.baseUrl}</p>
+          <p className={styles.quickEndpoint}>{preset.default_url}</p>
           <Form.Item
             name="apiKey"
             label={t('modelSettings.apiKey')}

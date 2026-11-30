@@ -206,6 +206,7 @@ export function AIConfigTab({ onProviderChange }: Props) {
       {error && <Alert type="error" showIcon message={t('modelSettings.loadFailed')} />}
       {!editing && (
         <QuickProviderSetup
+          catalog={catalog}
           providers={configuration.providers}
           disabled={busy || loading || !!error}
           onBusyChange={setBusy}

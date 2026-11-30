@@ -3,19 +3,19 @@ import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import { AIConfigTab } from '../../../components/settings/AIConfigTab';
 import type { ModelConfiguration, ModelProviderProfile } from '../../../types/aiProvider';
+import type { ProviderInfo } from '../../../types/generated/ProviderInfo';
 import i18n from '../../../i18n/config';
-import { MODEL_PRESETS } from '../../../config/modelPresets';
 
-const { state, mutate, saveProvider, setDefault, discoverModels, testProvider } = vi.hoisted(
-  () => ({
+const { state, mutate, getAll, saveProvider, setDefault, discoverModels, testProvider } =
+  vi.hoisted(() => ({
     state: { configuration: { providers: [], defaultModel: null } as ModelConfiguration },
     mutate: vi.fn(),
+    getAll: vi.fn(),
     saveProvider: vi.fn(),
     setDefault: vi.fn(),
     discoverModels: vi.fn(),
     testProvider: vi.fn(),
-  })
-);
+  }));
 vi.mock('../../../hooks/useConfig', () => ({
   useModelConfiguration: () => ({
     configuration: state.configuration,
@@ -25,16 +25,7 @@ vi.mock('../../../hooks/useConfig', () => ({
   }),
 }));
 vi.mock('../../../services/aiCommands', () => ({
-  aiProviderCommands: {
-    getAll: vi.fn().mockResolvedValue([
-      {
-        id: 'catalog',
-        display_name: 'Catalog',
-        default_url: 'https://catalog.test/v1',
-        default_model: 'default',
-      },
-    ]),
-  },
+  aiProviderCommands: { getAll },
   modelConfigurationCommands: {
     saveProvider,
     setDefault,
@@ -43,6 +34,57 @@ vi.mock('../../../services/aiCommands', () => ({
     removeProvider: vi.fn(),
   },
 }));
+const catalogProvider: ProviderInfo = {
+  id: 'catalog',
+  display_name: 'Catalog',
+  default_url: 'https://catalog.test/v1',
+  api: 'openai-completions',
+  default_model: 'default',
+};
+const quickCatalog: ProviderInfo[] = [
+  {
+    id: 'deepseek',
+    display_name: 'DeepSeek',
+    default_url: 'https://api.deepseek.com',
+    api: 'openai-completions',
+    default_model: 'deepseek-flash',
+  },
+  {
+    id: 'qwen',
+    display_name: '通义千问',
+    default_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    api: 'openai-completions',
+    default_model: 'qwen-plus',
+  },
+  {
+    id: 'moonshot',
+    display_name: 'Moonshot AI',
+    default_url: 'https://api.moonshot.cn/v1',
+    api: 'openai-completions',
+    default_model: 'kimi-k2-0905-preview',
+  },
+  {
+    id: 'zhipu',
+    display_name: '智谱AI',
+    default_url: 'https://open.bigmodel.cn/api/paas/v4',
+    api: 'openai-completions',
+    default_model: 'glm-4.7-flash',
+  },
+  {
+    id: 'minimax',
+    display_name: 'MiniMax',
+    default_url: 'https://api.minimax.io/anthropic/v1',
+    api: 'anthropic-messages',
+    default_model: 'MiniMax-M2.1',
+  },
+  {
+    id: 'siliconflow',
+    display_name: '硅基流动',
+    default_url: 'https://api.siliconflow.cn/v1',
+    api: 'openai-completions',
+    default_model: 'deepseek-ai/DeepSeek-V4-Flash',
+  },
+];
 const profile: ModelProviderProfile = {
   id: 'saved',
   displayName: 'Saved',
@@ -61,9 +103,10 @@ const fillRequired = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.paste('https://local.test/v1');
 };
 
-const presetName = (id: string) => {
-  const preset = MODEL_PRESETS.find((item) => item.id === id)!;
-  return `${i18n.t(preset.labelKey)}${preset.modelId}`;
+const quickLabel = (id: string) => i18n.t(`modelSettings.quick.${id === 'moonshot' ? 'kimi' : id}`);
+const findPresetButton = (id: string) => {
+  const preset = quickCatalog.find((item) => item.id === id)!;
+  return screen.findByRole('button', { name: `${quickLabel(id)}${preset.default_model}` });
 };
 
 describe('AIConfigTab', () => {
@@ -71,6 +114,7 @@ describe('AIConfigTab', () => {
     await i18n.changeLanguage('zh-CN');
     state.configuration = { providers: [], defaultModel: null };
     vi.clearAllMocks();
+    getAll.mockResolvedValue([catalogProvider, ...quickCatalog]);
     saveProvider.mockResolvedValue(undefined);
     mutate.mockResolvedValue(undefined);
     setDefault.mockResolvedValue(undefined);
@@ -134,8 +178,14 @@ describe('AIConfigTab', () => {
   }, 15000);
 
   it('loads built-in provider metadata and its catalog models', async () => {
+    getAll.mockResolvedValue([
+      catalogProvider,
+      { ...quickCatalog[0], default_model: 'fresh-model' },
+    ]);
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
+    expect(await screen.findByRole('button', { name: 'DeepSeekfresh-model' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Kimi|Catalog/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('combobox', { name: '添加内置供应商' }));
     await user.click(await screen.findByText('Catalog'));
     await waitFor(() =>
@@ -145,6 +195,7 @@ describe('AIConfigTab', () => {
       )
     );
     expect(await screen.findByDisplayValue('discovered')).toBeInTheDocument();
+    expect(getAll).toHaveBeenCalledOnce();
   }, 15000);
 
   it('discovers models before a custom provider has any model IDs', async () => {
@@ -279,25 +330,24 @@ describe('AIConfigTab', () => {
     );
   }, 15000);
 
-  it.each(MODEL_PRESETS.map((preset) => [preset.id, preset.modelId] as const))(
-    'quick preset %s saves with its preset profile and default model',
-    async (presetId, modelId) => {
+  it.each(quickCatalog)(
+    'quick preset $id saves with its catalog profile and default model',
+    async (preset) => {
+      const modelId = preset.default_model;
       const user = userEvent.setup();
       renderWithProviders(<AIConfigTab />);
-      const presetButton = screen.getByRole('button', { name: presetName(presetId), exact: true });
-      await user.click(presetButton);
+      await user.click(await findPresetButton(preset.id));
       const key = screen.getByLabelText('API Key');
       await user.type(key, '  sk-quick-test  ');
       await user.click(screen.getByRole('button', { name: /保存并使用/ }));
-      const preset = MODEL_PRESETS.find((item) => item.id === presetId)!;
       await waitFor(() =>
         expect(saveProvider).toHaveBeenCalledWith(
           expect.objectContaining({
             id: preset.id,
-            displayName: expect.any(String),
-            catalogProviderId: null,
+            displayName: quickLabel(preset.id),
+            catalogProviderId: preset.id,
             api: preset.api,
-            baseUrl: preset.baseUrl,
+            baseUrl: preset.default_url,
             models: [{ id: modelId, name: null, contextWindow: null, maxTokens: null }],
             proxy: null,
           }),
@@ -315,7 +365,7 @@ describe('AIConfigTab', () => {
   it('blocks quick preset save for a blank API key', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
-    await user.click(screen.getByRole('button', { name: presetName('deepseek'), exact: true }));
+    await user.click(await findPresetButton('deepseek'));
     await user.click(screen.getByRole('button', { name: /保存并使用/ }));
     expect(await screen.findByText(i18n.t('modelSettings.quick.keyRequired'))).toBeInTheDocument();
     expect(saveProvider).not.toHaveBeenCalled();
@@ -324,9 +374,9 @@ describe('AIConfigTab', () => {
   it('clears the quick API key when switching presets', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
-    await user.click(screen.getByRole('button', { name: presetName('deepseek'), exact: true }));
+    await user.click(await findPresetButton('deepseek'));
     await user.type(screen.getByLabelText('API Key'), 'stale-key');
-    await user.click(screen.getByRole('button', { name: presetName('qwen'), exact: true }));
+    await user.click(await findPresetButton('qwen'));
     expect(screen.getByLabelText('API Key')).toHaveValue('');
   });
 
@@ -337,12 +387,12 @@ describe('AIConfigTab', () => {
     };
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
-    await user.click(screen.getByRole('button', { name: presetName('deepseek'), exact: true }));
+    await user.click(await findPresetButton('deepseek'));
     await user.type(screen.getByLabelText('API Key'), 'new-key');
     await user.click(screen.getByRole('button', { name: /保存并使用/ }));
     await waitFor(() =>
       expect(saveProvider).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'deepseek-2' }),
+        expect.objectContaining({ id: 'deepseek-2', catalogProviderId: 'deepseek' }),
         'new-key',
         expect.any(String)
       )
@@ -352,18 +402,30 @@ describe('AIConfigTab', () => {
   it('keeps advanced preset fields when opening advanced settings', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
-    await user.click(screen.getByRole('button', { name: presetName('deepseek'), exact: true }));
+    await user.click(await findPresetButton('minimax'));
     await user.type(screen.getByLabelText('API Key'), 'retry-key');
     await user.click(screen.getByRole('button', { name: /高级设置/ }));
     expect(screen.getByLabelText('API Key')).toHaveValue('retry-key');
-    expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.deepseek.com');
+    expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.minimax.io/anthropic/v1');
+    expect(screen.getByLabelText('模型 ID')).toHaveValue('MiniMax-M2.1');
+    await user.click(screen.getByRole('button', { name: '保存供应商' }));
+    await waitFor(() =>
+      expect(saveProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'minimax',
+          catalogProviderId: 'minimax',
+          api: 'anthropic-messages',
+        }),
+        'retry-key'
+      )
+    );
   });
 
   it('keeps the quick key after a failed save and allows retry', async () => {
     const user = userEvent.setup();
     saveProvider.mockRejectedValueOnce(new Error('temporary failure')).mockResolvedValue(undefined);
     renderWithProviders(<AIConfigTab />);
-    await user.click(screen.getByRole('button', { name: presetName('deepseek'), exact: true }));
+    await user.click(await findPresetButton('deepseek'));
     await user.type(screen.getByLabelText('API Key'), 'retry-key');
     await user.click(screen.getByRole('button', { name: /保存并使用/ }));
     await waitFor(() => expect(saveProvider).toHaveBeenCalledTimes(1));
