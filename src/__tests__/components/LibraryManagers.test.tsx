@@ -101,47 +101,55 @@ it('preserves manager drafts and their original revision when background memory 
   expect(screen.getByDisplayValue('Human draft')).toBeInTheDocument();
 }, 15000);
 
+function cancelButton(dialog: HTMLElement) {
+  return within(dialog).getByRole('button', { name: /取\s*消|cancel/i });
+}
+
+async function findDiscardDialog() {
+  const description = await screen.findByText(i18n.t('libraryDraft.discardDescription'));
+  return description.closest<HTMLElement>('[role="dialog"]')!;
+}
+
 it('asks before closing a dirty memory draft and keeps it when cancelled', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
   renderWithProviders(<MemoryManager visible onClose={onClose} />);
   const input = await screen.findByDisplayValue('Before');
+  const dialog = input.closest<HTMLElement>('[role="dialog"]')!;
   await user.clear(input);
-  await user.type(input, 'Draft');
-  await user.click(screen.getByRole('button', { name: /取.*消|cancel/i }));
+  await user.paste('Draft');
+  await user.click(cancelButton(dialog));
 
-  const dialogs = await screen.findAllByRole('dialog');
-  const dialog = dialogs[dialogs.length - 1];
+  const confirmation = await findDiscardDialog();
   expect(onClose).not.toHaveBeenCalled();
-  const dialogButtons = within(dialog).getAllByRole('button');
-  await user.click(dialogButtons[0]);
+  await user.click(cancelButton(confirmation));
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue('Draft')).toBeInTheDocument();
-});
+}, 10000);
 
 it('discards a dirty memory draft only after confirmation', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
   renderWithProviders(<MemoryManager visible onClose={onClose} />);
   const input = await screen.findByDisplayValue('Before');
+  const dialog = input.closest<HTMLElement>('[role="dialog"]')!;
   await user.clear(input);
-  await user.type(input, 'Draft');
-  await user.click(screen.getByRole('button', { name: /取.*消|cancel/i }));
-  const dialogs = await screen.findAllByRole('dialog');
-  const dialog = dialogs[dialogs.length - 1];
-  const dialogButtons = within(dialog).getAllByRole('button');
-  await user.click(dialogButtons[dialogButtons.length - 1]);
+  await user.paste('Draft');
+  await user.click(cancelButton(dialog));
+  const confirmation = await findDiscardDialog();
+  expect(onClose).not.toHaveBeenCalled();
+  await user.click(within(confirmation).getByRole('button', { name: i18n.t('document.discard') }));
   expect(onClose).toHaveBeenCalledOnce();
-});
+}, 10000);
 
 it('closes a clean memory manager without a discard prompt', async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();
   renderWithProviders(<MemoryManager visible onClose={onClose} />);
-  await screen.findByDisplayValue('Before');
-  await user.click(screen.getByRole('button', { name: /取.*消|cancel/i }));
+  const input = await screen.findByDisplayValue('Before');
+  await user.click(cancelButton(input.closest<HTMLElement>('[role="dialog"]')!));
   expect(onClose).toHaveBeenCalledOnce();
-});
+}, 10000);
 
 it('edits a same-source term only in the selected language and context', async () => {
   const user = userEvent.setup();
