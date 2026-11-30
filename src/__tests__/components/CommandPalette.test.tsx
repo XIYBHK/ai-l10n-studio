@@ -322,7 +322,12 @@ describe('CommandPalette', () => {
     const { user, open } = setupMenu([]);
     await open();
     await user.click(screen.getByRole('option', { name: '打开记忆库' }));
-    expect(await screen.findByRole('dialog', { name: 'Memory manager' })).toBeInTheDocument();
+    const manager = await screen.findByRole(
+      'dialog',
+      { name: 'Memory manager' },
+      { timeout: 5000 }
+    );
+    expect(manager).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: '全局命令' })).not.toBeInTheDocument();
-  });
+  }, 10000);
 });

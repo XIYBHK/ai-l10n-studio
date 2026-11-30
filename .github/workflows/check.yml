@@ -98,7 +98,7 @@ jobs:
         run: npm run build
 
       - name: Run frontend UI tests
-        run: npm run test:run
+        run: npm run test:run -- --maxWorkers=2
 
       - name: Run tooling regression tests
         run: npm run test:scripts

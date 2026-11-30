@@ -129,10 +129,13 @@ describe('AIConfigTab', () => {
     renderWithProviders(<AIConfigTab />);
     await user.click(screen.getByRole('button', { name: /添加自定义 API/ }));
     await fillRequired(user);
-    await user.type(screen.getAllByRole('textbox', { name: '模型 ID' })[0], 'model-a');
-    await user.click(screen.getByRole('button', { name: /添加模型/ }));
-    await user.type(screen.getAllByRole('textbox', { name: '模型 ID' })[1], 'model-b');
-    await user.click(screen.getByRole('button', { name: '保存供应商' }));
+    const editor = within(screen.getByLabelText('供应商 ID').closest('form')!);
+    await user.click(editor.getByLabelText('模型 ID'));
+    await user.paste('model-a');
+    await user.click(editor.getByRole('button', { name: /添加模型/ }));
+    await user.click(editor.getAllByLabelText('模型 ID')[1]);
+    await user.paste('model-b');
+    await user.click(editor.getByRole('button', { name: '保存供应商' }));
     await waitFor(() =>
       expect(saveProvider).toHaveBeenCalledWith(
         expect.objectContaining({
