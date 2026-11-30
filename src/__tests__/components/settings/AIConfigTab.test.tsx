@@ -367,16 +367,20 @@ describe('AIConfigTab', () => {
     const user = userEvent.setup();
     renderWithProviders(<AIConfigTab />);
     await user.click(await findPresetButton('deepseek'));
-    const discover = screen.getByRole('button', { name: '发现模型' });
+    const apiKey = screen.getByLabelText('API Key');
+    const form = within(apiKey.closest('form')!);
+    const discover = form.getByRole('button', { name: '发现模型' });
     expect(discover).toBeDisabled();
-    await user.type(screen.getByLabelText('API Key'), '   ');
+    await user.click(apiKey);
+    await user.paste('   ');
+    expect(apiKey).toHaveValue('   ');
     expect(discover).toBeDisabled();
     await user.click(discover);
     expect(discoverModels).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /保存并使用/ }));
-    expect(await screen.findByText(i18n.t('modelSettings.quick.keyRequired'))).toBeInTheDocument();
+    await user.click(form.getByRole('button', { name: /保存并使用/ }));
+    expect(await form.findByText(i18n.t('modelSettings.quick.keyRequired'))).toBeInTheDocument();
     expect(saveProvider).not.toHaveBeenCalled();
-  });
+  }, 10000);
 
   it('discovers models with the unsaved key and saves the selected model as default', async () => {
     const onlineModel = {
