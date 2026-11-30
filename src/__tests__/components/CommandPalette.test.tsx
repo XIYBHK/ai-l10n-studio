@@ -97,7 +97,7 @@ function setup() {
 }
 
 async function searchBox() {
-  const input = await screen.findByRole('combobox', { name: '搜索命令或条目' });
+  const input = await screen.findByLabelText('搜索命令或条目', { selector: '[role="combobox"]' });
   await waitFor(() => expect(input).toHaveFocus());
   return input;
 }
@@ -267,9 +267,10 @@ describe('CommandPalette', () => {
         <MenuHarness />
       </ConfigProvider>
     );
-    const user = userEvent.setup();
+    const user = userEvent.setup({ skipHover: true });
+    const trigger = screen.getByLabelText('全局命令', { selector: 'button' });
     const open = async () => {
-      await user.click(screen.getByRole('button', { name: '全局命令' }));
+      await user.click(trigger);
       return searchBox();
     };
     return { user, open, onStart, onStop, toggle };
@@ -284,8 +285,9 @@ describe('CommandPalette', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onStop).toHaveBeenCalledOnce());
 
-    await open();
-    await user.click(screen.getByRole('option', { name: '展开或收起 AI 助手' }));
+    const search = await open();
+    const results = document.getElementById(search.getAttribute('aria-controls')!)!;
+    await user.click(within(results).getByRole('option', { name: '展开或收起 AI 助手' }));
     await waitFor(() => expect(toggle).toHaveBeenCalledOnce());
   });
 

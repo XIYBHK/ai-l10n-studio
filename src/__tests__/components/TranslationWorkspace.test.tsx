@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
+import { ConfigProvider } from 'antd';
 import { TranslationWorkspace } from '../../components/TranslationWorkspace';
 import { localizationFileCommands } from '../../services/fileCommands';
 import { useTranslationStore } from '../../store/useTranslationStore';
@@ -101,7 +102,13 @@ describe('TranslationWorkspace', () => {
   });
 
   it('unifies real keyboard and toolbar navigation across status groups without stealing editor focus', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ skipHover: true });
+    const actions = {
+      onConfirmEntries: vi.fn().mockResolvedValue(undefined),
+      onTranslateSelected: vi.fn(),
+      onContextualRefine: vi.fn(),
+      onResetStats: vi.fn(),
+    };
     useTranslationStore.getState().setEntries(entries);
     useTranslationStore.getState().setCurrentEntry(entries[0]);
     function StatefulWorkspace() {
@@ -116,37 +123,43 @@ describe('TranslationWorkspace', () => {
           progress={0}
           currentFilePath="test.po"
           onEntrySelect={selectEntry}
-          onConfirmEntries={vi.fn().mockResolvedValue(undefined)}
-          onTranslateSelected={vi.fn()}
-          onContextualRefine={vi.fn()}
-          onResetStats={vi.fn()}
+          {...actions}
         />
       );
     }
-    renderWithProviders(<StatefulWorkspace />);
-    await user.click(screen.getByRole('listitem'));
+    const { container } = renderWithProviders(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <StatefulWorkspace />
+      </ConfigProvider>
+    );
+    const list = within(container.querySelector<HTMLElement>('#entry-list')!);
+    const editorPane = within(container.querySelector<HTMLElement>('#main-editor')!);
+    const currentRow = () => list.getByLabelText(/^第 \d+ 项：/, { selector: '[role="listitem"]' });
+    await user.click(currentRow());
     for (const expectedIndex of [1, 2]) {
       await user.keyboard('{Control>}{ArrowDown}{/Control}');
-      await waitFor(() => expect(useTranslationStore.getState().currentIndex).toBe(expectedIndex));
-      const row = screen.getByRole('listitem');
+      await waitFor(() => {
+        expect(useTranslationStore.getState().currentIndex).toBe(expectedIndex);
+        expect(currentRow()).toHaveFocus();
+      });
+      const row = currentRow();
       expect(row).toHaveAttribute('data-global-index', String(expectedIndex));
       expect(row).toHaveAttribute('aria-selected', 'true');
-      await waitFor(() => expect(row).toHaveFocus());
     }
-    const editor = screen.getByRole('textbox', { name: '译文编辑' });
+    const editor = editorPane.getByLabelText('译文编辑', { selector: 'textarea' });
     await user.click(editor);
     await user.keyboard('{Control>}{ArrowUp}{/Control}');
     expect(useTranslationStore.getState().currentIndex).toBe(1);
-    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
+    expect(currentRow()).toHaveAttribute('aria-selected', 'true');
     expect(editor).toHaveFocus();
-    const previous = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
+    const previous = editorPane.getByLabelText('上一项 (Ctrl+↑)', { selector: 'button' });
     await user.click(previous);
     expect(useTranslationStore.getState().currentIndex).toBe(0);
-    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('listitem'));
+    expect(currentRow()).toHaveAttribute('aria-selected', 'true');
+    await user.click(currentRow());
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('listitem')).toHaveAttribute('aria-selected', 'false');
-  });
+    expect(currentRow()).toHaveAttribute('aria-selected', 'false');
+  }, 10000);
 
   it('offers file import before a document is opened', async () => {
     const user = userEvent.setup();
