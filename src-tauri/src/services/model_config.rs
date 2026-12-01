@@ -15,7 +15,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub enum ModelApi {
     #[default]
@@ -29,7 +29,7 @@ pub enum ModelApi {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ModelDefinition {
     pub id: String,
@@ -43,7 +43,7 @@ pub struct ModelDefinition {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ModelProviderProfile {
     pub id: String,
@@ -64,7 +64,7 @@ pub struct ModelProviderProfile {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ModelSelection {
     pub provider_id: String,
@@ -76,7 +76,7 @@ pub struct ModelSelection {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ModelProviderSummary {
     pub profile: ModelProviderProfile,
@@ -88,7 +88,7 @@ pub struct ModelProviderSummary {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ModelConfiguration {
     pub providers: Vec<ModelProviderSummary>,

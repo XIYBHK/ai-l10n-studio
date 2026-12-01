@@ -17,6 +17,27 @@ pub mod services;
 use commands::*;
 use tauri::Manager;
 
+/// ts-rs calls this before exporting each type, including from a standalone test binary.
+#[cfg(feature = "ts-rs")]
+#[allow(clippy::expect_used)]
+fn ts_export_dir() -> &'static str {
+    static DIRECTORY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mut path = dunce::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .expect("cannot resolve the bindings repository");
+        for part in ["src", "types", "generated"] {
+            path.push(part);
+            std::fs::create_dir_all(&path).expect("cannot create the bindings directory");
+            assert_eq!(
+                dunce::canonicalize(&path).expect("cannot resolve bindings path"),
+                path,
+                "bindings must stay in the repository's src/types/generated directory"
+            );
+        }
+        format!("{}/", path.display())
+    });
+    &DIRECTORY
+}
+
 /// Start the desktop app using the same backend modules as the library and tests.
 #[allow(clippy::expect_used)]
 pub fn run() {
@@ -95,4 +116,35 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod policy_tests {
+    #[cfg(feature = "ts-rs")]
+    #[test]
+    fn export_bindings_use_the_manifest_directory() {
+        use crate::services::{
+            entry_assist::EntryAssistRequest, po_parser::POEntry,
+            translation_memory::TranslationMemory,
+        };
+        use ts_rs::TS;
+        let expected = dunce::canonicalize(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/types/generated"
+        ))
+        .unwrap();
+        for output in [
+            POEntry::output_path(),
+            EntryAssistRequest::output_path(),
+            TranslationMemory::output_path(),
+        ] {
+            let output = output.unwrap();
+            assert!(output.is_absolute());
+            assert_eq!(
+                dunce::canonicalize(output.parent().unwrap()).unwrap(),
+                expected
+            );
+        }
+    }
 }

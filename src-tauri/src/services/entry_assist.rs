@@ -16,7 +16,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub enum EntryAssistMode {
     Generate,
@@ -45,7 +45,7 @@ impl EntryAssistMode {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct EntryAssistTerm {
     pub source: String,
@@ -57,7 +57,7 @@ pub struct EntryAssistTerm {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct EntryAssistRequest {
     pub source: String,

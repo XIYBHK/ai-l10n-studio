@@ -62,7 +62,7 @@ pub fn memory_key(source: &str, context: Option<&str>, target: &str) -> String {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TranslationMemory {
     pub revision: u32,
@@ -78,7 +78,7 @@ pub struct TranslationMemory {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TranslationMemorySnapshot {
     #[serde(flatten)]
@@ -90,7 +90,7 @@ pub struct TranslationMemorySnapshot {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ConfirmedTranslation {
     pub source: String,
@@ -103,7 +103,7 @@ pub struct ConfirmedTranslation {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct MemoryStats {
     pub total_entries: usize,

@@ -17,7 +17,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TermLibrary {
     pub revision: u32,
@@ -30,7 +30,7 @@ pub struct TermLibrary {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TermEntry {
     pub source: String,
@@ -47,7 +47,7 @@ pub struct TermEntry {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct StyleSummary {
     pub prompt: String,
@@ -63,7 +63,7 @@ pub struct StyleSummary {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TermLibraryMetadata {
     pub total_terms: usize,

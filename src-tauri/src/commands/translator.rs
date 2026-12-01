@@ -15,7 +15,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct ContextualRefineRequest {
     pub msgid: String,

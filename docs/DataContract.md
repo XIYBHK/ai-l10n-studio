@@ -9,7 +9,7 @@ cd src-tauri
 cargo test --locked --features ts-rs --quiet
 ```
 
-带 `TS` derive 和 export 标注的 Rust 类型在测试时导出到 `src/types/generated/`；不要手写镜像或直接编辑生成文件。前端构建通过 TypeScript 检查消费端。
+带 `TS` derive 和 export 标注的 Rust 类型在测试时导出到 `src/types/generated/`。路径由编译时的 `CARGO_MANIFEST_DIR` 确定，直接运行测试程序也使用同一目录。不要手写镜像或直接编辑生成文件。前端构建通过 TypeScript 检查消费端。
 
 命名按具体 serde 契约：配置 DTO 通常 camelCase，PO、Channel、文件元数据和库记录保留 snake_case。不要将返回的 `unknown` 强制转换成另一个字段命名的手写接口。
 

@@ -8,7 +8,7 @@ use ts_rs::TS;
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TranslationInput {
     pub text: String,
@@ -20,7 +20,7 @@ pub struct TranslationInput {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub enum TranslationSource {
     Tm,
@@ -32,7 +32,7 @@ pub enum TranslationSource {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct TranslationItem {
     pub index: usize,
@@ -44,7 +44,7 @@ pub struct TranslationItem {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct BatchProgressEvent {
     #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
@@ -60,7 +60,7 @@ pub struct BatchProgressEvent {
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
-    ts(export, export_to = "../../src/types/generated/")
+    ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct BatchResultWithTaskId {
     #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
