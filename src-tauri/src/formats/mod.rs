@@ -119,6 +119,9 @@ pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), AppError> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::commands::workspace::{
+        parse_localization_file, parse_po_file, save_localization_file, save_po_file,
+    };
 
     #[test]
     fn routes_supported_extensions_case_insensitively() {
@@ -136,31 +139,37 @@ mod tests {
         }
     }
 
-    #[test]
-    fn rejects_mismatched_export_without_replacing_the_existing_file() {
+    #[tokio::test]
+    async fn rejects_mismatched_export_without_replacing_the_existing_file() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("messages.JSON");
         let output = dir.path().join("output.po");
         fs::write(&input, r#"{"open":"Open"}"#).unwrap();
         fs::write(&output, "existing").unwrap();
-        let doc = read_file(&input).unwrap();
-        assert!(write_file(&output, &doc).is_err());
+        let doc = parse_localization_file(input.to_string_lossy().into_owned())
+            .await
+            .unwrap();
+        assert!(
+            save_localization_file(output.to_string_lossy().into_owned(), doc.clone())
+                .await
+                .is_err()
+        );
         assert_eq!(fs::read_to_string(output).unwrap(), "existing");
 
         let json_output = dir.path().join("output.JSON");
-        write_file(&json_output, &doc).unwrap();
+        save_localization_file(json_output.to_string_lossy().into_owned(), doc)
+            .await
+            .unwrap();
         assert_eq!(
             fs::read_to_string(json_output).unwrap(),
             "{\n  \"open\": \"Open\"\n}\n"
         );
     }
 
-    #[test]
-    fn csv_uses_the_generic_document_commands_and_keeps_legacy_po_paths() {
-        use crate::commands::workspace::{
-            parse_localization_file, parse_po_file, save_localization_file, save_po_file,
-        };
-        use crate::services::file_format::{FileFormat, detect_file_format, get_file_metadata};
+    #[tokio::test]
+    async fn csv_uses_the_generic_document_commands_and_keeps_legacy_po_paths() {
+        use crate::commands::file_format::{detect_file_format, get_file_metadata};
+        use crate::services::file_format::FileFormat;
 
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("input.CSV");
@@ -170,33 +179,51 @@ mod tests {
         let input_path = input.to_str().unwrap();
         assert!(
             parse_po_file(input_path.into())
+                .await
                 .unwrap_err()
                 .contains("不支持的文件类型")
         );
-        assert!(save_po_file(input_path.into(), PODocument::default()).is_err());
+        assert!(
+            save_po_file(input_path.into(), PODocument::default())
+                .await
+                .is_err()
+        );
 
-        assert_eq!(detect_file_format(input_path).unwrap(), FileFormat::CSV);
-        assert_eq!(get_file_metadata(input_path).unwrap().total_entries, 1);
+        assert_eq!(
+            detect_file_format(input_path.into()).await.unwrap(),
+            FileFormat::CSV
+        );
+        assert_eq!(
+            get_file_metadata(input_path.into())
+                .await
+                .unwrap()
+                .total_entries,
+            1
+        );
         let restricted_dir = dir.path().join(".git");
         fs::create_dir(&restricted_dir).unwrap();
         let restricted = restricted_dir.join("contents.csv");
         fs::write(&restricted, original).unwrap();
         let restricted_path = restricted.to_str().unwrap();
         assert!(
-            detect_file_format(restricted_path)
+            detect_file_format(restricted_path.into())
+                .await
                 .unwrap_err()
                 .to_string()
                 .contains("敏感目录")
         );
         assert!(
-            get_file_metadata(restricted_path)
+            get_file_metadata(restricted_path.into())
+                .await
                 .unwrap_err()
                 .to_string()
                 .contains("敏感目录")
         );
-        let mut doc = parse_localization_file(input_path.into()).unwrap();
+        let mut doc = parse_localization_file(input_path.into()).await.unwrap();
         doc.document.entries[0].msgstr = "打开".into();
-        save_localization_file(output.to_str().unwrap().into(), doc).unwrap();
+        save_localization_file(output.to_str().unwrap().into(), doc)
+            .await
+            .unwrap();
         assert_eq!(fs::read_to_string(input).unwrap(), original);
         assert_eq!(
             fs::read_to_string(output).unwrap(),
@@ -204,8 +231,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn preserves_legacy_po_serialization_for_rich_documents() {
+    #[tokio::test]
+    async fn preserves_legacy_po_serialization_for_rich_documents() {
         let input = r#"# Catalog
 msgid ""
 msgstr ""
@@ -249,10 +276,63 @@ msgstr[1] "Fichiers %d"
         let path = dir.path().join("strings.po");
         fs::write(&path, input).unwrap();
 
-        let document = read_file(&path).unwrap();
+        let file_path = path.to_str().unwrap().to_owned();
+        let document = parse_localization_file(file_path.clone()).await.unwrap();
         let parser = crate::services::po_parser::POParser::new().unwrap();
         assert_eq!(document.document, parser.parse_file(&path).unwrap());
-        write_file(&path, &document).unwrap();
-        assert_eq!(fs::read_to_string(path).unwrap(), expected);
+        let legacy = parse_po_file(file_path.clone()).await.unwrap();
+        assert_eq!(document.document, legacy);
+        save_localization_file(file_path.clone(), document)
+            .await
+            .unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+        save_po_file(file_path, legacy).await.unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    }
+
+    #[test]
+    fn large_po_open_leaves_command_dispatch_available() {
+        use std::fmt::Write as _;
+        use tokio::sync::oneshot;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.po");
+        let mut po = String::new();
+        for i in 0..50_000 {
+            writeln!(
+                po,
+                "msgctxt \"menu\"\nmsgid \"Message {i}\"\nmsgstr \"Translation {i}\"\n"
+            )
+            .unwrap();
+        }
+        fs::write(&path, po).unwrap();
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            // Hold the sole file worker so the open stays pending regardless of CPU or disk speed.
+            let (entered, started) = oneshot::channel();
+            let (release, held) = oneshot::channel::<()>();
+            let worker = tokio::task::spawn_blocking(move || {
+                entered.send(()).unwrap();
+                let _ = held.blocking_recv();
+            });
+            started.await.unwrap();
+            let open = parse_po_file(path.to_string_lossy().into_owned());
+            tokio::pin!(open);
+            let query_finished_first = tokio::select! {
+                biased;
+                _ = &mut open => false,
+                langs = async { crate::commands::language::get_supported_langs() } => !langs.unwrap().is_empty(),
+            };
+            release.send(()).unwrap();
+            worker.await.unwrap();
+            assert!(query_finished_first);
+            let doc = open.await.unwrap();
+            assert_eq!(doc.entries.len(), 50_000);
+            assert_eq!(doc.entries[49_999].msgstr, "Translation 49999");
+        });
     }
 }

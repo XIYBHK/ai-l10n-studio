@@ -1,58 +1,86 @@
+use crate::error::AppError;
 use crate::formats::{self, UnifiedDocument};
 use crate::services::ai_translator::MAX_BATCH_SIZE;
 use crate::services::{ConfigDraft, PODocument, POParser};
 use crate::utils::path_validator::SafePathValidator;
 use serde_json::Value;
 
-#[tauri::command]
-pub fn parse_po_file(file_path: String) -> Result<PODocument, String> {
-    let validator = SafePathValidator::new();
-    let safe_path = validator
-        .validate_file_path(&file_path)
-        .map_err(|e| format!("路径验证失败: {}", e))?;
-
-    let parser = POParser::new().map_err(|e| e.to_string())?;
-    parser
-        .parse_file(
-            safe_path
-                .to_str()
-                .ok_or_else(|| "Invalid UTF-8 in file path".to_string())?,
-        )
-        .map_err(|e| e.to_string())
+pub(super) async fn run_file_task<T, E>(
+    task: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> Result<T, E>
+where
+    T: Send + 'static,
+    E: From<AppError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(task)
+        .await
+        .map_err(|error| AppError::generic(format!("文件操作任务未能完成: {error}")))?
 }
 
 #[tauri::command]
-pub fn save_po_file(file_path: String, document: PODocument) -> Result<(), String> {
-    let validator = SafePathValidator::new();
-    let safe_path = validator
-        .validate_output_path(&file_path)
-        .map_err(|e| format!("路径验证失败: {}", e))?;
+pub async fn parse_po_file(file_path: String) -> Result<PODocument, String> {
+    run_file_task(move || {
+        let validator = SafePathValidator::new();
+        let safe_path = validator
+            .validate_file_path(&file_path)
+            .map_err(|e| format!("路径验证失败: {}", e))?;
 
-    let parser = POParser::new().map_err(|e| e.to_string())?;
-    parser
-        .write_file(
-            safe_path
-                .to_str()
-                .ok_or_else(|| "Invalid UTF-8 in file path".to_string())?,
-            &document,
-        )
-        .map_err(|e| e.to_string())
+        let parser = POParser::new().map_err(|e| e.to_string())?;
+        parser
+            .parse_file(
+                safe_path
+                    .to_str()
+                    .ok_or_else(|| "Invalid UTF-8 in file path".to_string())?,
+            )
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn parse_localization_file(file_path: String) -> Result<UnifiedDocument, String> {
-    let safe_path = SafePathValidator::for_localization_files()
-        .validate_file_path(&file_path)
-        .map_err(|error| format!("路径验证失败: {error}"))?;
-    formats::read_file(&safe_path).map_err(|error| error.to_string())
+pub async fn save_po_file(file_path: String, document: PODocument) -> Result<(), String> {
+    run_file_task(move || {
+        let validator = SafePathValidator::new();
+        let safe_path = validator
+            .validate_output_path(&file_path)
+            .map_err(|e| format!("路径验证失败: {}", e))?;
+
+        let parser = POParser::new().map_err(|e| e.to_string())?;
+        parser
+            .write_file(
+                safe_path
+                    .to_str()
+                    .ok_or_else(|| "Invalid UTF-8 in file path".to_string())?,
+                &document,
+            )
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn save_localization_file(file_path: String, document: UnifiedDocument) -> Result<(), String> {
-    let safe_path = SafePathValidator::for_localization_files()
-        .validate_output_path(&file_path)
-        .map_err(|error| format!("路径验证失败: {error}"))?;
-    formats::write_file(&safe_path, &document).map_err(|error| error.to_string())
+pub async fn parse_localization_file(file_path: String) -> Result<UnifiedDocument, String> {
+    run_file_task(move || {
+        let safe_path = SafePathValidator::for_localization_files()
+            .validate_file_path(&file_path)
+            .map_err(|error| format!("路径验证失败: {error}"))?;
+        formats::read_file(&safe_path).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_localization_file(
+    file_path: String,
+    document: UnifiedDocument,
+) -> Result<(), String> {
+    run_file_task(move || {
+        let safe_path = SafePathValidator::for_localization_files()
+            .validate_output_path(&file_path)
+            .map_err(|error| format!("路径验证失败: {error}"))?;
+        formats::write_file(&safe_path, &document).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
