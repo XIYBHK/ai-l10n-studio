@@ -5,25 +5,39 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 // All in-process library readers and writers share this short-lived disk transaction lock.
 // It is never held while awaiting an AI request.
-pub(crate) static LIBRARY_FILE_LOCK: RwLock<()> = RwLock::new(());
+pub(crate) static LIBRARY_FILE_LOCK: RwLock<LibraryState> = RwLock::new(LibraryState {
+    snapshot: None,
+    manager_base: None,
+});
 
 pub(crate) fn atomic_write_library<T: Serialize>(path: &Path, value: &T) -> Result<(), AppError> {
+    write_library(path, value, || Ok(())).map(drop)
+}
+
+fn write_library<T: Serialize>(
+    path: &Path,
+    value: &T,
+    before_replace: impl FnOnce() -> Result<(), AppError>,
+) -> Result<String, AppError> {
     let parent = path
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    temporary.write_all(serde_json::to_string_pretty(value)?.as_bytes())?;
+    let contents = serde_json::to_string_pretty(value)?;
+    temporary.write_all(contents.as_bytes())?;
     temporary.as_file().sync_all()?;
+    before_replace()?;
     temporary
         .persist(path)
         .map_err(|error| AppError::Io(error.error))?;
-    Ok(())
+    Ok(contents)
 }
 
 #[cfg(feature = "ts-rs")]
@@ -84,6 +98,212 @@ pub struct MemoryStats {
     pub misses: usize,
 }
 
+#[derive(Clone)]
+struct DiskImage {
+    path: PathBuf,
+    contents: Option<Arc<String>>,
+}
+
+impl DiskImage {
+    fn matches(&self, path: &Path, contents: Option<&str>) -> bool {
+        self.path == path && self.contents.as_deref().map(String::as_str) == contents
+    }
+}
+
+struct ValidatedMemory {
+    file: DiskImage,
+    data: TranslationMemory,
+}
+
+fn read_memory_file(path: &Path) -> Result<Option<String>, AppError> {
+    match fs::read_to_string(path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn revision_conflict() -> AppError {
+    AppError::validation("翻译记忆已被其他操作修改，请重新加载后再保存")
+}
+
+// Lock a stable sibling: replacing the JSON file must not replace the object writers lock.
+fn lock_memory_writer(path: &Path) -> Result<fs::File, AppError> {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let mut sibling = path.as_os_str().to_owned();
+    sibling.push(".lock");
+    let file = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(sibling)?;
+    file.lock()?;
+    Ok(file)
+}
+
+impl ValidatedMemory {
+    fn from_disk(path: &Path, contents: Option<String>) -> Result<Self, AppError> {
+        let data = match &contents {
+            Some(json) => {
+                let mut memory: TranslationMemory = serde_json::from_str(json)?;
+                memory.validate_keys()?;
+                memory.stats.total_entries = memory.memory.len();
+                memory
+            }
+            None => TranslationMemory::new(),
+        };
+        Ok(Self {
+            file: DiskImage {
+                path: path.into(),
+                contents: contents.map(Arc::new),
+            },
+            data,
+        })
+    }
+}
+
+// Keep at most one validated library. The exact JSON also detects external edits that
+// preserve revision, file size and modification time.
+#[derive(Default)]
+pub(crate) struct LibraryState {
+    snapshot: Option<ValidatedMemory>,
+    // Background reads may observe a newer image. A manager draft keeps its issued base.
+    manager_base: Option<(u32, DiskImage)>,
+}
+
+impl LibraryState {
+    fn take_current(
+        &mut self,
+        path: &Path,
+        contents: Option<String>,
+    ) -> Result<ValidatedMemory, AppError> {
+        match self.snapshot.take() {
+            Some(cached) if cached.file.matches(path, contents.as_deref()) => Ok(cached),
+            _ => ValidatedMemory::from_disk(path, contents),
+        }
+    }
+
+    fn read_latest(
+        &mut self,
+        path: &Path,
+        for_manager: bool,
+    ) -> Result<TranslationMemory, AppError> {
+        let latest = self.take_current(path, read_memory_file(path)?)?;
+        if for_manager {
+            self.manager_base = Some((latest.data.revision, latest.file.clone()));
+        }
+        Ok(self.snapshot.insert(latest).data.clone())
+    }
+
+    fn read_shared(lock: &RwLock<Self>, path: &Path) -> Result<TranslationMemory, AppError> {
+        {
+            let state = lock.read();
+            if let Some(cached) = state
+                .snapshot
+                .as_ref()
+                .filter(|cached| cached.file.path == path)
+            {
+                let Some(contents) = read_memory_file(path)? else {
+                    return Ok(TranslationMemory::new());
+                };
+                if cached.file.matches(path, Some(&contents)) {
+                    return Ok(cached.data.clone());
+                }
+            }
+        }
+        // Re-read under the write lock: another transaction may have finished after the miss.
+        lock.write().read_latest(path, false)
+    }
+
+    fn manager_image(&self, path: &Path, revision: u32) -> Option<&DiskImage> {
+        self.manager_base
+            .as_ref()
+            .filter(|(issued, file)| *issued == revision && file.path == path)
+            .map(|(_, file)| file)
+            .or_else(|| {
+                self.snapshot
+                    .as_ref()
+                    .filter(|cached| cached.file.path == path && cached.data.revision == revision)
+                    .map(|cached| &cached.file)
+            })
+    }
+
+    fn commit<R>(
+        &mut self,
+        path: &Path,
+        expected_revision: Option<u32>,
+        mutate: impl FnOnce(&mut TranslationMemory) -> Result<R, AppError>,
+    ) -> Result<(&TranslationMemory, R), AppError> {
+        let _writer = lock_memory_writer(path)?;
+        let base = expected_revision.and_then(|revision| {
+            self.manager_image(path, revision)
+                .map(|image| (revision, image.clone()))
+        });
+        // The draft is private until replacement succeeds, including on cache hits.
+        let mut snapshot = self.take_current(path, read_memory_file(path)?)?;
+        if expected_revision.is_some_and(|revision| revision != snapshot.data.revision)
+            || base
+                .as_ref()
+                .is_some_and(|(_, file)| file.contents != snapshot.file.contents)
+        {
+            if base.is_some() {
+                self.manager_base = base;
+            }
+            self.snapshot = Some(snapshot);
+            return Err(revision_conflict());
+        }
+        let revision = snapshot
+            .data
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| AppError::validation("翻译记忆版本号已达上限"))?;
+        let result = mutate(&mut snapshot.data)?;
+        snapshot.data.revision = revision;
+        snapshot.data.stats.total_entries = snapshot.data.memory.len();
+        snapshot.data.last_updated = Utc::now();
+        let written = write_library(path, &snapshot.data, || {
+            let current = read_memory_file(path)?;
+            if !snapshot.file.matches(path, current.as_deref()) {
+                if let Some(revision) = expected_revision {
+                    self.manager_base = Some((revision, snapshot.file.clone()));
+                }
+                self.snapshot = Some(ValidatedMemory::from_disk(path, current)?);
+                return Err(revision_conflict());
+            }
+            Ok(())
+        })?;
+        snapshot.file.contents = Some(Arc::new(written));
+        if expected_revision.is_some() {
+            self.manager_base = Some((revision, snapshot.file.clone()));
+        }
+        Ok((&self.snapshot.insert(snapshot).data, result))
+    }
+
+    fn confirm(
+        &mut self,
+        path: &Path,
+        updates: IndexMap<String, String>,
+    ) -> Result<usize, AppError> {
+        let count = updates.len();
+        self.commit(path, None, |memory| {
+            memory.memory.extend(updates);
+            Ok(())
+        })?;
+        Ok(count)
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static FULL_VALIDATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl TranslationMemory {
     pub fn new() -> Self {
         let memory = get_builtin_memory();
@@ -101,20 +321,11 @@ impl TranslationMemory {
 
     /// The persisted format is the same typed object exposed by the UI.
     pub fn new_from_file<P: AsRef<Path>>(file_path: P) -> Result<Self, AppError> {
-        let _guard = LIBRARY_FILE_LOCK.read();
-        Self::load_unlocked(file_path.as_ref())
+        LibraryState::read_shared(&LIBRARY_FILE_LOCK, file_path.as_ref())
     }
 
-    fn load_unlocked(path: &Path) -> Result<Self, AppError> {
-        let content = match fs::read_to_string(path) {
-            Ok(content) => content,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Self::new()),
-            Err(error) => return Err(error.into()),
-        };
-        let mut memory: Self = serde_json::from_str(&content)?;
-        memory.validate_keys()?;
-        memory.stats.total_entries = memory.memory.len();
-        Ok(memory)
+    pub(crate) fn load_for_manager(path: impl AsRef<Path>) -> Result<Self, AppError> {
+        LIBRARY_FILE_LOCK.write().read_latest(path.as_ref(), true)
     }
 
     pub fn transaction<R>(
@@ -122,25 +333,14 @@ impl TranslationMemory {
         expected_revision: Option<u32>,
         mutate: impl FnOnce(&mut Self) -> Result<R, AppError>,
     ) -> Result<(Self, R), AppError> {
-        let _guard = LIBRARY_FILE_LOCK.write();
-        let path = path.as_ref();
-        let mut memory = Self::load_unlocked(path)?;
-        if expected_revision.is_some_and(|revision| revision != memory.revision) {
-            return Err(AppError::validation(
-                "翻译记忆已被其他操作修改，请重新加载后再保存",
-            ));
-        }
-        let revision = memory
-            .revision
-            .checked_add(1)
-            .ok_or_else(|| AppError::validation("翻译记忆版本号已达上限"))?;
-        let result = mutate(&mut memory)?;
-        memory.validate_keys()?;
-        memory.revision = revision;
-        memory.stats.total_entries = memory.memory.len();
-        memory.last_updated = Utc::now();
-        atomic_write_library(path, &memory)?;
-        Ok((memory, result))
+        let mut state = LIBRARY_FILE_LOCK.write();
+        let (memory, result) = state.commit(path.as_ref(), expected_revision, |memory| {
+            let result = mutate(memory)?;
+            // An arbitrary manager replacement can change every key.
+            memory.validate_keys()?;
+            Ok(result)
+        })?;
+        Ok((memory.clone(), result))
     }
 
     /// A manager replaces a snapshot only if its revision is still current.
@@ -174,15 +374,12 @@ impl TranslationMemory {
                 }
             }
         }
-        Self::transaction(path, None, |memory| {
-            let count = unique.len();
-            memory.memory.extend(unique);
-            Ok(count)
-        })
-        .map(|(_, count)| count)
+        LIBRARY_FILE_LOCK.write().confirm(path.as_ref(), unique)
     }
 
     fn validate_keys(&self) -> Result<(), AppError> {
+        #[cfg(test)]
+        FULL_VALIDATIONS.set(FULL_VALIDATIONS.get() + 1);
         for (key, translation) in &self.memory {
             let (source, context, target): (String, Option<String>, String) =
                 serde_json::from_str(key).map_err(|_| {

@@ -1,3 +1,4 @@
+use super::workspace::run_file_task;
 use crate::error::AppError;
 use crate::services::translation_memory::ConfirmedTranslation;
 use crate::services::{AITranslator, ConfigDraft, TermLibrary, TranslationMemory};
@@ -19,7 +20,7 @@ pub struct BuiltinPhrases {
 
 #[tauri::command]
 pub fn get_translation_memory() -> Result<TranslationMemory, AppError> {
-    TranslationMemory::new_from_file(get_translation_memory_path())
+    TranslationMemory::load_for_manager(get_translation_memory_path())
 }
 
 #[tauri::command]
@@ -50,8 +51,8 @@ pub fn save_translation_memory(memory: TranslationMemory) -> Result<TranslationM
 }
 
 #[tauri::command]
-pub fn confirm_translations(pairs: Vec<ConfirmedTranslation>) -> Result<usize, AppError> {
-    TranslationMemory::confirm(get_translation_memory_path(), pairs)
+pub async fn confirm_translations(pairs: Vec<ConfirmedTranslation>) -> Result<usize, AppError> {
+    run_file_task(move || TranslationMemory::confirm(get_translation_memory_path(), pairs)).await
 }
 
 /// 获取术语库

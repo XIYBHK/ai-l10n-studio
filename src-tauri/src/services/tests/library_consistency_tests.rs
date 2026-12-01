@@ -94,6 +94,264 @@ fn memory_concurrent_confirmation_never_loses_a_writer() {
 }
 
 #[test]
+fn hot_confirmation_only_validates_new_keys_at_each_library_size() {
+    use super::{FULL_VALIDATIONS, LibraryState};
+    use std::time::Instant;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    for size in [1_000, 10_000, 50_000] {
+        let mut fixture = TranslationMemory::new();
+        fixture.clear();
+        fixture.memory = (0..size)
+            .map(|i| {
+                (
+                    memory_key(&format!("entry {i}"), None, "en"),
+                    format!("translation {i}"),
+                )
+            })
+            .collect();
+        std::fs::write(&path, serde_json::to_vec_pretty(&fixture).unwrap()).unwrap();
+        drop(fixture);
+
+        let mut state = LibraryState::default();
+        let initial_passes = FULL_VALIDATIONS.get();
+        let started = Instant::now();
+        state
+            .confirm(
+                &path,
+                [(memory_key("first", None, "en"), "one".into())].into(),
+            )
+            .unwrap();
+        let cold = started.elapsed();
+        assert_eq!(FULL_VALIDATIONS.get(), initial_passes + 1);
+
+        let started = Instant::now();
+        state
+            .confirm(
+                &path,
+                [(memory_key("second", None, "en"), "two".into())].into(),
+            )
+            .unwrap();
+        let hot = started.elapsed();
+        assert_eq!(FULL_VALIDATIONS.get(), initial_passes + 1);
+        let stored: TranslationMemory =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored.revision, 2);
+        assert_eq!(stored.memory.len(), size + 2);
+        assert_eq!(stored.stats.total_entries, size + 2);
+        eprintln!("entries={size} cold_confirm={cold:?} hot_confirm={hot:?}");
+    }
+}
+
+#[test]
+fn confirming_distinct_pairs_and_aliases_commits_one_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let count = TranslationMemory::confirm(
+        &path,
+        vec![
+            pair("Accept", "接受", Some("dialog"), "zh-CN"),
+            pair("Accept", "接受", Some("dialog"), "zh-Hans"),
+            pair("Reject", "拒绝", Some("dialog"), "zh-CN"),
+        ],
+    )
+    .unwrap();
+    assert_eq!(count, 2);
+    let stored = TranslationMemory::new_from_file(&path).unwrap();
+    assert_eq!(stored.revision, 1);
+    assert_eq!(
+        stored.memory[&memory_key("Accept", Some("dialog"), "zh-CN")],
+        "接受"
+    );
+    assert_eq!(
+        stored.memory[&memory_key("Reject", Some("dialog"), "zh-CN")],
+        "拒绝"
+    );
+    let mut files: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["memory.json", "memory.json.lock"]);
+}
+
+#[test]
+fn memory_writers_lock_a_stable_file_across_atomic_replacements() {
+    use std::fs::{File, TryLockError};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let lock_path = dir.path().join("memory.json.lock");
+    TranslationMemory::confirm(&path, vec![pair("old", "original", None, "en")]).unwrap();
+    let second = File::options()
+        .read(true)
+        .write(true)
+        .open(&lock_path)
+        .unwrap();
+    TranslationMemory::transaction(&path, None, |draft| {
+        assert!(matches!(second.try_lock(), Err(TryLockError::WouldBlock)));
+        draft
+            .memory
+            .insert(memory_key("new", None, "en"), "next".into());
+        Ok(())
+    })
+    .unwrap();
+    second.try_lock().unwrap();
+    let another = File::options()
+        .read(true)
+        .write(true)
+        .open(lock_path)
+        .unwrap();
+    assert!(matches!(another.try_lock(), Err(TryLockError::WouldBlock)));
+    second.unlock().unwrap();
+    another.try_lock().unwrap();
+    assert_eq!(TranslationMemory::new_from_file(&path).unwrap().revision, 2);
+}
+
+#[test]
+fn background_reads_and_repeated_saves_keep_a_managers_issued_base() {
+    use super::LibraryState;
+    use parking_lot::RwLock;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let state = RwLock::new(LibraryState::default());
+    let key = memory_key("label", None, "en");
+    state
+        .write()
+        .confirm(&path, [(key.clone(), "first".into())].into())
+        .unwrap();
+    let stale = state.write().read_latest(&path, true).unwrap();
+    let external = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("first", "other");
+    std::fs::write(&path, &external).unwrap();
+    let background = LibraryState::read_shared(&state, &path).unwrap();
+    assert_eq!(background.revision, stale.revision);
+    assert_eq!(background.memory[&key], "other");
+    for _ in 0..2 {
+        let mut store = state.write();
+        let save = store.commit(&path, Some(stale.revision), |data| {
+            *data = stale.clone();
+            Ok(())
+        });
+        assert!(matches!(save, Err(AppError::Validation(_))));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    }
+    let mut refreshed = state.write().read_latest(&path, true).unwrap();
+    assert_eq!(refreshed.revision, stale.revision);
+    assert_eq!(refreshed.memory[&key], "other");
+    refreshed.memory.insert(key.clone(), "accepted".into());
+    state
+        .write()
+        .commit(&path, Some(refreshed.revision), |data| {
+            *data = refreshed;
+            Ok(())
+        })
+        .unwrap();
+
+    // A confirmation merges into the latest file even if there is an outstanding manager draft.
+    let saved = state.write().read_latest(&path, true).unwrap();
+    let external = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("accepted", "external");
+    std::fs::write(&path, &external).unwrap();
+    assert!(
+        state
+            .write()
+            .commit(&path, Some(saved.revision), |_| Ok(()))
+            .is_err()
+    );
+    let second = memory_key("second", None, "en");
+    state
+        .write()
+        .confirm(&path, [(second.clone(), "merged".into())].into())
+        .unwrap();
+    let latest = LibraryState::read_shared(&state, &path).unwrap();
+    assert_eq!(latest.memory[&key], "external");
+    assert_eq!(latest.memory[&second], "merged");
+    assert_eq!(latest.revision, saved.revision + 1);
+}
+
+#[test]
+fn external_edits_with_unchanged_size_revision_and_timestamp_are_revalidated() {
+    use super::{FULL_VALIDATIONS, LibraryState};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let mut state = LibraryState::default();
+    let seed = memory_key("seed", None, "en");
+    state
+        .confirm(&path, [(seed.clone(), "local!".into())].into())
+        .unwrap();
+    let edit = |from: &str, to: &str| {
+        let original = std::fs::read_to_string(&path).unwrap();
+        let changed = original.replace(from, to);
+        assert_ne!(original, changed);
+        assert_eq!(original.len(), changed.len());
+        let modified = path.metadata().unwrap().modified().unwrap();
+        std::fs::write(&path, &changed).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(path.metadata().unwrap().modified().unwrap(), modified);
+        changed
+    };
+    let scans = FULL_VALIDATIONS.get();
+    edit("local!", "remote");
+    state
+        .confirm(
+            &path,
+            [(memory_key("new", None, "en"), "new".into())].into(),
+        )
+        .unwrap();
+    assert_eq!(FULL_VALIDATIONS.get(), scans + 1);
+    let stored: TranslationMemory = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(stored.memory[&seed], "remote");
+    assert_eq!(stored.revision, 2);
+
+    let invalid = edit("seed", "    ");
+    assert!(matches!(
+        state.confirm(
+            &path,
+            [(memory_key("next", None, "en"), "next".into())].into()
+        ),
+        Err(AppError::Validation(_))
+    ));
+    assert_eq!(FULL_VALIDATIONS.get(), scans + 2);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), invalid);
+}
+
+#[test]
+fn external_writer_during_transaction_keeps_its_bytes_and_rejects_stale_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    TranslationMemory::confirm(&path, vec![pair("seed", "first", None, "en")]).unwrap();
+    let saved = TranslationMemory::new_from_file(&path).unwrap();
+    let mut external = saved.clone();
+    external.revision += 1;
+    let seed = memory_key("seed", None, "en");
+    external.memory.insert(seed.clone(), "external".into());
+    let bytes = serde_json::to_vec_pretty(&external).unwrap();
+    let result = TranslationMemory::transaction(&path, Some(saved.revision), |draft| {
+        draft.memory.insert(seed.clone(), "discarded".into());
+        std::fs::write(&path, &bytes)?;
+        Ok(())
+    });
+    assert!(matches!(result, Err(AppError::Validation(_))));
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert!(matches!(
+        saved.save_to_file(&path),
+        Err(AppError::Validation(_))
+    ));
+    TranslationMemory::confirm(&path, vec![pair("new", "next", None, "en")]).unwrap();
+    let latest = TranslationMemory::new_from_file(&path).unwrap();
+    assert_eq!(latest.memory[&seed], "external");
+    assert_eq!(latest.revision, external.revision + 1);
+}
+
+#[test]
 fn manager_rejects_stale_snapshot_and_returns_new_revision() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("memory.json");
@@ -503,7 +761,7 @@ fn indexed_guidance_matches_full_scan_in_library_order() {
                 Some(plural),
                 Some(malformed),
                 Some(r#"["menu",[],"extra"]"#),
-                Some(r#"[null,[]]"#),
+                Some("[null,[]]"),
                 Some(r#"[ "", [] ]"#),
                 Some(r#"[ "menu", [], null, {}, false, 2 ]"#),
                 Some(r#"["menu",[]] trailing"#),
