@@ -36,3 +36,23 @@ it('keeps Save As available with Shift+click without a file dropdown', async () 
   expect(saveAs).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledOnce();
 });
+
+it('disables translation and save while a file is opening', async () => {
+  await i18n.changeLanguage('zh-CN');
+  renderWithProviders(
+    <MenuBar
+      onOpenFile={vi.fn()}
+      onSaveFile={vi.fn()}
+      onSaveAsFile={vi.fn()}
+      onTranslateAll={vi.fn()}
+      onSettings={vi.fn()}
+      isTranslating={false}
+      isLoadingFile
+      hasEntries
+      onTargetLanguageChange={vi.fn()}
+    />
+  );
+  expect(screen.getByRole('button', { name: '批量翻译' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '导入文件' })).toBeEnabled();
+});

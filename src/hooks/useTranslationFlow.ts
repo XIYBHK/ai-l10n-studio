@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, startTransition } from 'react';
+import { useEffect, useCallback, useRef, useState, startTransition } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -50,9 +50,10 @@ export function useTranslationFlow() {
   const setProgress = useSetProgress();
   const progress = useProgress();
   const resetSessionStats = useResetSessionStats();
-  const generation = useRef(0);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
+  const activeLoad = useRef<symbol | null>(null);
+  const activeTask = useRef<symbol | null>(null);
   const mounted = useRef(true);
-  const running = useRef(false);
   const closing = useRef(false);
   const {
     translateBatch,
@@ -69,19 +70,48 @@ export function useTranslationFlow() {
     dismissMemoryCandidates,
   } = useTranslationResults({ t, logError: log.logError });
 
+  const finishTask = useCallback(
+    (task: symbol) => {
+      if (activeTask.current !== task) return;
+      activeTask.current = null;
+      setTranslating(false);
+      setProgress(0);
+    },
+    [setTranslating, setProgress]
+  );
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      generation.current++;
+      activeLoad.current = null;
+      if (activeTask.current) finishTask(activeTask.current);
     };
-  }, []);
+  }, [finishTask]);
+
+  useEffect(
+    () =>
+      useTranslationStore.subscribe((state, previous) => {
+        const task = activeTask.current;
+        if (task && state.documentRevision !== previous.documentRevision) {
+          reset();
+          finishTask(task);
+        }
+      }),
+    [finishTask, reset]
+  );
 
   const { persistFile, prepareLeave, saving } = useDocumentPersistence({
     mounted,
-    running,
-    cancelAndWait,
-    setTranslating,
+    activeTask,
+    activeLoad,
+    cancelAndWait: async () => {
+      const task = activeTask.current;
+      if (task) {
+        await cancelAndWait();
+        finishTask(task);
+      }
+    },
     confirmEntries,
     modal,
     message: msg,
@@ -90,33 +120,63 @@ export function useTranslationFlow() {
   });
 
   const loadFile = useCallback(
-    async (path: string) => {
-      if (!(await prepareLeave.current())) return;
-      const request = ++generation.current;
-      reset();
-      running.current = false;
-      setTranslating(false);
-      setProgress(0);
-      const document = await localizationFileCommands.parse(path);
-      if (!mounted.current || request !== generation.current) return;
-      startTransition(() => useTranslationStore.getState().setDocument(document, path));
-      resetSessionStats();
-      const samples: string[] = [];
-      for (const entry of document.entries) {
-        if (!entry.obsolete && entry.msgid.trim()) samples.push(entry.msgid);
-        if (samples.length === 5) break;
+    async (selectedPath?: string) => {
+      if (!mounted.current || closing.current) return;
+      const request = Symbol();
+      activeLoad.current = request;
+      setIsLoadingFile(true);
+      const originalRevision = useTranslationStore.getState().documentRevision;
+      const isCurrent = () =>
+        activeLoad.current === request &&
+        useTranslationStore.getState().documentRevision === originalRevision;
+      let sample: string;
+      let loadedRevision: number;
+      try {
+        const path = selectedPath ?? (await dialogCommands.openFile());
+        if (!path || !isCurrent()) return;
+        let approval = await prepareLeave.current();
+        if (approval === null || !isCurrent()) return;
+        let document = await localizationFileCommands.parse(path);
+        while (
+          isCurrent() &&
+          approval.editRevision !== useTranslationStore.getState().editRevision
+        ) {
+          approval = await prepareLeave.current(true);
+          if (approval === null || !isCurrent()) return;
+          // The save destination can be the file being opened, including via a path alias.
+          if (approval.saved) document = await localizationFileCommands.parse(path);
+        }
+        if (!isCurrent()) return;
+        startTransition(() => useTranslationStore.getState().setDocument(document, path));
+        loadedRevision = useTranslationStore.getState().documentRevision;
+        setProgress(0);
+        resetSessionStats();
+        const samples: string[] = [];
+        for (const entry of document.entries) {
+          if (!entry.obsolete && entry.msgid.trim()) samples.push(entry.msgid);
+          if (samples.length === 5) break;
+        }
+        sample = samples.join(' ');
+      } catch (error) {
+        if (isCurrent()) throw error;
+        return;
+      } finally {
+        if (activeLoad.current === request) {
+          activeLoad.current = null;
+          setIsLoadingFile(false);
+        }
       }
-      const sample = samples.join(' ');
       if (!sample) return;
       try {
         const language = await i18nCommands.detectLanguage(sample);
-        if (!mounted.current || request !== generation.current) return;
+        if (!mounted.current || loadedRevision !== useTranslationStore.getState().documentRevision)
+          return;
         useTranslationStore.getState().setSourceLanguage(language.code);
       } catch (error) {
         log.logError(error, 'Language detection failed');
       }
     },
-    [prepareLeave, reset, resetSessionStats, setProgress, setTranslating]
+    [prepareLeave, resetSessionStats, setProgress]
   );
 
   useEffect(() => {
@@ -143,8 +203,7 @@ export function useTranslationFlow() {
 
   const openFile = async () => {
     try {
-      const path = await dialogCommands.openFile();
-      if (mounted.current && path) await loadFile(path);
+      await loadFile();
     } catch (error) {
       msg.error(t('errors.openFailed', { error: String(error) }));
     }
@@ -160,10 +219,14 @@ export function useTranslationFlow() {
         event.preventDefault();
         if (closing.current) return;
         closing.current = true;
+        if (activeLoad.current) {
+          activeLoad.current = null;
+          setIsLoadingFile(false);
+        }
         void prepareLeave
           .current()
           .then(async (proceed) => {
-            if (!active || !proceed) return;
+            if (!active || proceed === null) return;
             await window.destroy();
           })
           .catch((error) => {
@@ -188,12 +251,15 @@ export function useTranslationFlow() {
   const changeTargetLanguage = async (language: string) => {
     const state = useTranslationStore.getState();
     if (
+      activeLoad.current ||
+      closing.current ||
       !state.document ||
       canonicalTargetLanguage(language) === canonicalTargetLanguage(state.targetLanguage)
     )
       return;
     try {
-      if (!(await askTargetDocument(modal)) || !(await prepareLeave.current())) return;
+      if (!(await askTargetDocument(modal)) || activeLoad.current || closing.current) return;
+      if ((await prepareLeave.current()) === null || activeLoad.current || closing.current) return;
       const current = useTranslationStore.getState();
       if (current.documentRevision !== state.documentRevision || !current.document) return;
       const document = current.document;
@@ -211,8 +277,6 @@ export function useTranslationFlow() {
               },
             }
           : createTargetDocument(document, current.entries, language);
-      generation.current++;
-      reset();
       current.setDocument(next, null);
       useTranslationStore.getState().setSourceLanguage(state.sourceLanguage);
       resetSessionStats();
@@ -222,13 +286,14 @@ export function useTranslationFlow() {
   };
 
   const executeTranslation = async (indices: number[], refine = false) => {
-    if (running.current || saving.current) return;
+    if (activeTask.current || activeLoad.current || saving.current || closing.current) return;
     const state = useTranslationStore.getState();
-    const request = generation.current;
+    const task = Symbol();
     const results = beginResultHandling(
       state,
-      () => mounted.current && request === generation.current
+      () => mounted.current && activeTask.current === task
     );
+    activeTask.current = task;
     try {
       const drafted = new Set(Object.values(state.drafts).map((draft) => draft.entryIndex));
       const slots = translationSlots(
@@ -241,7 +306,6 @@ export function useTranslationFlow() {
         msg.info(t('messages.allSelectedTranslated'));
         return;
       }
-      running.current = true;
       setTranslating(true);
       setProgress(0);
       const requests = refine
@@ -281,18 +345,17 @@ export function useTranslationFlow() {
       }
       log.logError(error, 'Translation failed');
     } finally {
+      finishTask(task);
       results.refreshLearnedLibraries();
-      if (results.isCurrent()) {
-        running.current = false;
-        setTranslating(false);
-      }
     }
   };
 
   const cancelTranslation = useCallback(() => {
+    const task = activeTask.current;
+    if (!task) return;
     void cancelBatchTranslation().catch((error) => {
       log.logError(error, 'Cancel translation failed');
-      msg.error(String(error));
+      if (activeTask.current === task) msg.error(String(error));
     });
   }, [cancelBatchTranslation]);
 
@@ -300,6 +363,7 @@ export function useTranslationFlow() {
     entries,
     currentEntry,
     currentFilePath,
+    isLoadingFile,
     isTranslating,
     progress,
     sourceLanguage,

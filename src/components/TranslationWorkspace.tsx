@@ -29,6 +29,7 @@ interface TranslationWorkspaceProps {
   entries: POEntry[];
   currentEntry: POEntry | null;
   isTranslating: boolean;
+  isLoadingFile?: boolean;
   progress: number;
   currentFilePath: string | null;
   onEntrySelect: (entry: POEntry) => void;
@@ -46,6 +47,7 @@ export function TranslationWorkspace({
   entries,
   currentEntry,
   isTranslating,
+  isLoadingFile,
   progress,
   currentFilePath,
   onEntrySelect,
@@ -141,6 +143,7 @@ export function TranslationWorkspace({
             entries={entries}
             currentEntry={currentEntry}
             isTranslating={isTranslating}
+            isLoadingFile={isLoadingFile}
             progress={progress}
             onEntrySelect={onEntrySelect}
             onTranslateSelected={onTranslateSelected}

@@ -62,6 +62,7 @@ interface MenuBarProps {
   onSettings: () => void;
   onDevTools?: () => void;
   isTranslating: boolean;
+  isLoadingFile?: boolean;
   hasEntries: boolean;
   onCancelTranslation?: () => void;
   onTargetLanguageChange: (language: string) => Promise<void>;
@@ -123,6 +124,7 @@ export const MenuBar = memo(function MenuBar({
   onSettings,
   onDevTools,
   isTranslating,
+  isLoadingFile = false,
   hasEntries,
   onCancelTranslation,
   onTargetLanguageChange,
@@ -174,7 +176,7 @@ export const MenuBar = memo(function MenuBar({
     { id: 'memory', label: t('commandPalette.openMemory'), execute: () => openLibrary('memory') },
     { id: 'terms', label: t('commandPalette.openTerms'), execute: () => openLibrary('terms') },
   ];
-  if (hasEntries) {
+  if (hasEntries && !isLoadingFile) {
     paletteCommands.splice(1, 0, {
       id: 'save',
       label: t('menu.save'),
@@ -188,7 +190,7 @@ export const MenuBar = memo(function MenuBar({
       label: t('menu.stopTranslation'),
       execute: onCancelTranslation,
     });
-  } else if (!isTranslating && hasEntries && activeAIConfig) {
+  } else if (!isTranslating && !isLoadingFile && hasEntries && activeAIConfig) {
     paletteCommands.unshift({
       id: 'translate',
       label: t('menu.batchTranslate'),
@@ -222,7 +224,7 @@ export const MenuBar = memo(function MenuBar({
               value={targetLanguage}
               onChange={handleTargetLanguageChange}
               placeholder={t('menu.targetLanguage')}
-              disabled={isTranslating}
+              disabled={isTranslating || isLoadingFile}
               style={{ width: isCompact ? 150 : 192 }}
             />
           </div>
@@ -279,7 +281,7 @@ export const MenuBar = memo(function MenuBar({
             size="small"
             icon={isTranslating ? <StopOutlined /> : <TranslationOutlined />}
             onClick={isTranslating ? onCancelTranslation : onTranslateAll}
-            disabled={!activeAIConfig || !hasEntries}
+            disabled={!activeAIConfig || !hasEntries || (isLoadingFile && !isTranslating)}
             aria-busy={isTranslating}
             aria-label={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}
           >
@@ -293,7 +295,7 @@ export const MenuBar = memo(function MenuBar({
             size="small"
             icon={<SaveOutlined />}
             onClick={(event) => (event.shiftKey ? onSaveAsFile() : onSaveFile())}
-            disabled={!hasEntries}
+            disabled={!hasEntries || isLoadingFile}
             data-testid="menu-save-button"
             aria-label={t('menu.save')}
           >

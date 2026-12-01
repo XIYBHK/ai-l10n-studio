@@ -25,6 +25,7 @@ interface EntryListProps {
   entries: POEntry[];
   currentEntry: POEntry | null;
   isTranslating: boolean;
+  isLoadingFile?: boolean;
   progress: number;
   onEntrySelect: (entry: POEntry) => void;
   onTranslateSelected?: (indices: number[]) => void;
@@ -36,6 +37,7 @@ export const EntryList = memo(function EntryList({
   entries,
   currentEntry,
   isTranslating,
+  isLoadingFile = false,
   progress,
   onEntrySelect,
   onTranslateSelected,
@@ -239,7 +241,7 @@ export const EntryList = memo(function EntryList({
         event.key.toLowerCase() === 'r'
       ) {
         event.preventDefault();
-        if (selectedIndices.length > 0 && !isTranslating) {
+        if (selectedIndices.length > 0 && !isTranslating && !isLoadingFile) {
           const hasNeedsReview = selectedIndices.some((index) => {
             const entry = entries[index];
             return entry && getEntryStatus(entry) === 'needs-review';
@@ -275,6 +277,7 @@ export const EntryList = memo(function EntryList({
     groupedEntries,
     getEntryStatus,
     isTranslating,
+    isLoadingFile,
     handleContextualRefine,
     setSelectedIndices,
     clearSelection,
@@ -308,7 +311,7 @@ export const EntryList = memo(function EntryList({
             onConfirmSelected={handleConfirmSelected}
             onContextualRefine={handleContextualRefine}
             onTranslateSelected={handleTranslateSelected}
-            isTranslating={isTranslating}
+            translationDisabled={isTranslating || isLoadingFile}
           />
         )}
       </div>

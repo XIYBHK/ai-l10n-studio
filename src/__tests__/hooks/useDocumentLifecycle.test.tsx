@@ -114,6 +114,16 @@ const stats: TranslationStats = {
 };
 const batchResult: BatchResultWithTaskId = { task_id: 1, items: [], cancelled: true, stats };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('document lifecycle regressions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -207,6 +217,223 @@ describe('document lifecycle regressions', () => {
     expect(file.entries[0].msgstr).toBe('During memory write');
     expect(file.entries[0].flags).toContain('fuzzy');
     expect(result.current.currentFilePath).toBe('brand-new.po');
+  });
+
+  it.each([
+    { initial: 'clean', kind: 'draft', choice: 'cancel' },
+    { initial: 'dirty', kind: 'draft', choice: 'discard' },
+    { initial: 'dirty', kind: 'committed', choice: 'cancel' },
+    { initial: 'clean', kind: 'committed', choice: 'save' },
+  ] as const)(
+    'rechecks edits during open ($initial, $kind, $choice)',
+    async ({ initial, kind, choice }) => {
+      const store = useTranslationStore.getState;
+      const parse = deferred<PODocument>();
+      const decision = deferred<'save' | 'cancel' | 'discard'>();
+      mocks.parse.mockReturnValueOnce(parse.promise);
+      if (initial === 'dirty') {
+        store().setDraft(0, null, 'Before open');
+        mocks.unsaved.mockResolvedValueOnce('discard');
+      }
+      mocks.unsaved.mockReturnValueOnce(decision.promise);
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      let opening!: Promise<void>;
+      await act(async () => {
+        opening = result.current.openFile();
+      });
+      expect(mocks.parse).toHaveBeenCalledExactlyOnceWith('next.po');
+      act(() => {
+        if (kind === 'draft') store().setDraft(0, null, 'During parse');
+        else store().updateEntry(1, { msgstr: 'During parse' });
+      });
+      await act(async () => {
+        parse.resolve(document('Next'));
+      });
+      expect(mocks.unsaved).toHaveBeenCalledTimes(initial === 'dirty' ? 2 : 1);
+      expect(result.current.currentFilePath).toBe('current.po');
+      await act(async () => {
+        decision.resolve(choice);
+        await opening;
+      });
+      expect(result.current.isLoadingFile).toBe(false);
+      if (choice === 'cancel') {
+        expect(result.current.currentFilePath).toBe('current.po');
+        const edit =
+          kind === 'draft' ? Object.values(store().drafts)[0]?.value : store().entries[1].msgstr;
+        expect(edit).toBe('During parse');
+        expect(selectDocumentDirty(store())).toBe(true);
+      } else {
+        expect(result.current.currentFilePath).toBe('next.po');
+        expect(store().drafts).toEqual({});
+      }
+      if (choice === 'save') {
+        expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+          'current.po',
+          expect.objectContaining({
+            entries: expect.arrayContaining([expect.objectContaining({ msgstr: 'During parse' })]),
+          })
+        );
+      } else {
+        expect(mocks.save).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it.each([
+    { path: 'current.po', editAgain: false },
+    { path: './current.po', editAgain: true },
+  ])('rereads a file saved during open ($path)', async ({ path, editAgain }) => {
+    const firstRead = deferred<PODocument>();
+    const reread = deferred<PODocument>();
+    const write = deferred<void>();
+    let disk = document();
+    mocks.open.mockResolvedValueOnce(path);
+    mocks.parse.mockReturnValueOnce(firstRead.promise).mockReturnValueOnce(reread.promise);
+    mocks.unsaved.mockResolvedValueOnce('save');
+    mocks.save.mockImplementationOnce(async (_path: string, snapshot: PODocument) => {
+      await write.promise;
+      disk = snapshot;
+    });
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    let opening!: Promise<void>;
+    await act(async () => {
+      opening = result.current.openFile();
+    });
+    act(() => useTranslationStore.getState().setDraft(0, null, 'Saved during open'));
+    await act(async () => firstRead.resolve(disk));
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.parse).toHaveBeenCalledExactlyOnceWith(path);
+    await act(async () => write.resolve());
+    expect(mocks.parse.mock.calls).toEqual([[path], [path]]);
+    expect(disk.entries[0].msgstr).toBe('Saved during open');
+
+    if (editAgain) act(() => useTranslationStore.getState().setDraft(0, null, 'After save'));
+    await act(async () => {
+      reread.resolve(disk);
+      await opening;
+    });
+    expect(result.current.entries[0].msgstr).toBe('Saved during open');
+    expect(result.current.isLoadingFile).toBe(false);
+    expect(selectDocumentDirty(useTranslationStore.getState())).toBe(editAgain);
+    if (editAgain) {
+      expect(mocks.unsaved).toHaveBeenCalledTimes(2);
+      expect(result.current.currentFilePath).toBe('current.po');
+      expect(Object.values(useTranslationStore.getState().drafts)[0]?.value).toBe('After save');
+    } else {
+      expect(mocks.unsaved).toHaveBeenCalledOnce();
+      expect(useTranslationStore.getState().document?.entries[0].msgstr).toBe('Saved during open');
+    }
+  });
+
+  it('blocks old-document actions until the latest open settles', async () => {
+    const parse = deferred<PODocument>();
+    mocks.parse.mockReturnValueOnce(parse.promise);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    let opening!: Promise<void>;
+    await act(async () => {
+      opening = result.current.openFile();
+    });
+    expect(result.current.isLoadingFile).toBe(true);
+    await act(async () => {
+      await result.current.translateAll();
+      await result.current.handleTranslateSelected([1]);
+      expect(await result.current.saveFile()).toBe(false);
+    });
+    expect(mocks.translate).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    await act(async () => {
+      parse.reject(new Error('Incomplete PO'));
+      await opening;
+    });
+    expect(result.current.isLoadingFile).toBe(false);
+    expect(result.current.currentFilePath).toBe('current.po');
+    mocks.translate.mockResolvedValueOnce(batchResult);
+    await act(() => result.current.translateAll());
+    expect(mocks.translate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['success', 'failure', 'cancel'])(
+    'isolates a late task after switching (%s)',
+    async (outcome) => {
+      const old = deferred<BatchResultWithTaskId>();
+      const next = deferred<BatchResultWithTaskId>();
+      mocks.translate.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      let oldRun!: Promise<void>;
+      act(() => {
+        oldRun = result.current.translateAll();
+      });
+      const oldEvents: TranslationCallbacks = mocks.translate.mock.calls[0][2];
+      await act(() => result.current.openFile());
+      expect(mocks.cancel).toHaveBeenCalledOnce();
+      expect(result.current.isTranslating).toBe(false);
+      expect(result.current.currentFilePath).toBe('next.po');
+      act(() => useTranslationStore.getState().setDraft(1, null, 'New document edit'));
+      await act(() => result.current.saveFile());
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+        'next.po',
+        expect.objectContaining({
+          entries: expect.arrayContaining([
+            expect.objectContaining({ msgstr: 'New document edit' }),
+          ]),
+        })
+      );
+      let newRun!: Promise<void>;
+      act(() => {
+        newRun = result.current.handleTranslateSelected([0]);
+      });
+      expect(mocks.translate).toHaveBeenCalledTimes(2);
+      const newEvents: TranslationCallbacks = mocks.translate.mock.calls[1][2];
+      act(() => newEvents.onProgress?.(1, 4, 25));
+      const stale = { index: 0, translation: 'Old result', source: 'ai' as const };
+      await act(async () => {
+        oldEvents.onItems?.([stale]);
+        oldEvents.onProgress?.(5, 5, 100);
+        if (outcome === 'failure') old.reject(new Error('Old request failed'));
+        else old.resolve({ ...batchResult, cancelled: outcome === 'cancel', items: [stale] });
+        await oldRun;
+      });
+      expect(result.current.isTranslating).toBe(true);
+      expect(result.current.progress).toBe(25);
+      expect(result.current.entries[0].msgstr).toBe('');
+      const fresh = { ...stale, translation: 'New result' };
+      await act(async () => {
+        newEvents.onItems?.([fresh]);
+        next.resolve({ ...batchResult, task_id: 2, cancelled: false, items: [fresh] });
+        await newRun;
+      });
+      expect(result.current.isTranslating).toBe(false);
+      expect(result.current.entries.map((entry) => entry.msgstr)).toEqual([
+        'New result',
+        'New document edit',
+      ]);
+    }
+  );
+
+  it('releases the task owner even when its document has changed', async () => {
+    const old = deferred<BatchResultWithTaskId>();
+    mocks.translate.mockReturnValueOnce(old.promise).mockResolvedValueOnce(batchResult);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    let running!: Promise<void>;
+    act(() => {
+      running = result.current.translateAll();
+    });
+    expect(result.current.isTranslating).toBe(true);
+    act(() => useTranslationStore.getState().setDocument(document('Replacement'), 'other.po'));
+    await act(async () => {
+      old.resolve({
+        ...batchResult,
+        cancelled: false,
+        items: [{ index: 0, translation: 'Stale', source: 'ai' }],
+      });
+      await running;
+    });
+    expect(result.current.entries[0].msgstr).toBe('');
+    expect(result.current.isTranslating).toBe(false);
+    await act(() => result.current.saveFile());
+    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything());
+    await act(() => result.current.translateAll());
+    expect(mocks.translate).toHaveBeenCalledTimes(2);
   });
 
   it.each(['draft', 'committed'])('protects %s human edits from a late AI result', async (kind) => {

@@ -81,6 +81,7 @@ function AppShellContent({
     currentEntry,
     currentFilePath,
     isTranslating,
+    isLoadingFile,
     progress,
     openFile,
     saveFile,
@@ -158,6 +159,7 @@ function AppShellContent({
   };
 
   const handleTranslateAll = async () => {
+    if (isLoadingFile) return;
     if (isTranslating) {
       log.warn('Translation already in progress');
       return;
@@ -168,13 +170,11 @@ function AppShellContent({
   };
 
   const handleTranslateSelectedWrapper = async (indices: number[]) => {
-    if (!checkAIConfig()) return;
-    await handleTranslateSelected(indices);
+    if (!isLoadingFile && checkAIConfig()) await handleTranslateSelected(indices);
   };
 
   const handleContextualRefineWrapper = async (indices: number[]) => {
-    if (!checkAIConfig()) return;
-    await handleContextualRefine(indices);
+    if (!isLoadingFile && checkAIConfig()) await handleContextualRefine(indices);
   };
 
   return (
@@ -247,6 +247,7 @@ function AppShellContent({
             }
           }}
           isTranslating={isTranslating}
+          isLoadingFile={isLoadingFile}
           hasEntries={entries.length > 0}
           onCancelTranslation={async () => {
             try {
@@ -263,6 +264,7 @@ function AppShellContent({
           entries={entries}
           currentEntry={currentEntry}
           isTranslating={isTranslating}
+          isLoadingFile={isLoadingFile}
           progress={progress}
           currentFilePath={currentFilePath}
           onEntrySelect={handleEntrySelect}

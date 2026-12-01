@@ -13,7 +13,7 @@ interface BatchActionsProps {
   onConfirmSelected: () => void;
   onContextualRefine: () => void;
   onTranslateSelected: () => void;
-  isTranslating: boolean;
+  translationDisabled: boolean;
 }
 
 export const BatchActions = memo(function BatchActions({
@@ -23,7 +23,7 @@ export const BatchActions = memo(function BatchActions({
   onConfirmSelected,
   onContextualRefine,
   onTranslateSelected,
-  isTranslating,
+  translationDisabled,
 }: BatchActionsProps) {
   const { t } = useTranslation();
   const hasNeedsReview = selectedIndices.some((index) => {
@@ -57,7 +57,7 @@ export const BatchActions = memo(function BatchActions({
               size="small"
               onClick={onContextualRefine}
               icon={<ThunderboltOutlined />}
-              disabled={isTranslating}
+              disabled={translationDisabled}
               aria-label={getBatchActionAriaLabel('refine', selectedIndices.length)}
             >
               {t('entryList.refineSelected')}
@@ -70,7 +70,7 @@ export const BatchActions = memo(function BatchActions({
           type="primary"
           size="small"
           onClick={onTranslateSelected}
-          disabled={isTranslating}
+          disabled={translationDisabled}
           aria-label={getBatchActionAriaLabel('translate', selectedIndices.length)}
         >
           {t('entryList.translateSelected')}

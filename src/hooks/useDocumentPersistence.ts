@@ -6,10 +6,10 @@ import { dialogCommands, localizationFileCommands } from '../services/fileComman
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
 
 interface DocumentPersistenceOptions {
-  running: RefObject<boolean>;
+  activeTask: RefObject<symbol | null>;
+  activeLoad: RefObject<symbol | null>;
   mounted: RefObject<boolean>;
   cancelAndWait: () => Promise<void>;
-  setTranslating: (isTranslating: boolean) => void;
   confirmEntries: (indices: number[]) => Promise<void>;
   modal: ReturnType<typeof App.useApp>['modal'];
   message: ReturnType<typeof App.useApp>['message'];
@@ -17,11 +17,16 @@ interface DocumentPersistenceOptions {
   logError: (error: unknown, context: string) => void;
 }
 
+interface LeaveApproval {
+  editRevision: number;
+  saved: boolean;
+}
+
 export function useDocumentPersistence({
-  running,
+  activeTask,
+  activeLoad,
   mounted,
   cancelAndWait,
-  setTranslating,
   confirmEntries,
   modal,
   message: msg,
@@ -30,11 +35,14 @@ export function useDocumentPersistence({
 }: DocumentPersistenceOptions) {
   const saving = useRef(false);
   const exportedRevision = useRef<number | null>(null);
-  const leavePrompt = useRef<Promise<boolean> | null>(null);
-  const prepareLeave = useRef<() => Promise<boolean>>(async () => true);
+  // Permission applies to the edits that existed when the user made the decision.
+  const leavePrompt = useRef<Promise<LeaveApproval | null> | null>(null);
+  const prepareLeave = useRef<(forcePrompt?: boolean) => Promise<LeaveApproval | null>>(
+    async () => null
+  );
 
   const persistFile = async (saveAs: boolean) => {
-    if (running.current || saving.current) {
+    if (activeTask.current || saving.current) {
       msg.warning(t('messages.translatingCannotSave'));
       return false;
     }
@@ -78,7 +86,9 @@ export function useDocumentPersistence({
         }
       }
       // Include edits made while the memory transaction was pending; they stay under review.
-      useTranslationStore.getState().commitDrafts();
+      const current = useTranslationStore.getState();
+      if (current.documentRevision !== state.documentRevision) return false;
+      current.commitDrafts();
       const snapshot = useTranslationStore.getState();
       if (snapshot.documentRevision !== state.documentRevision || !snapshot.document) return false;
       const persistedEntries = snapshot.entries.map(
@@ -111,20 +121,31 @@ export function useDocumentPersistence({
     }
   };
 
-  prepareLeave.current = async () => {
-    if (saving.current) return false;
+  prepareLeave.current = async (forcePrompt = false) => {
     if (leavePrompt.current) return leavePrompt.current;
+    if (saving.current) return null;
     leavePrompt.current = (async () => {
-      if (running.current) {
-        await cancelAndWait();
-        running.current = false;
-        setTranslating(false);
-      }
-      if (!selectDocumentDirty(useTranslationStore.getState())) return true;
+      if (activeTask.current) await cancelAndWait();
+      const state = useTranslationStore.getState();
+      if (!forcePrompt && !selectDocumentDirty(state))
+        return { editRevision: state.editRevision, saved: false };
       const choice = await askUnsavedDocument(modal);
-      if (choice === 'cancel') return false;
-      if (choice === 'discard') return true;
-      return (await persistFile(false)) && !selectDocumentDirty(useTranslationStore.getState());
+      if (
+        choice === 'cancel' ||
+        useTranslationStore.getState().documentRevision !== state.documentRevision
+      )
+        return null;
+      if (
+        choice === 'save' &&
+        (!(await persistFile(false)) ||
+          state.documentRevision !== useTranslationStore.getState().documentRevision ||
+          selectDocumentDirty(useTranslationStore.getState()))
+      )
+        return null;
+      return {
+        editRevision: useTranslationStore.getState().editRevision,
+        saved: choice === 'save',
+      };
     })();
     try {
       return await leavePrompt.current;
@@ -133,5 +154,10 @@ export function useDocumentPersistence({
     }
   };
 
-  return { persistFile, prepareLeave, saving };
+  return {
+    persistFile: (saveAs: boolean) =>
+      activeLoad.current ? Promise.resolve(false) : persistFile(saveAs),
+    prepareLeave,
+    saving,
+  };
 }

@@ -37,6 +37,7 @@ export const editorDraftKey = (index: number, pluralIndex: number | null) =>
 interface TranslationState {
   document: WorkspaceDocument | null;
   documentRevision: number;
+  editRevision: number;
   contentRevision: number;
   savedContentRevision: number;
   entryVersions: number[];
@@ -80,6 +81,7 @@ interface TranslationState {
 const initialState = {
   document: null,
   documentRevision: 0,
+  editRevision: 0,
   contentRevision: 0,
   savedContentRevision: 0,
   entryVersions: [] as number[],
@@ -118,6 +120,7 @@ export const useTranslationStore = create<TranslationState>()(
           currentEntry: entries[currentIndex] ?? null,
           currentIndex,
           documentRevision: get().documentRevision + 1,
+          editRevision: get().editRevision + 1,
           contentRevision: 0,
           savedContentRevision: 0,
           entryVersions: entries.map(() => 0),
@@ -142,6 +145,7 @@ export const useTranslationStore = create<TranslationState>()(
           currentIndex,
           currentFilePath: path,
           documentRevision: get().documentRevision + 1,
+          editRevision: get().editRevision + 1,
           contentRevision: 0,
           savedContentRevision: path ? 0 : -1,
           entryVersions: new Array<number>(entries.length).fill(0),
@@ -179,6 +183,7 @@ export const useTranslationStore = create<TranslationState>()(
             entries,
             entryIndexMap,
             entryVersions,
+            editRevision: state.editRevision + 1,
             contentRevision: state.contentRevision + 1,
             currentEntry: entries[state.currentIndex] ?? null,
           });
@@ -191,18 +196,23 @@ export const useTranslationStore = create<TranslationState>()(
         const key = editorDraftKey(index, pluralIndex);
         const saved =
           pluralIndex === null ? entry.msgstr : (entry.msgstr_plural[pluralIndex] ?? '');
+        const previous = state.drafts[key];
+        if (value === saved ? !previous : previous?.value === value) return;
         const drafts = { ...state.drafts };
         if (value === saved) delete drafts[key];
         else drafts[key] = { entryIndex: index, pluralIndex, value };
         const entryVersions = [...state.entryVersions];
         entryVersions[index] = (entryVersions[index] ?? 0) + 1;
-        set({ drafts, entryVersions });
+        set({ drafts, entryVersions, editRevision: state.editRevision + 1 });
       },
 
       discardDraft: (index, pluralIndex) => {
-        const drafts = { ...get().drafts };
-        delete drafts[editorDraftKey(index, pluralIndex)];
-        set({ drafts });
+        const state = get();
+        const key = editorDraftKey(index, pluralIndex);
+        if (!state.drafts[key]) return;
+        const drafts = { ...state.drafts };
+        delete drafts[key];
+        set({ drafts, editRevision: state.editRevision + 1 });
       },
 
       commitDrafts: (indices) => {
@@ -232,18 +242,26 @@ export const useTranslationStore = create<TranslationState>()(
         }
         if (!drafts) return [];
         state.updateEntries(Array.from(patches, ([index, updates]) => ({ index, updates })));
-        set({ drafts });
+        set({ drafts, editRevision: Math.max(get().editRevision, state.editRevision + 1) });
         return [...patches.keys()];
       },
 
       clearTranslations: (indices) => {
+        if (!indices.length) return;
         const state = get();
-        const drafts = Object.fromEntries(
-          Object.entries(state.drafts).filter(([, draft]) => !indices.includes(draft.entryIndex))
-        );
+        const pending = Object.entries(state.drafts);
+        const remaining = pending.filter(([, draft]) => !indices.includes(draft.entryIndex));
         const entryVersions = [...state.entryVersions];
         for (const index of indices) entryVersions[index] = (entryVersions[index] ?? 0) + 1;
-        set({ drafts, entryVersions });
+        if (remaining.length < pending.length) {
+          set({
+            drafts: Object.fromEntries(remaining),
+            entryVersions,
+            editRevision: state.editRevision + 1,
+          });
+        } else {
+          set({ entryVersions });
+        }
         get().updateEntries(
           indices.flatMap((index) => {
             const entry = state.entries[index];
@@ -346,7 +364,11 @@ export const useTranslationStore = create<TranslationState>()(
       // 重置所有状态
       reset: () => {
         log.info('重置翻译状态');
-        set({ ...initialState, documentRevision: get().documentRevision + 1 });
+        set({
+          ...initialState,
+          documentRevision: get().documentRevision + 1,
+          editRevision: get().editRevision + 1,
+        });
       },
     }),
     { name: 'TranslationStore' }
