@@ -97,7 +97,10 @@ export function useDocumentPersistence({
       );
       await localizationFileCommands.save(path, {
         ...snapshot.document,
-        metadata: { ...snapshot.document.metadata, Language: snapshot.targetLanguage },
+        // Changing the target language already updates the PO header in createTargetDocument.
+        metadata: format
+          ? { ...snapshot.document.metadata, Language: snapshot.targetLanguage }
+          : snapshot.document.metadata,
         entries: persistedEntries,
       });
       if (

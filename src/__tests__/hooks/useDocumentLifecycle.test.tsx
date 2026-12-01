@@ -183,6 +183,55 @@ describe('document lifecycle regressions', () => {
     expect(result.current.currentFilePath).toBe('next.po');
   });
 
+  it.each([undefined, '', 'fr_CA'])(
+    'preserves the original PO Language header (%s)',
+    async (language) => {
+      const po = document();
+      po.metadata = { 'X-Feature': 'on' };
+      if (language !== undefined) po.metadata.Language = language;
+      useTranslationStore.getState().setDocument(po, 'current.po');
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      act(() => useTranslationStore.getState().updateEntry(0, { msgstr: 'Edited' }));
+      await act(() => result.current.saveFile());
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+        'current.po',
+        expect.objectContaining({ metadata: po.metadata })
+      );
+    }
+  );
+
+  it('writes Language to a headerless PO when the user changes the target language', async () => {
+    const po = document();
+    po.metadata = {};
+    useTranslationStore.getState().setDocument(po, 'current.po');
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(() => result.current.changeTargetLanguage('ja'));
+    await act(() => result.current.saveFile());
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+      'output.po',
+      expect.objectContaining({
+        metadata: { Language: 'ja', 'Plural-Forms': 'nplurals=1; plural=0;' },
+      })
+    );
+  });
+
+  it('retains the current PO and its draft when the parser rejects an empty file', async () => {
+    const store = useTranslationStore.getState;
+    store().setDraft(0, null, 'Keep this edit');
+    const before = store();
+    mocks.unsaved.mockResolvedValueOnce('discard');
+    mocks.open.mockResolvedValueOnce('empty.po');
+    mocks.parse.mockRejectedValueOnce(new Error('PO 文件没有有效条目'));
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(() => result.current.openFile());
+    expect(mocks.parse).toHaveBeenCalledExactlyOnceWith('empty.po');
+    expect(result.current.isLoadingFile).toBe(false);
+    expect(result.current.currentFilePath).toBe('current.po');
+    expect(store().document).toBe(before.document);
+    expect(store().drafts).toBe(before.drafts);
+    expect(selectDocumentDirty(store())).toBe(true);
+  });
+
   it('captures edits made while the save dialog or confirmation transaction is pending', async () => {
     let choose!: (path: string) => void;
     mocks.saveDialog.mockImplementation(

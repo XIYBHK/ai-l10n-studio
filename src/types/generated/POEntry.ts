@@ -4,6 +4,7 @@ export type POEntry = {
   comments: Array<string>;
   translator_comments: string;
   msgctxt: string;
+  empty_msgctxt?: boolean;
   msgid: string;
   msgstr: string;
   line_start: number;
@@ -15,4 +16,5 @@ export type POEntry = {
   previous_msgid: string | null;
   previous_msgid_plural: string | null;
   previous_msgctxt: string | null;
+  obsolete_history?: Array<string>;
 };

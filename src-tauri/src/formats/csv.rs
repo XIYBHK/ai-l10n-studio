@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use csv::{Reader, StringRecord, Terminator, WriterBuilder};
+use csv::{ReaderBuilder, StringRecord, Terminator, WriterBuilder};
 use serde::{Deserialize, Serialize};
 
 use super::{LocalizationFormat, LocalizationFormatId, UnifiedDocument};
@@ -68,6 +68,45 @@ fn line_breaks(bytes: &[u8]) -> usize {
         .count()
 }
 
+// The csv reader accepts EOF inside a quoted field. Check its field delimiters before decoding.
+fn validate_quotes(bytes: &[u8]) -> Result<(), AppError> {
+    if !bytes.contains(&b'"') {
+        return Ok(());
+    }
+    let mut input = bytes.iter().copied().peekable();
+    let mut field_start = true;
+    let mut quoted_from = None;
+    let mut line = 1usize;
+    while let Some(byte) = input.next() {
+        match byte {
+            b'"' if quoted_from.is_some() => {
+                if input.next_if_eq(&b'"').is_none() {
+                    quoted_from = None;
+                }
+            }
+            b'"' if field_start => {
+                quoted_from = Some(line);
+                field_start = false;
+            }
+            b'\r' | b'\n' => {
+                if byte == b'\r' {
+                    input.next_if_eq(&b'\n');
+                }
+                line += 1;
+                field_start = quoted_from.is_none();
+            }
+            b',' => field_start = quoted_from.is_none(),
+            _ => field_start = false,
+        }
+    }
+    match quoted_from {
+        Some(start) => Err(AppError::parse(format!(
+            "CSV 字段引号未闭合 (line: {start})"
+        ))),
+        None => Ok(()),
+    }
+}
+
 impl LocalizationFormat for CsvFormat {
     fn format_id(&self) -> LocalizationFormatId {
         LocalizationFormatId::Csv
@@ -80,7 +119,9 @@ impl LocalizationFormat for CsvFormat {
     fn parse(&self, content: &str) -> Result<UnifiedDocument, AppError> {
         let without_bom = content.strip_prefix('\u{feff}');
         let bytes = without_bom.unwrap_or(content).as_bytes();
-        let mut reader = Reader::from_reader(bytes);
+        validate_quotes(bytes)?;
+        // Validate widths below using the physical record start, including CRLF and blank lines.
+        let mut reader = ReaderBuilder::new().flexible(true).from_reader(bytes);
         let headers = reader.headers().map_err(csv_error)?;
         if headers.is_empty() || headers.iter().all(|header| header.trim().is_empty()) {
             return Err(AppError::parse("CSV 文件为空或缺少表头"));
@@ -135,6 +176,13 @@ impl LocalizationFormat for CsvFormat {
             }
             if !reader.read_record(&mut record).map_err(csv_error)? {
                 break;
+            }
+            if record.len() != metadata.headers.len() {
+                return Err(AppError::parse(format!(
+                    "CSV 记录列数不匹配 (line: {line})：预期 {} 列，实际 {} 列",
+                    metadata.headers.len(),
+                    record.len()
+                )));
             }
             let optional_cell =
                 |index: Option<usize>| index.and_then(|index| record.get(index)).unwrap_or("");
@@ -322,6 +370,53 @@ mod tests {
             assert!(missing_source.contains(name));
         }
         assert!(CsvFormat.parse("key,source,target\nkey,Open\n").is_err());
+    }
+
+    #[test]
+    fn rejects_unclosed_quotes_at_the_physical_start_of_the_field() {
+        for (input, line) in [
+            (
+                "key,source,target\r\n1,good,\"open\r\n2,second,target\r\n",
+                2,
+            ),
+            ("\u{feff}source,\"unfinished header", 1),
+            ("source,target\r\n\"two\r\nlines\",\"open\"\"\rnext", 3),
+            ("source,target\nfirst,ok\n\nsecond,\"", 4),
+        ] {
+            let error = CsvFormat.parse(input).unwrap_err().to_string();
+            assert!(error.contains("引号未闭合"), "{error}");
+            assert!(error.contains(&format!("line: {line}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn reports_invalid_width_at_the_physical_start_of_the_record() {
+        for (input, line) in [
+            ("key,source,target\r\n1,x", 2),
+            ("key,source,target\r\n1,\"two\r\nlines\",ok\r\n\r\n2,x", 5),
+            ("key,source,target\r1,x,ok\r2,x", 3),
+        ] {
+            let error = CsvFormat.parse(input).unwrap_err().to_string();
+            assert!(error.contains(&format!("line: {line}")), "{error}");
+            assert!(error.contains("预期 3 列，实际 2 列"), "{error}");
+        }
+    }
+
+    #[test]
+    fn editing_a_quoted_multiline_target_keeps_the_following_record() {
+        let input = "key,source,target\r\n1,good,\"one\r\ntwo, \"\"quoted\"\"\"\r\n2,second,target";
+        let mut doc = CsvFormat.parse(input).unwrap();
+        assert_eq!(doc.document.entries[0].msgstr, "one\r\ntwo, \"quoted\"");
+        assert_eq!(doc.document.entries[1].line_start, 4);
+        doc.document.entries[0].msgstr = "new\"value".into();
+        let saved = CsvFormat.serialize(&doc).unwrap();
+        assert_eq!(
+            saved,
+            "key,source,target\r\n1,good,\"new\"\"value\"\r\n2,second,target\r\n"
+        );
+        let reread = CsvFormat.parse(&saved).unwrap();
+        assert_eq!(reread.document.entries.len(), 2);
+        assert_eq!(reread.document.entries[1].msgstr, "target");
     }
 
     #[test]

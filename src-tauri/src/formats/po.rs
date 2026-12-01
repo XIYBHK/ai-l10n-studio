@@ -1,25 +1,67 @@
 //! Gettext PO parsing and serialization, including preserved entry metadata.
 
-use rspolib::{POEntry as RspolibEntry, POFile, pofile};
+use std::collections::{BTreeMap, btree_map::Entry};
+
+use rspolib::{POEntry as RspolibEntry, POFile, escaping::unescape, pofile};
 
 use super::{LocalizationFormat, LocalizationFormatId, UnifiedDocument};
 use crate::error::AppError;
-use crate::services::po_parser::{PODocument, POEntry};
+use crate::services::po_parser::{PODocument, POEntry, POLayout};
 
 pub(crate) struct PoFormat;
 
 impl PoFormat {
     pub(crate) fn parse_document(content: &str) -> Result<PODocument, AppError> {
-        let file = pofile(content.trim_start_matches('\u{feff}'))
-            .map_err(|e| AppError::parse(e.to_string()))?;
-        let document = document_from_rspolib(file);
-        validate_encoding(&document)?;
+        let text = content.strip_prefix('\u{feff}').unwrap_or(content);
+        let (file, mut histories) = parse_entries(text)?;
+        let mut layout = POLayout {
+            bom: text.len() != content.len(),
+            crlf: text
+                .split_once('\n')
+                .is_some_and(|(first, _)| first.ends_with('\r')),
+            ..Default::default()
+        };
+        let mut document = PODocument {
+            header: file.header,
+            entries: Vec::with_capacity(file.entries.len()),
+            ..Default::default()
+        };
+        for (index, entry) in file.entries.into_iter().enumerate() {
+            if entry.msgid.is_empty() && entry.msgctxt.is_none() && !entry.obsolete {
+                if layout.header_text.is_some() {
+                    return Err(AppError::parse("PO 文件包含多个元信息头"));
+                }
+                let header = entry.msgstr.unwrap_or_default();
+                validate_encoding(&header)?;
+                let mut has_repeated_fields = false;
+                for (key, value) in header.lines().filter_map(header_field) {
+                    match document.metadata.entry(key.into()) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(value.into());
+                        }
+                        Entry::Occupied(_) => has_repeated_fields = true,
+                    }
+                }
+                if has_repeated_fields {
+                    layout.header_lines = multiline_header_source(text, entry.linenum);
+                }
+                document.metadata_is_fuzzy = entry.flags.iter().any(|flag| flag == "fuzzy");
+                layout.header_flags = entry.flags;
+                layout.header_text = Some(header);
+            } else {
+                let history = histories.remove(&index).filter(|_| entry.obsolete);
+                document.entries.push(entry_from_rspolib(entry, history));
+            }
+        }
+        if document.entries.is_empty() {
+            return Err(AppError::parse("PO 文件为空或没有有效翻译条目"));
+        }
+        document.po_layout = Some(layout);
         Ok(document)
     }
 
     pub(crate) fn serialize_document(document: &PODocument) -> Result<String, AppError> {
-        validate_encoding(document)?;
-        Ok(serialize_document(document))
+        serialize_document(document)
     }
 }
 
@@ -45,8 +87,12 @@ impl LocalizationFormat for PoFormat {
     }
 }
 
-fn validate_encoding(document: &PODocument) -> Result<(), AppError> {
-    if let Some(content_type) = document.metadata.get("Content-Type") {
+fn validate_encoding(header: &str) -> Result<(), AppError> {
+    for (_, content_type) in header
+        .lines()
+        .filter_map(header_field)
+        .filter(|(key, _)| key.eq_ignore_ascii_case("Content-Type"))
+    {
         for parameter in content_type.split(';').skip(1) {
             if let Some((name, value)) = parameter.split_once('=') {
                 let charset = value.trim().trim_matches('"');
@@ -63,22 +109,151 @@ fn validate_encoding(document: &PODocument) -> Result<(), AppError> {
     Ok(())
 }
 
-fn document_from_rspolib(file: POFile) -> PODocument {
-    PODocument {
-        header: file.header,
-        metadata: file.metadata.into_iter().collect(),
-        metadata_is_fuzzy: file.metadata_is_fuzzy,
-        entries: file.entries.into_iter().map(entry_from_rspolib).collect(),
-    }
+fn header_field(line: &str) -> Option<(&str, &str)> {
+    let (key, value) = line.split_once(':')?;
+    Some((key, value.trim()))
 }
 
-fn entry_from_rspolib(entry: RspolibEntry) -> POEntry {
+fn quoted_body(literal: &str) -> Option<&str> {
+    let body = literal.strip_prefix('"')?.strip_suffix('"')?;
+    let mut escaped = false;
+    for byte in body.bytes() {
+        if (byte == b'"' && !escaped) || matches!(byte, b'\r' | b'\n') {
+            return None;
+        }
+        escaped = byte == b'\\' && !escaped;
+    }
+    (!escaped).then_some(body)
+}
+
+const PREVIOUS_FIELDS: [&str; 3] = ["msgctxt", "msgid", "msgid_plural"];
+
+// A missing field index denotes a continuation of the preceding directive.
+fn previous_part(line: &str) -> Option<(Option<usize>, &str)> {
+    if line.contains(['\r', '\n']) {
+        return None;
+    }
+    let rest = line.trim_ascii_start().strip_prefix("#~|")?;
+    if !rest.starts_with(|c: char| c.is_ascii_whitespace()) {
+        return None;
+    }
+    let directive = rest.trim_ascii();
+    if directive.starts_with('"') {
+        return Some((None, quoted_body(directive)?));
+    }
+    let (name, value) = directive.split_once(|c: char| c.is_ascii_whitespace())?;
+    let index = PREVIOUS_FIELDS.iter().position(|field| *field == name)?;
+    Some((Some(index), quoted_body(value.trim_ascii_start())?))
+}
+
+fn multiline_header_source(content: &str, line: usize) -> Option<Vec<String>> {
+    let mut lines = content.lines().skip(line.saturating_sub(1));
+    let first = lines.find(|line| {
+        line.trim_start()
+            .strip_prefix("msgstr")
+            .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+    })?;
+    let rest =
+        lines.take_while(|line| line.trim().is_empty() || line.trim_start().starts_with('"'));
+    let mut raw: Vec<_> = std::iter::once(first)
+        .chain(rest)
+        .map(str::to_owned)
+        .collect();
+    while raw.last().is_some_and(|line| line.trim().is_empty()) {
+        raw.pop();
+    }
+    (raw.len() > 1).then_some(raw)
+}
+
+type ObsoleteHistories = BTreeMap<usize, Vec<String>>;
+
+// rspolib removes the first empty msgid and folds its flags/metadata into a map.
+// Keep such entries in the normal parser, which already handles PO quoting,
+// continuations and validation. Track them by ordinal so no real msgid can collide.
+fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError> {
+    let mut prepared = String::new();
+    let mut copied = 0;
+    let mut offset = 0;
+    let mut entry_count = 0;
+    let mut empty_starts = Vec::new();
+    let mut histories = ObsoleteHistories::new();
+    let mut seen_previous = [false; 3];
+    for (line_index, line) in content.split_inclusive('\n').enumerate() {
+        let trimmed = line.trim_start();
+        let directive = trimmed
+            .strip_prefix("#~")
+            .filter(|rest| rest.starts_with(char::is_whitespace))
+            .map_or(trimmed, str::trim_start);
+        if let Some(value) = directive
+            .strip_prefix("msgid")
+            .filter(|rest| rest.starts_with(char::is_whitespace))
+        {
+            if value.trim() == "\"\"" {
+                let inside_quotes = offset + line.len() - value.trim_start().len() + 1;
+                prepared.push_str(&content[copied..inside_quotes]);
+                prepared.push('_');
+                copied = inside_quotes;
+                empty_starts.push(entry_count);
+            }
+            entry_count += 1;
+            seen_previous.fill(false);
+        } else if let Some(rest) = trimmed.strip_prefix("#~|") {
+            let raw = line.trim_end_matches(['\r', '\n']);
+            let Some((field, _)) = previous_part(raw) else {
+                return Err(AppError::parse(format!(
+                    "PO 第 {} 行的 #~| 历史字段缺少有效的双引号字符串",
+                    line_index + 1
+                )));
+            };
+            if let Some(index) = field
+                && std::mem::replace(&mut seen_previous[index], true)
+            {
+                return Err(AppError::parse(format!(
+                    "PO 第 {} 行包含重复的 #~| 历史字段",
+                    line_index + 1
+                )));
+            }
+            histories
+                .entry(entry_count)
+                .or_default()
+                .push(raw.to_owned());
+            // rspolib expects exactly one space between #| and the previous keyword.
+            let marker = offset + line.len() - trimmed.len();
+            prepared.push_str(&content[copied..marker]);
+            prepared.push_str("#| ");
+            copied = offset + line.len() - rest.trim_ascii_start().len();
+        }
+        offset += line.len();
+    }
+    if entry_count == 0 {
+        return Err(AppError::parse("PO 文件为空或没有有效翻译条目"));
+    }
+    let input = if copied == 0 {
+        content
+    } else {
+        prepared.push_str(&content[copied..]);
+        &prepared
+    };
+    let mut file = pofile(input).map_err(|e| AppError::parse(e.to_string()))?;
+    for index in empty_starts {
+        let entry = file
+            .entries
+            .get_mut(index)
+            .filter(|entry| entry.msgid.starts_with('_'))
+            .ok_or_else(|| AppError::parse("PO 条目与原文位置不一致"))?;
+        entry.msgid.remove(0);
+    }
+    Ok((file, histories))
+}
+
+fn entry_from_rspolib(entry: RspolibEntry, obsolete_history: Option<Vec<String>>) -> POEntry {
     POEntry {
         comments: entry
             .comment
             .map(|v| v.lines().map(str::to_owned).collect())
             .unwrap_or_default(),
         translator_comments: entry.tcomment.unwrap_or_default(),
+        empty_msgctxt: (entry.msgctxt.as_deref() == Some("")).then_some(true),
         msgctxt: entry.msgctxt.unwrap_or_default(),
         msgid: entry.msgid,
         msgstr: entry.msgstr.unwrap_or_default(),
@@ -91,6 +266,7 @@ fn entry_from_rspolib(entry: RspolibEntry) -> POEntry {
         previous_msgid: entry.previous_msgid,
         previous_msgid_plural: entry.previous_msgid_plural,
         previous_msgctxt: entry.previous_msgctxt,
+        obsolete_history,
     }
 }
 
@@ -124,23 +300,171 @@ fn comment(output: &mut String, prefix: &str, value: &str) {
     }
 }
 
-fn serialize_document(document: &PODocument) -> String {
+fn source_lines(output: &mut String, lines: &[String]) {
+    for line in lines {
+        output.push_str(line);
+        output.push('\n');
+    }
+}
+
+fn write_previous(output: &mut String, entry: &POEntry) -> Result<(), AppError> {
+    let values = [
+        entry.previous_msgctxt.as_deref(),
+        entry.previous_msgid.as_deref(),
+        entry.previous_msgid_plural.as_deref(),
+    ];
+    if entry.obsolete
+        && let Some(lines) = &entry.obsolete_history
+    {
+        let invalid = || AppError::validation("无效的 PO 废弃条目历史字段");
+        let mut encoded: [Option<String>; 3] = Default::default();
+        let mut current = None;
+        for line in lines {
+            let (field, fragment) = previous_part(line).ok_or_else(invalid)?;
+            if let Some(index) = field {
+                current = Some(index);
+                if encoded[index].replace(String::new()).is_some() {
+                    return Err(AppError::validation("重复的 PO 废弃条目历史字段"));
+                }
+            }
+            let value = current
+                .and_then(|index| encoded[index].as_mut())
+                .ok_or_else(invalid)?;
+            value.push_str(fragment);
+        }
+        let mut matches = true;
+        for (raw, value) in encoded.iter().zip(values) {
+            let decoded = raw
+                .as_deref()
+                .map(unescape)
+                .transpose()
+                .map_err(|_| invalid())?;
+            matches &= decoded.as_deref() == value;
+        }
+        if matches {
+            source_lines(output, lines);
+            return Ok(());
+        }
+    }
+    let prefix = if entry.obsolete { "#~| " } else { "#| " };
+    for (name, value) in PREVIOUS_FIELDS.into_iter().zip(values) {
+        if let Some(value) = value {
+            field(output, prefix, name, value);
+        }
+    }
+    Ok(())
+}
+
+fn header_text(document: &PODocument, original: &str) -> String {
+    let mut result = String::new();
+    let mut pending = document.metadata.clone();
+    for line in original.split_inclusive('\n') {
+        if let Some((key, original_value)) = header_field(line) {
+            if !document.metadata.contains_key(key) {
+                continue;
+            }
+            if let Some(value) = pending.remove(key)
+                && value != original_value
+            {
+                result.push_str(&format!("{key}: {value}"));
+                if line.ends_with('\n') {
+                    result.push('\n');
+                }
+                continue;
+            }
+        }
+        result.push_str(line);
+    }
+    for (key, value) in pending {
+        if !result.is_empty() && !result.ends_with('\n') {
+            result.push('\n');
+        }
+        result.push_str(&format!("{key}: {value}\n"));
+    }
+    result
+}
+
+fn write_header_translation(
+    output: &mut String,
+    metadata: &str,
+    source: Option<&[String]>,
+) -> Result<(), AppError> {
+    validate_encoding(metadata)?;
+    let Some(lines) = source else {
+        field(output, "", "msgstr", metadata);
+        return Ok(());
+    };
+    let invalid = || AppError::validation("无效的 PO 元信息头原始行");
+    if lines.iter().any(|line| line.contains(['\r', '\n'])) {
+        return Err(invalid());
+    }
+    let (first, continuations) = lines.split_first().ok_or_else(invalid)?;
+    let literal = first
+        .trim()
+        .strip_prefix("msgstr")
+        .filter(|rest| rest.starts_with([' ', '\t']))
+        .ok_or_else(invalid)?;
+    let mut encoded = quoted_body(literal.trim_start())
+        .ok_or_else(invalid)?
+        .to_owned();
+    for line in continuations {
+        if !line.trim().is_empty() {
+            encoded.push_str(quoted_body(line.trim()).ok_or_else(invalid)?);
+        }
+    }
+    if unescape(&encoded).map_err(|_| invalid())? == metadata {
+        source_lines(output, lines);
+    } else {
+        field(output, "", "msgstr", "");
+        for line in metadata.split_inclusive('\n') {
+            output.push_str(&quoted(line));
+            output.push('\n');
+        }
+    }
+    Ok(())
+}
+
+fn serialize_document(document: &PODocument) -> Result<String, AppError> {
     let mut output = String::new();
+    let layout = document.po_layout.as_ref();
+    if layout.is_some_and(|layout| layout.bom) {
+        output.push('\u{feff}');
+    }
     if let Some(header) = &document.header {
         comment(&mut output, "# ", header);
     }
-    if document.metadata_is_fuzzy {
-        output.push_str("#, fuzzy\n");
+    let has_header = layout.is_none_or(|layout| layout.header_text.is_some())
+        || !document.metadata.is_empty()
+        || document.metadata_is_fuzzy;
+    if has_header {
+        let mut flags = layout
+            .map(|layout| layout.header_flags.clone())
+            .unwrap_or_default();
+        if document.metadata_is_fuzzy {
+            if !flags.iter().any(|flag| flag == "fuzzy") {
+                flags.push("fuzzy".into());
+            }
+        } else {
+            flags.retain(|flag| flag != "fuzzy");
+        }
+        if !flags.is_empty() {
+            comment(&mut output, "#, ", &flags.join(", "));
+        }
+        field(&mut output, "", "msgid", "");
+        let original = layout
+            .and_then(|layout| layout.header_text.as_deref())
+            .unwrap_or_default();
+        let metadata = header_text(document, original);
+        write_header_translation(
+            &mut output,
+            &metadata,
+            layout.and_then(|layout| layout.header_lines.as_deref()),
+        )?;
     }
-    field(&mut output, "", "msgid", "");
-    let metadata: String = document
-        .metadata
-        .iter()
-        .map(|(key, value)| format!("{key}: {value}\n"))
-        .collect();
-    field(&mut output, "", "msgstr", &metadata);
-    for entry in &document.entries {
-        output.push('\n');
+    for (index, entry) in document.entries.iter().enumerate() {
+        if has_header || index != 0 {
+            output.push('\n');
+        }
         if !entry.translator_comments.is_empty() {
             comment(&mut output, "# ", &entry.translator_comments);
         }
@@ -161,17 +485,9 @@ fn serialize_document(document: &PODocument) -> String {
         if !entry.flags.is_empty() {
             comment(&mut output, "#, ", &entry.flags.join(", "));
         }
-        for (name, value) in [
-            ("msgctxt", &entry.previous_msgctxt),
-            ("msgid", &entry.previous_msgid),
-            ("msgid_plural", &entry.previous_msgid_plural),
-        ] {
-            if let Some(value) = value {
-                field(&mut output, "#| ", name, value);
-            }
-        }
+        write_previous(&mut output, entry)?;
         let prefix = if entry.obsolete { "#~ " } else { "" };
-        if !entry.msgctxt.is_empty() {
+        if !entry.msgctxt.is_empty() || entry.empty_msgctxt == Some(true) {
             field(&mut output, prefix, "msgctxt", &entry.msgctxt);
         }
         field(&mut output, prefix, "msgid", &entry.msgid);
@@ -187,5 +503,9 @@ fn serialize_document(document: &PODocument) -> String {
             field(&mut output, prefix, "msgstr", &entry.msgstr);
         }
     }
-    output
+    Ok(if layout.is_some_and(|layout| layout.crlf) {
+        output.replace('\n', "\r\n")
+    } else {
+        output
+    })
 }

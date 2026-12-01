@@ -93,8 +93,9 @@ const result = await translateBatch(inputs, targetLanguage, {
 
 ## 库操作
 
-- translationMemoryCommands.get/save 使用完整带 revision 的 TranslationMemory。
-- getBuiltinPhrases 仅返回 BuiltinPhrases.memory；加载到管理器属于草稿，保存时仍进行版本检查。
+- `translationMemoryCommands.get()` 返回 `TranslationMemorySnapshot`。`revision` 为数字版本，`content_base` 为绑定读取时磁盘内容的不透明字符串。`memory` 是记忆键到译文的映射（`Record<string, string>`），`stats` 为 `MemoryStats`，`last_updated` 为时间戳字符串。
+- `translationMemoryCommands.save(snapshot)` 须原样传回读取时的 `revision` 和 `content_base`。版本或磁盘内容发生变化时返回冲突错误，成功时返回带新版本与内容基准的快照。磁盘文件与导出 JSON 均使用 `TranslationMemory`，仅管理器 IPC 携带 `content_base`。
+- `getBuiltinPhrases()` 返回仅含 `memory` 字段的 `BuiltinPhrases` 对象。加载到管理器的词条属于草稿，保存时使用该草稿的快照基准。
 - confirm 使用 ConfirmedTranslation[]，每项带 source/translation/context/language，后端读最新文件再事务修改。
 - termLibraryCommands.addTerm/removeTerm 传 source、context、language，可传 expectedRevision。
 - generateStyleSummary/shouldUpdateStyleSummary 使用指定语言与上下文，生成完成时检查库版本。
