@@ -3,7 +3,7 @@
 use super::batch_progress_channel::TranslationInput;
 use super::model_config::ModelApi;
 use super::placeholder_validator::validate_placeholders;
-use super::term_library::TermLibrary;
+use super::term_library::TermGuidance;
 use crate::error::AppError;
 use serde::Deserialize;
 
@@ -95,15 +95,15 @@ pub(super) fn validate_response_content(content: String) -> Result<String, AppEr
     }
 }
 
-pub(super) fn validate_batch_response(
+pub(super) fn validate_batch_response<'a>(
     response: &str,
-    inputs: &[TranslationInput],
-    target: &str,
-    term_library: Option<&TermLibrary>,
+    inputs: impl ExactSizeIterator<Item = (&'a TranslationInput, &'a TermGuidance)> + Clone,
 ) -> Result<Vec<String>, AppError> {
     let translations = parse_translations(response, inputs.len())?;
-    validate_phrase_rules(term_library, inputs, &translations, target)?;
-    for (input, translation) in inputs.iter().zip(&translations) {
+    for ((input, guidance), translation) in inputs.clone().zip(&translations) {
+        validate_phrase_rules(input, translation, guidance)?;
+    }
+    for ((input, _), translation) in inputs.zip(&translations) {
         validate_placeholders(&input.text, translation)?;
     }
     Ok(translations)
@@ -139,26 +139,21 @@ pub(crate) fn parse_translations(response: &str, expected: usize) -> Result<Vec<
 }
 
 pub(super) fn validate_phrase_rules(
-    term_library: Option<&TermLibrary>,
-    inputs: &[TranslationInput],
-    translations: &[String],
-    target: &str,
+    input: &TranslationInput,
+    translation: &str,
+    guidance: &TermGuidance,
 ) -> Result<(), AppError> {
-    if let Some(library) = term_library {
-        for (input, translation) in inputs.iter().zip(translations) {
-            for rule in library.matching_terms(&input.text, input.context.as_deref(), target) {
-                let obeys_rule = if rule.source == input.text {
-                    *translation == rule.user_translation
-                } else {
-                    translation.contains(&rule.user_translation)
-                };
-                if !obeys_rule {
-                    return Err(AppError::translation(
-                        format!("AI译文未遵守术语规则: {}", rule.source),
-                        false,
-                    ));
-                }
-            }
+    for rule in &guidance.rules {
+        let obeys_rule = if rule.source == input.text {
+            translation == rule.translation
+        } else {
+            translation.contains(&rule.translation)
+        };
+        if !obeys_rule {
+            return Err(AppError::translation(
+                format!("AI译文未遵守术语规则: {}", rule.source),
+                false,
+            ));
         }
     }
     Ok(())

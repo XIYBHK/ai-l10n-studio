@@ -2,7 +2,7 @@
 
 use super::{ConfirmedTranslation, TranslationMemory, memory_key};
 use crate::error::AppError;
-use crate::services::term_library::TermLibrary;
+use crate::services::term_library::{TermGuidance, TermIndex, TermLibrary};
 use std::sync::{Arc, Barrier};
 
 fn pair(
@@ -236,6 +236,15 @@ fn term_concurrent_updates_and_summary_conflict_do_not_lose_data() {
     assert!(loaded.style_summary.is_none());
 }
 
+fn guidance(
+    library: &TermLibrary,
+    source: &str,
+    context: Option<&str>,
+    target: &str,
+) -> TermGuidance {
+    TermIndex::new(library.clone(), target).guidance(source, context)
+}
+
 #[test]
 fn phrase_rules_filter_language_context_and_identifier_boundaries() {
     let mut library = TermLibrary::new();
@@ -267,18 +276,18 @@ fn phrase_rules_filter_language_context_and_identifier_boundaries() {
         )
         .unwrap();
     assert_eq!(
-        library.matching_terms("Open file", None, "zh-Hans")[0].user_translation,
+        guidance(&library, "Open file", None, "zh-Hans").rules[0].translation,
         "打开"
     );
-    let specific = library.matching_terms("Open world", Some("adjective"), "zh-CN");
+    let specific = guidance(&library, "Open world", Some("adjective"), "zh-CN").rules;
     assert_eq!(specific.len(), 1);
-    assert_eq!(specific[0].user_translation, "开放");
+    assert_eq!(specific[0].translation, "开放");
     assert!(
-        library
-            .matching_terms("Opens _Open OpenGL", None, "zh-CN")
+        guidance(&library, "Opens _Open OpenGL", None, "zh-CN")
+            .rules
             .is_empty()
     );
-    assert!(library.matching_terms("Open file", None, "fr").is_empty());
+    assert!(guidance(&library, "Open file", None, "fr").rules.is_empty());
 }
 
 #[test]
@@ -316,8 +325,12 @@ fn style_is_scoped_invalidated_and_never_underflows_after_deletion() {
     library
         .update_style_summary("Chinese style".into(), "zh-CN".into(), None)
         .unwrap();
-    assert!(library.style_for("ja", None).is_none());
-    assert!(library.style_for("zh-Hans", None).is_some());
+    assert!(guidance(&library, "", None, "ja").style.is_none());
+    assert!(guidance(&library, "", None, "zh-Hans").style.is_some());
+    let index = TermIndex::new(library.clone(), "zh-Hans");
+    let first = index.guidance("Open", Some("menu")).style.unwrap();
+    let second = index.guidance("Save", None).style.unwrap();
+    assert!(Arc::ptr_eq(&first, &second));
     library.metadata.terms_at_last_summary = usize::MAX;
     library.remove_term("Open", None, "zh-CN").unwrap();
     assert!(library.style_summary.is_none());
@@ -349,14 +362,18 @@ fn phrase_rules_resolve_po_context_with_comments_and_plural_metadata() {
         r#"["menu",["Toolbar action"]]"#,
         r#"["menu",["Toolbar action"],"Open","Open files",0,"nplurals=1; plural=0;"]"#,
     ] {
-        let rules = library.matching_terms("Open files", Some(context), "zh_CN");
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].user_translation, "开启");
-        assert!(library.style_for("zh_CN", Some(context)).is_some());
-        assert!(library.style_for("ja", Some(context)).is_none());
+        let matched = guidance(&library, "Open files", Some(context), "zh_CN");
+        assert_eq!(matched.rules.len(), 1);
+        assert_eq!(matched.rules[0].translation, "开启");
+        assert!(matched.style.is_some());
+        assert!(
+            guidance(&library, "Open files", Some(context), "ja")
+                .style
+                .is_none()
+        );
     }
     assert_eq!(
-        library.matching_terms("Open", Some(r#"["other",[]]"#), "zh_CN")[0].user_translation,
+        guidance(&library, "Open", Some(r#"["other",[]]"#), "zh_CN").rules[0].translation,
         "打开"
     );
 }
@@ -398,9 +415,9 @@ fn phrase_rules_prioritize_exact_po_envelope_then_msgctxt_then_global() {
             (None, "打开"),
         ] {
             for source in ["Open", "Open files"] {
-                let rules = library.matching_terms(source, context, "zh_CN");
+                let rules = guidance(&library, source, context, "zh_CN").rules;
                 assert_eq!(rules.len(), 1, "source={source}, context={context:?}");
-                assert_eq!(rules[0].user_translation, expected);
+                assert_eq!(rules[0].translation, expected);
             }
         }
     }
@@ -420,11 +437,110 @@ fn longer_phrase_rules_override_only_the_occurrences_they_cover() {
             )
             .unwrap();
     }
-    let exact = library.matching_terms("Open file", None, "zh-CN");
+    let exact = guidance(&library, "Open file", None, "zh-CN").rules;
     assert_eq!(exact.len(), 1);
     assert_eq!(exact[0].source, "Open file");
-    let separate = library.matching_terms("Open file then Open folder", None, "zh-CN");
+    let separate = guidance(&library, "Open file then Open folder", None, "zh-CN").rules;
     assert_eq!(separate.len(), 2);
+}
+
+#[test]
+fn indexed_guidance_matches_full_scan_in_library_order() {
+    let envelope = r#"["menu",["Toolbar action"]]"#;
+    let plural = r#"["menu",[],"file","files",1,"nplurals=2; plural=n!=1;"]"#;
+    let malformed = r#"["menu",[5]]"#;
+    let mut library = TermLibrary::new();
+    for (source, scope, language) in [
+        ("Open", None, "zh-CN"),
+        ("打开菜单", Some("menu"), "zh-CN"),
+        ("Open", Some(envelope), "zh-CN"),
+        ("file", None, "zh-CN"),
+        ("Open", Some("menu"), "zh-CN"),
+        ("Open file", None, "zh-CN"),
+        ("打开", Some(envelope), "zh-CN"),
+        ("打开", None, "zh-CN"),
+        ("open", None, "zh-CN"),
+        ("Open", Some(plural), "zh-CN"),
+        ("Open", Some(malformed), "zh-CN"),
+        ("Open", Some(""), "zh-CN"),
+        ("C++", None, "zh-CN"),
+        ("Open", Some("other"), "zh-CN"),
+        ("Open", Some("menu"), "ja"),
+        ("Open", None, "ja"),
+    ] {
+        library
+            .add_term(
+                source.into(),
+                format!("rule {}", library.terms.len()),
+                String::new(),
+                scope.map(str::to_owned),
+                language.into(),
+            )
+            .unwrap();
+    }
+    for style_scope in [
+        None,
+        Some("menu"),
+        Some(envelope),
+        Some(malformed),
+        Some(""),
+    ] {
+        library
+            .update_style_summary(
+                "Style".into(),
+                "zh_CN".into(),
+                style_scope.map(str::to_owned),
+            )
+            .unwrap();
+        for language in ["zh_Hans", "ja", "zh-TW"] {
+            let index = TermIndex::new(library.clone(), language);
+            for context in [
+                None,
+                Some(""),
+                Some("menu"),
+                Some("other"),
+                Some(envelope),
+                Some(plural),
+                Some(malformed),
+                Some(r#"["menu",[],"extra"]"#),
+                Some(r#"[null,[]]"#),
+                Some(r#"[ "", [] ]"#),
+                Some(r#"[ "menu", [], null, {}, false, 2 ]"#),
+                Some(r#"["menu",[]] trailing"#),
+            ] {
+                for source in [
+                    "",
+                    "Open",
+                    "Open file",
+                    "Open file then Open folder and file",
+                    "_Open Open42 7Open OpenGL",
+                    "éOpen界 open C++X myC++",
+                    "打开菜单",
+                    "打开菜单后打开 Open",
+                ] {
+                    let guidance = index.guidance(source, context);
+                    let indexed: Vec<_> = guidance
+                        .rules
+                        .iter()
+                        .map(|rule| (rule.source.as_str(), rule.translation.as_str()))
+                        .collect();
+                    let full_scan: Vec<_> = library
+                        .full_scan_terms(source, context, language)
+                        .into_iter()
+                        .map(|term| (term.source.as_str(), term.user_translation.as_str()))
+                        .collect();
+                    assert_eq!(indexed, full_scan, "{source:?} / {context:?} / {language}");
+                    assert_eq!(
+                        guidance.style.as_deref(),
+                        library
+                            .full_scan_style(language, context)
+                            .map(|style| style.prompt.as_str()),
+                        "{style_scope:?} / {context:?} / {language}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

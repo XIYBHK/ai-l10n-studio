@@ -14,7 +14,7 @@ use crate::services::translation_memory::{
     TranslationMemory, canonical_target_language, memory_key,
 };
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 struct TestProvider;
@@ -187,14 +187,16 @@ fn reports_missing_extra_and_changed_placeholders() {
 
 #[test]
 fn prompt_keeps_context_and_text_in_separate_json_fields() {
-    let prompt = build_inputs_prompt(&[input("a\nb", Some("menu\"title"))], "zh-TW", None);
+    let entry = input("a\nb", Some("menu\"title"));
+    let guidance = Default::default();
+    let prompt = build_inputs_prompt(std::iter::once((&entry, &guidance)), "zh-TW");
     let body: serde_json::Value = serde_json::from_str(prompt.split_once('\n').unwrap().1).unwrap();
     assert_eq!(body["entries"][0]["text"], "a\nb");
     assert_eq!(body["entries"][0]["context"], "menu\"title");
     assert!(prompt.contains("zh-Hant"));
 }
 
-fn serve_once(content: &str) -> (String, std::thread::JoinHandle<serde_json::Value>) {
+pub(crate) fn serve_once(content: &str) -> (String, std::thread::JoinHandle<serde_json::Value>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let content = content.to_owned();
@@ -202,9 +204,12 @@ fn serve_once(content: &str) -> (String, std::thread::JoinHandle<serde_json::Val
     (url, server)
 }
 
-fn serve_response(listener: &TcpListener, content: &str) -> serde_json::Value {
+pub(crate) fn serve_response(listener: &TcpListener, content: &str) -> serde_json::Value {
+    respond(listener.accept().unwrap().0, content)
+}
+
+fn respond(mut stream: TcpStream, content: &str) -> serde_json::Value {
     let body = serde_json::json!({"choices":[{"message":{"role":"assistant","content":content}}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}).to_string();
-    let (mut stream, _) = listener.accept().unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -234,11 +239,259 @@ fn serve_response(listener: &TcpListener, content: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn csv_batch_request_counts_and_term_scaling() {
+    use crate::formats::{LocalizationFormat, csv::CsvFormat};
+    use crate::services::term_library::{TermEntry, TermLibrary};
+    use std::time::Instant;
+
+    for (identical, unrelated) in [(true, 0), (false, 0), (false, 1_000), (false, 10_000)] {
+        let mut csv = String::from("context,source,target\n");
+        for i in 0..100 {
+            let id = if identical { 0 } else { i };
+            csv.push_str(&format!("menu,Open {id},\n"));
+        }
+        let inputs: Vec<_> = CsvFormat
+            .parse(&csv)
+            .unwrap()
+            .document
+            .entries
+            .into_iter()
+            .map(|row| input(&row.msgid, Some(&row.msgctxt)))
+            .collect();
+        let mut library = TermLibrary::new();
+        let timestamp = chrono::Utc::now();
+        library.terms = (0..unrelated)
+            .map(|i| TermEntry {
+                source: format!("Other {i}"),
+                user_translation: "其他".into(),
+                ai_translation: String::new(),
+                context: Some("other".into()),
+                language: "zh-Hans".into(),
+                frequency: 1,
+                created_at: timestamp,
+            })
+            .collect();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let size = if identical { 1 } else { 10 };
+            let response = serde_json::to_string(&vec!["打开"; size]).unwrap();
+            let mut requests = 0;
+            for stream in listener.incoming() {
+                let stream = stream.unwrap();
+                if stream.peek(&mut [0]).unwrap() == 0 {
+                    break;
+                }
+                let request = respond(stream, &response);
+                let prompt = request["messages"][1]["content"].as_str().unwrap();
+                let payload: serde_json::Value =
+                    serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+                assert_eq!(payload["entries"].as_array().unwrap().len(), size);
+                requests += 1;
+            }
+            requests
+        });
+        let mut translator =
+            AITranslator::for_test(format!("http://{address}"), Some("zh-CN"), None);
+        let started = Instant::now();
+        translator.set_test_term_library(library);
+        let mut translated = Vec::new();
+        for chunk in inputs.chunks(10) {
+            translated.extend(translator.translate_inputs(chunk).await.unwrap());
+        }
+        let elapsed = started.elapsed();
+        drop(TcpStream::connect(address).unwrap());
+        let requests = server.join().unwrap();
+        assert_eq!(translated.len(), 100);
+        assert!(translated.iter().all(|item| item.translation == "打开"));
+        eprintln!(
+            "identical={identical} terms={unrelated} http={requests} ms={:.3}",
+            elapsed.as_secs_f64() * 1000.0
+        );
+        assert_eq!(requests, if identical { 1 } else { 10 });
+    }
+}
+
+#[tokio::test]
+async fn cross_batch_reuse_keeps_complete_context_and_plural_identity() {
+    let contexts = [
+        None,
+        Some(""),
+        Some("menu"),
+        Some(r#"["menu",["first"]]"#),
+        Some(r#"["menu",["second"]]"#),
+        Some(r#"["menu",[],"file","files",0,"nplurals=2; plural=n!=1;"]"#),
+        Some(r#"["menu",[],"file","files",1,"nplurals=2; plural=n!=1;"]"#),
+        Some(r#"["menu",[],"file","files",1,"nplurals=2; plural=n>1;"]"#),
+    ];
+    let inputs: Vec<_> = contexts
+        .iter()
+        .map(|&context| input("files", context))
+        .collect();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for (i, context) in contexts.iter().enumerate() {
+            let reply = serde_json::json!([format!("译文{i}")]).to_string();
+            let request = serve_response(&listener, &reply);
+            let prompt = request["messages"][1]["content"].as_str().unwrap();
+            let payload: serde_json::Value =
+                serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+            assert_eq!(payload["entries"][0]["context"], serde_json::json!(context));
+        }
+    });
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    for (i, entry) in inputs.iter().enumerate() {
+        let items = translator
+            .translate_inputs(std::slice::from_ref(entry))
+            .await
+            .unwrap();
+        assert_eq!(items[0].source, TranslationSource::Ai);
+        assert_eq!(items[0].translation, format!("译文{i}"));
+    }
+    server.join().unwrap();
+    let reversed: Vec<_> = inputs.into_iter().rev().collect();
+    let reused = translator.translate_inputs(&reversed).await.unwrap();
+    for (i, item) in reused.iter().enumerate() {
+        assert_eq!(item.index, i);
+        assert_eq!(item.source, TranslationSource::Dedup);
+        assert_eq!(item.translation, format!("译文{}", contexts.len() - i - 1));
+    }
+    assert_eq!(translator.batch_stats.deduplicated, contexts.len());
+    assert_eq!(
+        translator.get_token_stats().total_tokens,
+        6 * contexts.len() as u32
+    );
+}
+
+#[tokio::test]
+async fn mixed_batches_keep_tm_hits_distinct_from_verified_ai_reuse() {
+    use TranslationSource::{Ai, Dedup, Tm};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for (source, response) in [("Open", r#"["打开"]"#), ("Close", r#"["关闭"]"#)] {
+            let request = serve_response(&listener, response);
+            let prompt = request["messages"][1]["content"].as_str().unwrap();
+            let payload: serde_json::Value =
+                serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+            let entries = payload["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0]["text"], source);
+        }
+    });
+    let mut tm = TranslationMemory::new();
+    tm.clear();
+    tm.add_translation("Save".into(), "保存".into(), None, "zh-CN");
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(tm));
+    for (texts, expected_sources, counts) in [
+        (&["Save", "Open", "Save"][..], &[Tm, Ai, Tm][..], (2, 1, 0)),
+        (
+            &["Open", "Save", "Close", "Save", "Close", "Open"][..],
+            &[Dedup, Tm, Ai, Tm, Dedup, Dedup][..],
+            (2, 1, 3),
+        ),
+        (&["Save", "Save"][..], &[Tm, Tm][..], (2, 0, 0)),
+    ] {
+        let inputs: Vec<_> = texts.iter().map(|text| input(text, None)).collect();
+        let items = translator.translate_inputs(&inputs).await.unwrap();
+        assert_eq!(items.len(), texts.len());
+        for (i, item) in items.iter().enumerate() {
+            assert_eq!(item.index, i);
+            assert_eq!(item.source, expected_sources[i]);
+            let expected = match texts[i] {
+                "Save" => "保存",
+                "Open" => "打开",
+                _ => "关闭",
+            };
+            assert_eq!(item.translation, expected);
+        }
+        let stats = &translator.batch_stats;
+        assert_eq!(
+            (stats.tm_hits, stats.ai_translated, stats.deduplicated),
+            counts
+        );
+    }
+    server.join().unwrap();
+    assert_eq!(translator.get_token_stats().total_tokens, 12);
+    assert_eq!(translator.get_translation_memory().unwrap().memory.len(), 1);
+}
+
+#[tokio::test]
+async fn retries_whole_invalid_response_and_reuses_only_verified_translations() {
+    use crate::services::TermLibrary;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for response in [
+            "",
+            "not a JSON array",
+            r#"["打开 %s","保存 {other}"]"#,
+            r#"["错误 %s","保存 {n}"]"#,
+            r#"["打开 %s","保存 {n}"]"#,
+        ] {
+            let request = serve_response(&listener, response);
+            let prompt = request["messages"][1]["content"].as_str().unwrap();
+            let payload: serde_json::Value =
+                serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+            assert_eq!(payload["entries"].as_array().unwrap().len(), 2);
+        }
+    });
+    let mut library = TermLibrary::new();
+    library
+        .add_term(
+            "Open".into(),
+            "打开".into(),
+            "旧译".into(),
+            None,
+            "zh-CN".into(),
+        )
+        .unwrap();
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    translator.set_test_term_library(library);
+    let inputs = [input("Open %s", None), input("Save {n}", None)];
+    for (i, error) in ["AI响应为空", "JSON字符串数组", "{other}", "术语规则"]
+        .iter()
+        .enumerate()
+    {
+        let result = translator.translate_inputs(&inputs).await.unwrap_err();
+        assert!(result.to_string().contains(error), "{result}");
+        assert_eq!(translator.batch_stats.ai_translated, 0);
+        assert_eq!(
+            translator.get_token_stats().total_tokens,
+            6 * (i as u32 + 1)
+        );
+    }
+    let valid = translator.translate_inputs(&inputs).await.unwrap();
+    assert!(
+        valid
+            .iter()
+            .all(|item| item.source == TranslationSource::Ai)
+    );
+    server.join().unwrap();
+    let reused = translator.translate_inputs(&inputs).await.unwrap();
+    assert!(
+        reused
+            .iter()
+            .all(|item| item.source == TranslationSource::Dedup)
+    );
+    assert_eq!(
+        [
+            reused[0].translation.as_str(),
+            reused[1].translation.as_str()
+        ],
+        ["打开 %s", "保存 {n}"]
+    );
+    assert_eq!(translator.get_token_stats().total_tokens, 30);
+}
+
+#[tokio::test]
 async fn batch_rejects_a_translation_with_a_changed_placeholder() {
     let (url, server) = serve_once(r#"["打开 %s", "已保存 {other}"]"#);
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
     let error = translator
-        .translate_inputs(vec![input("Open %s", None), input("Saved {name}", None)])
+        .translate_inputs(&[input("Open %s", None), input("Saved {name}", None)])
         .await
         .unwrap_err();
     server.join().unwrap();
@@ -272,11 +525,11 @@ async fn caps_each_request_at_twenty_five_entries() {
                 .collect::<Vec<_>>()
         });
         let total = expected_batches.iter().sum();
-        let inputs = (0..total)
+        let inputs: Vec<_> = (0..total)
             .map(|index| input(&format!("Entry {index}"), None))
             .collect();
         let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
-        let items = translator.translate_inputs(inputs).await.unwrap();
+        let items = translator.translate_inputs(&inputs).await.unwrap();
         assert_eq!(items.len(), total);
         assert_eq!(server.join().unwrap(), expected_batches);
     }
@@ -291,7 +544,7 @@ async fn empty_response_preserves_reported_usage() {
     let mut translator =
         AITranslator::new_with_config(config, false, None, Some("zh-CN".into())).unwrap();
     let error = translator
-        .translate_inputs(vec![input("Empty response usage probe", None)])
+        .translate_inputs(&[input("Empty response usage probe", None)])
         .await
         .unwrap_err();
     server.join().unwrap();
@@ -343,7 +596,7 @@ async fn library_phrase_rules_are_sent_in_real_request_without_other_language_or
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(memory));
     translator.set_test_term_library(library);
     let items = translator
-        .translate_inputs(vec![input("Open file", Some("verb"))])
+        .translate_inputs(&[input("Open file", Some("verb"))])
         .await
         .unwrap();
     assert_eq!(items[0].translation, "打开文件");
@@ -379,7 +632,7 @@ async fn library_rejects_ai_output_that_ignores_an_explicit_phrase_rule() {
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
     translator.set_test_term_library(library);
     let error = translator
-        .translate_inputs(vec![input("Open", None)])
+        .translate_inputs(&[input("Open", None)])
         .await
         .unwrap_err();
     assert!(error.to_string().contains("术语规则"));
@@ -431,7 +684,7 @@ async fn library_human_correction_is_the_first_persisted_translation_and_next_tm
     memory.clear();
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(memory));
     translator
-        .translate_inputs(vec![input("Open", Some("verb"))])
+        .translate_inputs(&[input("Open", Some("verb"))])
         .await
         .unwrap();
     server.join().unwrap();
@@ -455,7 +708,7 @@ async fn library_human_correction_is_the_first_persisted_translation_and_next_tm
         Some(TranslationMemory::new_from_file(path).unwrap()),
     );
     let items = confirmed
-        .translate_inputs(vec![input("Open", Some("verb"))])
+        .translate_inputs(&[input("Open", Some("verb"))])
         .await
         .unwrap();
     assert_eq!(items[0].translation, "打开");
@@ -471,7 +724,7 @@ async fn real_http_deduplicates_only_equal_context_and_reports_sources() {
     tm.add_translation("Save".into(), "保存".into(), None, "zh-CN");
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(tm));
     let items = translator
-        .translate_inputs(vec![
+        .translate_inputs(&[
             input("Open", Some("verb")),
             input("Open", Some("adjective")),
             input("Open", Some("verb")),
@@ -513,17 +766,11 @@ async fn missing_target_fails_before_request() {
     let mut translator = AITranslator::for_test("http://127.0.0.1:1".into(), None, None);
     assert!(
         translator
-            .translate_inputs(vec![input("Open", None)])
+            .translate_inputs(&[input("Open", None)])
             .await
             .is_err()
     );
-    assert!(
-        translator
-            .translate_inputs(Vec::new())
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(translator.translate_inputs(&[]).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -542,11 +789,12 @@ async fn dropping_pending_http_future_cancels_without_retry() {
         assert!(listener.accept().is_err());
     });
     let mut translator = AITranslator::for_test(url, Some("en"), None);
+    let inputs = [input("Hello", None)];
     let result = tokio::time::timeout(Duration::from_secs(2), async {
         tokio::select! {
             biased;
             _ = cancellation.cancelled() => true,
-            _ = translator.translate_inputs(vec![input("Hello", None)]) => false,
+            _ = translator.translate_inputs(&inputs) => false,
         }
     })
     .await;

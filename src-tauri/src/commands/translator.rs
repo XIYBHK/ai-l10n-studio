@@ -157,10 +157,30 @@ pub async fn translate_batch_with_channel(
     target_language: Option<String>,
     progress_channel: tauri::ipc::Channel<crate::services::BatchProgressEvent>,
 ) -> Result<BatchResultWithTaskId, String> {
+    run_batch_task(&inputs, &progress_channel, async {
+        let draft = ConfigDraft::global().await;
+        let config = draft.data();
+        let translator = AITranslator::new_with_config(
+            config.active_model()?,
+            config.use_translation_memory,
+            config.system_prompt.as_deref(),
+            target_language,
+        )?;
+        Ok((translator, config.batch_size))
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+async fn run_batch_task(
+    inputs: &[TranslationInput],
+    progress_channel: &tauri::ipc::Channel<crate::services::BatchProgressEvent>,
+    setup: impl Future<Output = Result<(AITranslator, usize), AppError>> + Send,
+) -> Result<BatchResultWithTaskId, AppError> {
     use crate::services::translation_task::TaskGuard;
     let task = TaskGuard::new();
     let task_id = task.id();
-    let cancel_token = task.token().map_err(|e| e.to_string())?;
+    let cancel_token = task.token()?;
     let mut stats = TranslationStats {
         total: inputs.len(),
         ..Default::default()
@@ -172,28 +192,15 @@ pub async fn translate_batch_with_channel(
         items: Vec::new(),
         stats: stats.clone(),
     });
-    let (mut translator, batch_size) = {
-        let draft = ConfigDraft::global().await;
-        let config = draft.data();
-        let ai_config = config.active_model().map_err(|error| error.to_string())?;
-        (
-            AITranslator::new_with_config(
-                ai_config,
-                config.use_translation_memory,
-                config.system_prompt.as_deref(),
-                target_language,
-            )
-            .map_err(|e| e.to_string())?,
-            config.batch_size.clamp(1, MAX_BATCH_SIZE),
-        )
-    };
+    let (mut translator, batch_size) = setup.await?;
+    let batch_size = batch_size.clamp(1, MAX_BATCH_SIZE);
     let mut items = Vec::with_capacity(inputs.len());
     let mut cancelled = false;
     for (chunk_index, chunk) in inputs.chunks(batch_size).enumerate() {
         let outcome = tokio::select! {
             biased;
             _ = cancel_token.cancelled() => { cancelled = true; break; }
-            result = translator.translate_inputs(chunk.to_vec()) => result,
+            result = translator.translate_inputs(chunk) => result,
         };
         let mut completed = match outcome {
             Ok(items) => items,
@@ -206,7 +213,7 @@ pub async fn translate_batch_with_channel(
                     items: Vec::new(),
                     stats: stats.clone(),
                 });
-                return Err(error.to_string());
+                return Err(error);
             }
         };
         for item in &mut completed {
@@ -233,3 +240,6 @@ pub async fn translate_batch_with_channel(
         stats,
     })
 }
+
+#[cfg(test)]
+mod tests;

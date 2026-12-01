@@ -10,12 +10,14 @@ use crate::services::batch_progress_channel::{
 };
 use crate::services::config_draft::ConfigDraft;
 use crate::services::prompt_builder;
-use crate::services::term_library::TermLibrary;
+use crate::services::term_library::{TermGuidance, TermIndex, TermLibrary};
 use crate::services::translation_memory::{TranslationMemory, canonical_target_language};
 use crate::services::translation_stats::{BatchStats, TokenStats};
 use crate::utils::paths::get_translation_memory_path;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use super::model_config::AIConfig;
@@ -50,11 +52,40 @@ pub struct AITranslator {
     system_prompt: String,
     token_stats: TokenStats,
     tm: Option<TranslationMemory>,
-    term_library: Option<TermLibrary>,
+    terms: Option<TermIndex>,
     target_language: Option<String>,
+    // Each Channel task owns its translator, including its fixed target, model and rules.
+    // TranslationInput's raw context includes comments and the entire plural/format envelope.
+    task_inputs: HashMap<TranslationInput, TaskInput>,
     pub batch_stats: BatchStats,
     #[cfg(test)]
     test_timeout: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+enum TaskInput {
+    Prepared(Arc<TermGuidance>),
+    Verified(String),
+}
+
+fn fill_rows(
+    results: &mut [Option<TranslationItem>],
+    indices: &[usize],
+    translation: &str,
+    first_source: TranslationSource,
+) {
+    for (position, &index) in indices.iter().enumerate() {
+        let source = if first_source == TranslationSource::Ai && position > 0 {
+            TranslationSource::Dedup
+        } else {
+            first_source
+        };
+        results[index] = Some(TranslationItem {
+            index,
+            translation: translation.to_owned(),
+            source,
+        });
+    }
 }
 
 impl AITranslator {
@@ -66,8 +97,12 @@ impl AITranslator {
     ) -> Result<Self, AppError> {
         let builder = ProviderClient::builder(config.proxy.as_ref())?;
         let term_path = crate::utils::paths::get_term_library_path();
+        let target_language = target_language.map(|lang| canonical_target_language(&lang));
         let terms = if term_path.exists() {
-            Some(TermLibrary::load_from_file(term_path)?)
+            Some(TermIndex::new(
+                TermLibrary::load_from_file(term_path)?,
+                target_language.as_deref().unwrap_or_default(),
+            ))
         } else {
             None
         };
@@ -83,7 +118,7 @@ impl AITranslator {
             provider_id: config.provider_id,
             catalog_provider_id: config.catalog_provider_id,
             system_prompt: prompt_builder::build_system_prompt(custom_system_prompt),
-            term_library: terms,
+            terms,
             token_stats: TokenStats::default(),
             tm: if use_tm {
                 Some(TranslationMemory::new_from_file(
@@ -92,7 +127,8 @@ impl AITranslator {
             } else {
                 None
             },
-            target_language: target_language.map(|lang| canonical_target_language(&lang)),
+            target_language,
+            task_inputs: HashMap::new(),
             batch_stats: BatchStats::default(),
             #[cfg(test)]
             test_timeout: None,
@@ -102,7 +138,7 @@ impl AITranslator {
     /// Indexes refer to the original input, including duplicates and TM hits.
     pub async fn translate_inputs(
         &mut self,
-        inputs: Vec<TranslationInput>,
+        inputs: &[TranslationInput],
     ) -> Result<Vec<TranslationItem>, AppError> {
         self.batch_stats.init(inputs.len());
         if inputs.is_empty() {
@@ -115,63 +151,69 @@ impl AITranslator {
             .ok_or_else(|| AppError::validation("翻译必须指定目标语言"))?
             .to_string();
         let mut results: Vec<Option<TranslationItem>> = (0..inputs.len()).map(|_| None).collect();
-        let mut groups: HashMap<(String, Option<String>), Vec<usize>> = HashMap::new();
-        let mut unique = Vec::new();
+        let mut groups: IndexMap<&TranslationInput, Vec<usize>> = IndexMap::new();
         for (index, input) in inputs.iter().enumerate() {
-            let has_phrase_rules = self.term_library.as_ref().is_some_and(|library| {
-                !library
-                    .matching_terms(&input.text, input.context.as_deref(), &target)
-                    .is_empty()
-            });
+            groups.entry(input).or_default().push(index);
+        }
+        let mut pending = Vec::new();
+        for (input, indices) in groups {
+            let guidance = match self.task_inputs.get(input) {
+                Some(TaskInput::Verified(translation)) => {
+                    fill_rows(
+                        &mut results,
+                        &indices,
+                        translation,
+                        TranslationSource::Dedup,
+                    );
+                    self.batch_stats.deduplicated += indices.len();
+                    continue;
+                }
+                Some(TaskInput::Prepared(guidance)) => Arc::clone(guidance),
+                None => {
+                    let guidance = Arc::new(self.guidance(input));
+                    self.task_inputs
+                        .insert(input.clone(), TaskInput::Prepared(Arc::clone(&guidance)));
+                    guidance
+                }
+            };
             if let Some(translation) = self
                 .tm
                 .as_mut()
+                .filter(|_| guidance.rules.is_empty())
                 .and_then(|tm| tm.get_translation(&input.text, input.context.as_deref(), &target))
-                .filter(|_| !has_phrase_rules)
             {
-                self.batch_stats.tm_hits += 1;
-                results[index] = Some(TranslationItem {
-                    index,
-                    translation,
-                    source: TranslationSource::Tm,
-                });
+                fill_rows(&mut results, &indices, &translation, TranslationSource::Tm);
+                self.batch_stats.tm_hits += indices.len();
             } else {
-                let key = (input.text.clone(), input.context.clone());
-                if !groups.contains_key(&key) {
-                    unique.push(input.clone());
-                }
-                groups.entry(key).or_default().push(index);
+                pending.push((input, guidance, indices));
             }
         }
-        self.batch_stats.deduplicated = groups.values().map(|indices| indices.len() - 1).sum();
-        for chunk in unique.chunks(MAX_BATCH_SIZE) {
-            let prompt =
-                prompt_builder::build_inputs_prompt(chunk, &target, self.term_library.as_ref());
+        for chunk in pending.chunks(MAX_BATCH_SIZE) {
+            let entries = chunk
+                .iter()
+                .map(|(input, guidance, _)| (*input, guidance.as_ref()));
+            let prompt = prompt_builder::build_inputs_prompt(entries.clone(), &target);
             let response = self.request(prompt, "批量翻译").await?;
-            let translations =
-                validate_batch_response(&response, chunk, &target, self.term_library.as_ref())?;
+            let translations = validate_batch_response(&response, entries)?;
             self.batch_stats.ai_translated += translations.len();
-            for (input, translation) in chunk.iter().zip(translations) {
-                let key = (input.text.clone(), input.context.clone());
-                if let Some(indices) = groups.get(&key) {
-                    for (position, &index) in indices.iter().enumerate() {
-                        results[index] = Some(TranslationItem {
-                            index,
-                            translation: translation.clone(),
-                            source: if position == 0 {
-                                TranslationSource::Ai
-                            } else {
-                                TranslationSource::Dedup
-                            },
-                        });
-                    }
-                }
+            for ((input, _, indices), translation) in chunk.iter().zip(translations) {
+                fill_rows(&mut results, indices, &translation, TranslationSource::Ai);
+                self.batch_stats.deduplicated += indices.len() - 1;
+                self.task_inputs
+                    .insert((*input).clone(), TaskInput::Verified(translation));
             }
         }
         results
             .into_iter()
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| AppError::translation("翻译结果不完整", false))
+    }
+
+    fn guidance(&self, input: &TranslationInput) -> TermGuidance {
+        self.terms
+            .as_ref()
+            .map(|terms| terms.guidance(&input.text, input.context.as_deref()))
+            .unwrap_or_default()
     }
 
     /// Connection tests deliberately bypass TM.
@@ -188,7 +230,11 @@ impl AITranslator {
                 context: None,
             })
             .collect();
-        let prompt = prompt_builder::build_inputs_prompt(&inputs, target, None);
+        let guidance = TermGuidance::default();
+        let prompt = prompt_builder::build_inputs_prompt(
+            inputs.iter().map(|input| (input, &guidance)),
+            target,
+        );
         let response = self.request(prompt, "翻译请求").await?;
         parse_translations(&response, inputs.len())
     }
@@ -211,19 +257,11 @@ impl AITranslator {
             .filter(|language| !language.is_empty())
             .ok_or_else(|| AppError::validation("翻译必须指定目标语言"))?
             .to_string();
-        let prompt = prompt_builder::build_refinement_prompt(
-            &input,
-            &target,
-            &user_prompt,
-            self.term_library.as_ref(),
-        );
+        let guidance = self.guidance(&input);
+        let prompt =
+            prompt_builder::build_refinement_prompt(&input, &target, &user_prompt, &guidance);
         let translation = self.request(prompt, "重新翻译").await?;
-        validate_phrase_rules(
-            self.term_library.as_ref(),
-            std::slice::from_ref(&input),
-            std::slice::from_ref(&translation),
-            &target,
-        )?;
+        validate_phrase_rules(&input, &translation, &guidance)?;
         Ok(translation)
     }
 
@@ -307,7 +345,11 @@ impl AITranslator {
     }
     #[cfg(test)]
     pub(crate) fn set_test_term_library(&mut self, library: TermLibrary) {
-        self.term_library = Some(library);
+        self.terms = Some(TermIndex::new(
+            library,
+            self.target_language.as_deref().unwrap_or_default(),
+        ));
+        self.task_inputs.clear();
     }
     #[cfg(test)]
     pub(crate) fn for_test(
@@ -338,8 +380,9 @@ impl AITranslator {
             system_prompt: DEFAULT_SYSTEM_PROMPT.into(),
             token_stats: TokenStats::default(),
             tm,
-            term_library: None,
+            terms: None,
             target_language: target.map(canonical_target_language),
+            task_inputs: HashMap::new(),
             batch_stats: BatchStats::default(),
             test_timeout: Some(30),
         }

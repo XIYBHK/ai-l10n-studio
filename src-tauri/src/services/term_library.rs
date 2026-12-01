@@ -4,9 +4,10 @@ use crate::services::translation_memory::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 #[cfg(feature = "ts-rs")]
 use ts_rs::TS;
@@ -71,6 +72,122 @@ pub struct TermLibraryMetadata {
     #[cfg_attr(feature = "ts-rs", ts(type = "string | null"))]
     pub last_summary_update: Option<DateTime<Utc>>,
     pub terms_at_last_summary: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct PhraseRule {
+    pub(crate) source: String,
+    pub(crate) translation: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TermGuidance {
+    pub(crate) rules: Vec<PhraseRule>,
+    pub(crate) style: Option<Arc<str>>,
+}
+
+/// Immutable rules for one target language, in their original library order.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TermIndex {
+    global: Vec<(usize, PhraseRule)>,
+    scoped: HashMap<String, Vec<(usize, PhraseRule)>>,
+    style: Option<(Option<String>, Arc<str>)>,
+}
+
+impl TermIndex {
+    pub(crate) fn new(library: TermLibrary, target: &str) -> Self {
+        let target = canonical_target_language(target);
+        let mut index = Self {
+            style: library
+                .style_summary
+                .filter(|style| style.language == target)
+                .map(|style| (style.context, Arc::from(style.prompt))),
+            ..Self::default()
+        };
+        for (order, term) in library.terms.into_iter().enumerate() {
+            if term.language != target {
+                continue;
+            }
+            let bucket = match term.context {
+                Some(scope) => index.scoped.entry(scope).or_default(),
+                None => &mut index.global,
+            };
+            bucket.push((
+                order,
+                PhraseRule {
+                    source: term.source,
+                    translation: term.user_translation,
+                },
+            ));
+        }
+        index
+    }
+
+    pub(crate) fn guidance(&self, source: &str, context: Option<&str>) -> TermGuidance {
+        let msgctxt = context.and_then(po_msgctxt);
+        let exact = context.and_then(|scope| self.scoped.get(scope));
+        let plain = msgctxt.as_deref().and_then(|scope| self.scoped.get(scope));
+        let mut highest_priority = HashMap::new();
+        let mut matched = Vec::new();
+        // Visit the strongest scope first. Equal-priority rules retain their library order.
+        for (priority, bucket) in [(2, exact), (1, plain), (0, Some(&self.global))] {
+            for (order, rule) in bucket.into_iter().flatten() {
+                if highest_priority
+                    .get(rule.source.as_str())
+                    .is_some_and(|&seen| seen > priority)
+                {
+                    continue;
+                }
+                let spans = phrase_matches(source, &rule.source);
+                if !spans.is_empty() {
+                    highest_priority.insert(rule.source.as_str(), priority);
+                    matched.push((*order, rule, spans));
+                }
+            }
+        }
+        matched.sort_unstable_by_key(|(order, _, _)| *order);
+        let rules = matched
+            .iter()
+            .filter(|(_, rule, spans)| {
+                // A shorter rule survives if it also occurs outside all longer matches.
+                spans.iter().any(|span| {
+                    !matched.iter().any(|(_, other, longer)| {
+                        other.source.len() > rule.source.len()
+                            && longer
+                                .iter()
+                                .any(|cover| cover.start <= span.start && cover.end >= span.end)
+                    })
+                })
+            })
+            .map(|(_, rule, _)| (*rule).clone())
+            .collect();
+        let style = self
+            .style
+            .as_ref()
+            .filter(|(scope, _)| {
+                let scope = scope.as_deref();
+                scope.is_none() || scope == context || scope == msgctxt.as_deref()
+            })
+            .map(|(_, prompt)| Arc::clone(prompt));
+        TermGuidance { rules, style }
+    }
+}
+
+fn po_msgctxt(context: &str) -> Option<String> {
+    if !context.trim_start().starts_with('[') {
+        return None;
+    }
+    let envelope: serde_json::Value = serde_json::from_str(context).ok()?;
+    let parts = envelope.as_array()?;
+    if matches!(parts.len(), 2 | 6)
+        && parts[1]
+            .as_array()?
+            .iter()
+            .all(serde_json::Value::is_string)
+    {
+        return parts[0].as_str().map(str::to_owned);
+    }
+    None
 }
 
 impl TermLibrary {
@@ -223,7 +340,9 @@ impl TermLibrary {
         self.metadata.last_summary_update = None;
     }
 
-    pub fn matching_terms(
+    // Full-scan reference for testing the task index against the original rules.
+    #[cfg(test)]
+    pub(super) fn full_scan_terms(
         &self,
         source: &str,
         context: Option<&str>,
@@ -271,7 +390,12 @@ impl TermLibrary {
         matched
     }
 
-    pub fn style_for(&self, language: &str, context: Option<&str>) -> Option<&StyleSummary> {
+    #[cfg(test)]
+    pub(super) fn full_scan_style(
+        &self,
+        language: &str,
+        context: Option<&str>,
+    ) -> Option<&StyleSummary> {
         self.style_summary.as_ref().filter(|summary| {
             summary.language == canonical_target_language(language)
                 && matches_context(summary.context.as_deref(), context)
@@ -354,6 +478,7 @@ impl TermLibrary {
 
 /// Input context can contain PO [msgctxt, comments, ...plural metadata].
 /// Exact encoded scopes stay exact; a plain msgctxt scope also matches its PO envelope.
+#[cfg(test)]
 fn matches_context(scope: Option<&str>, input: Option<&str>) -> bool {
     let Some(scope) = scope else { return true };
     if Some(scope) == input {
@@ -392,6 +517,7 @@ fn phrase_matches(text: &str, phrase: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+#[cfg(test)]
 fn contains_phrase(text: &str, phrase: &str) -> bool {
     !phrase_matches(text, phrase).is_empty()
 }
