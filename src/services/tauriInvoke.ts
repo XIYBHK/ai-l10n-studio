@@ -1,5 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { createModuleLogger } from '../utils/logger';
+import i18n from '../i18n/config';
 
 const log = createModuleLogger('TauriInvoke');
 const sensitiveKeys = [
@@ -38,7 +39,63 @@ export function maskSensitiveData(data: unknown): unknown {
   );
 }
 
+const providerErrorLabels = new Map([
+  ['save_model_provider', 'modelSettings.saveFailed'],
+  ['test_model_provider', 'modelSettings.testFailed'],
+  ['discover_provider_models', 'modelSettings.discoverFailed'],
+]);
+
+function fields(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function parseEndpoint(value: unknown): URL | undefined {
+  if (typeof value !== 'string') return;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function providerLogContext(request: unknown, errorLabel: string) {
+  const { profile, apiKey } = fields(request);
+  const { id, api, baseUrl } = fields(profile);
+  const endpoint = parseEndpoint(baseUrl);
+  const key = typeof apiKey === 'string' ? apiKey : '';
+  const safeLabel = (value: string) =>
+    !(key && value.toLowerCase().includes(key.toLowerCase())) && !/sk-|bearer/i.test(value);
+  return {
+    summary: {
+      providerId:
+        typeof id === 'string' && /^[a-z][a-z0-9-]*$/.test(id) && safeLabel(id) ? id : undefined,
+      api:
+        api === 'openai-completions' || api === 'openai-responses' || api === 'anthropic-messages'
+          ? api
+          : undefined,
+      origin: endpoint && safeLabel(endpoint.origin) ? endpoint.origin : undefined,
+    },
+    // The outer API client also logs failures. Only native diagnostic strings can pass on.
+    publicError(error: unknown) {
+      if (
+        typeof error === 'string' &&
+        endpoint &&
+        !endpoint.username &&
+        !endpoint.password &&
+        !endpoint.search &&
+        !endpoint.hash &&
+        (!key || !error.includes(key)) &&
+        !/https?:\/\/|sk-|bearer\s/i.test(error)
+      )
+        return error;
+      return new Error(i18n.t(errorLabel));
+    },
+  };
+}
+
 function getLoggedArgs(command: string, args?: Record<string, unknown>): unknown {
+  if (command === 'update_app_config') return {};
   if (command !== 'save_po_file' && command !== 'save_localization_file')
     return maskSensitiveData(args);
 
@@ -57,7 +114,9 @@ function getLoggedArgs(command: string, args?: Record<string, unknown>): unknown
 }
 
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  const loggedArgs = getLoggedArgs(command, args);
+  const label = providerErrorLabels.get(command);
+  const provider = label ? providerLogContext(args?.request, label) : undefined;
+  const loggedArgs = provider?.summary ?? getLoggedArgs(command, args);
   try {
     log.info(`Tauri调用开始: ${command}`, { args: loggedArgs });
     const result = await tauriInvoke<T>(command, args);
@@ -66,8 +125,10 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   } catch (error) {
     log.error(
       `Tauri调用失败: ${command}`,
-      command === 'save_po_file' ? { args: loggedArgs } : { args: loggedArgs, error }
+      command === 'save_po_file' || command === 'update_app_config' || provider
+        ? { args: loggedArgs }
+        : { args: loggedArgs, error }
     );
-    throw error;
+    throw provider ? provider.publicError(error) : error;
   }
 }

@@ -1,7 +1,10 @@
 //! Model discovery for provider profiles with resolved credentials.
 use crate::{
     error::AppError,
-    services::model_config::{ModelApi, ModelDefinition, ModelProviderProfile},
+    services::{
+        model_config::{ModelApi, ModelDefinition, ModelProviderProfile},
+        provider_client::{ProviderClient, provider_http_summary},
+    },
 };
 use std::{collections::HashSet, time::Duration};
 
@@ -45,19 +48,8 @@ pub(crate) async fn discover_models(
 }
 
 async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinition>, AppError> {
-    let mut builder = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30));
-    if let Some(proxy) = &profile.proxy {
-        if proxy.enabled {
-            builder = builder.proxy(reqwest::Proxy::all(format!(
-                "http://{}:{}",
-                proxy.host, proxy.port
-            ))?);
-        }
-    }
-    let client = builder.build()?;
+    let builder = ProviderClient::builder(profile.proxy.as_ref())?.timeout(Duration::from_secs(30));
+    let client = ProviderClient::http_client(builder, &profile.base_url, &profile.api_key)?;
     let url = format!("{}/models", profile.base_url.trim_end_matches('/'));
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
@@ -84,14 +76,16 @@ async fn fetch_models(profile: &ModelProviderProfile) -> Result<Vec<ModelDefinit
         } else if !profile.api_key.is_empty() {
             request = request.bearer_auth(&profile.api_key);
         }
-        let response = request.send().await?;
+        let response = request.send().await.map_err(reqwest::Error::without_url)?;
         if !response.status().is_success() {
-            return Err(AppError::network(format!(
-                "模型发现返回 HTTP {}",
-                response.status()
+            return Err(AppError::network(provider_http_summary(
+                response.status(),
+                response.headers(),
+                &profile.api_key,
             )));
         }
-        let value: serde_json::Value = response.json().await?;
+        let value: serde_json::Value =
+            response.json().await.map_err(reqwest::Error::without_url)?;
         let page = value
             .get("data")
             .and_then(|data| data.as_array())

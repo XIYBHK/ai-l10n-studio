@@ -36,7 +36,7 @@ cargo test --locked --features ts-rs --quiet
 - 保存时 `apiKey: null` 保留已存密钥，空字符串清除，其他字符串替换；凭据文件以稳定 ID 为键。
 - 查询返回 `ModelProviderSummary.hasApiKey`。测试改变后的端点时必须提供密钥或先保存，避免将旧凭据隐式发送到新地址。
 - `defaultModelId` 可在同一保存事务中设置默认模型；省略则保持原默认选择，删除其供应商/模型时清空失效选择。
-- Base URL 使用 HTTP(S) 基础地址，禁止凭据、query、fragment 和具体操作端点。HTTP 自动重定向禁用。
+- Base URL 使用 HTTP(S) 基础地址，禁止凭据、query、fragment 和具体操作端点。带 Key 的非回环地址必须使用 HTTPS。带 Key 的回环 HTTP 请求直连本机，跳过代理。HTTP 自动重定向禁用。
 - 三个协议值为 `openai-completions`、`openai-responses`、`anthropic-messages`。
 
 `AppConfig` 保存 modelProviders/defaultModel、useTranslationMemory、batchSize、timeoutSeconds、systemPrompt、日志参数、configVersion/lastModified。已移除无消费者的 translationMemoryPath、autoSave、maxConcurrent、themeMode、language；不再接受这些普通设置 patch。主题和界面语言属于 Tauri store。
@@ -48,7 +48,7 @@ cargo test --locked --features ts-rs --quiet
 | logMaxSize       | 128 KB | 重启后用于轮转           |
 | logMaxCount      | 8      | 重启后用于轮转           |
 
-配置事务失败不发布内存状态；版本只随成功持久化递增。单文件使用原子替换，公开配置写入失败恢复原凭据文件。旧未发布的平面配置不继续运行兼容层；首次保存前保留替换前备份。
+配置事务失败时保留此前的内存状态和版本。单文件使用原子替换，公开配置写入失败恢复原凭据文件。旧版平面配置仅用于备份。首次替换前，备份会剥离凭据字段。后续保存也会清理已有迁移备份中的凭据，并移除旧版凭据文件的迁移副本。
 
 ## 文档与翻译输入
 

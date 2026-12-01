@@ -71,7 +71,6 @@ fn save_profile(
 ) -> Result<(), AppError> {
     let mut profile = request.profile;
     let default_model_id = request.default_model_id;
-    profile.validate()?;
     let provider_id = profile.id.clone();
     if let Some(model_id) = &default_model_id {
         if !profile.models.iter().any(|model| model.id == *model_id) {
@@ -86,6 +85,7 @@ fn save_profile(
             .map(|existing| existing.api_key.clone())
             .unwrap_or_default()
     });
+    profile.validate()?;
     if let Some(index) = config
         .model_providers
         .iter()
@@ -150,14 +150,6 @@ pub async fn set_default_model(selection: Option<ModelSelection>) -> Result<(), 
     })
 }
 
-fn active_proxy(profile: &ModelProviderProfile) -> Option<(&str, u16)> {
-    profile
-        .proxy
-        .as_ref()
-        .filter(|proxy| proxy.enabled)
-        .map(|proxy| (proxy.host.as_str(), proxy.port))
-}
-
 fn hydrate_credential(
     profile: &mut ModelProviderProfile,
     key: Option<String>,
@@ -171,12 +163,7 @@ fn hydrate_credential(
             .iter()
             .find(|item| item.id == profile.id);
         if let Some(existing) = existing {
-            if !existing.api_key.is_empty()
-                && (existing.base_url.trim_end_matches('/')
-                    != profile.base_url.trim_end_matches('/')
-                    || existing.api != profile.api
-                    || active_proxy(existing) != active_proxy(profile))
-            {
+            if !existing.api_key.is_empty() && !existing.same_endpoint(profile) {
                 return Err(AppError::validation(
                     "使用新的 API 地址、协议或代理前，请输入凭据或先保存供应商",
                 ));
@@ -221,12 +208,12 @@ pub async fn discover_provider_models(
     request: SaveModelProviderRequest,
 ) -> Result<Vec<ModelDefinition>, AppError> {
     let mut profile = request.profile;
-    profile.validate_endpoint()?;
     hydrate_credential(
         &mut profile,
         request.api_key,
         &ConfigDraft::global().await.data(),
     )?;
+    profile.validate_endpoint()?;
     discover_models(&profile).await
 }
 
@@ -283,6 +270,46 @@ mod tests {
             proxy: None,
             api_key: String::new(),
         }
+    }
+
+    #[test]
+    fn credentialed_endpoints_validate_new_and_retained_keys_on_save() {
+        let mut config = AppConfig::default();
+        let mut edit = |url: &str, key: Option<&str>| {
+            let mut p = profile();
+            p.base_url = url.into();
+            save_profile(
+                &mut config,
+                SaveModelProviderRequest {
+                    profile: p,
+                    api_key: key.map(str::to_string),
+                    default_model_id: None,
+                },
+            )
+        };
+        for url in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:11434/v1",
+            "https://example.invalid/v1",
+        ] {
+            edit(url, Some("")).unwrap();
+            edit(url, Some("fixture-key")).unwrap();
+        }
+        for url in [
+            "http://example.invalid/v1",
+            "http://localhost.example.invalid/v1",
+        ] {
+            assert!(edit(url, None).unwrap_err().to_string().contains("HTTPS"));
+            assert!(
+                edit(url, Some("replacement"))
+                    .unwrap_err()
+                    .to_string()
+                    .contains("HTTPS")
+            );
+        }
+        edit("http://example.invalid/v1", Some("")).unwrap();
+        assert!(config.model_providers[0].api_key.is_empty());
     }
 
     #[test]

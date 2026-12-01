@@ -108,7 +108,52 @@ pub struct AIConfig {
     pub proxy: Option<ProxyConfig>,
 }
 
+pub(crate) fn validate_provider_url(
+    base_url: &str,
+    api_key: &str,
+) -> Result<reqwest::Url, AppError> {
+    let url = reqwest::Url::parse(base_url).map_err(|_| AppError::validation("API 地址无效"))?;
+    let host = url.host_str().unwrap_or_default();
+    if !matches!(url.scheme(), "http" | "https")
+        || host.is_empty()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(AppError::validation(
+            "API 地址必须是无用户名、密码、查询参数和片段的 HTTP(S) 基础地址",
+        ));
+    }
+    if !api_key.is_empty() && url.scheme() == "http" {
+        let loopback = host == "localhost"
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if !loopback {
+            return Err(AppError::validation(
+                "携带 API Key 的非回环地址必须使用 HTTPS",
+            ));
+        }
+    }
+    Ok(url)
+}
+
 impl ModelProviderProfile {
+    pub(crate) fn active_proxy(&self) -> Option<(&str, u16)> {
+        self.proxy
+            .as_ref()
+            .filter(|p| p.enabled)
+            .map(|p| (p.host.as_str(), p.port))
+    }
+
+    pub(crate) fn same_endpoint(&self, other: &Self) -> bool {
+        self.base_url.trim_end_matches('/') == other.base_url.trim_end_matches('/')
+            && self.api == other.api
+            && self.active_proxy() == other.active_proxy()
+    }
+
     pub fn validate_endpoint(&self) -> Result<(), AppError> {
         if self.id.is_empty()
             || !self.id.as_bytes()[0].is_ascii_lowercase()
@@ -124,19 +169,7 @@ impl ModelProviderProfile {
         if self.display_name.trim().is_empty() {
             return Err(AppError::validation("供应商显示名称不能为空"));
         }
-        let url = reqwest::Url::parse(&self.base_url)
-            .map_err(|_| AppError::validation("API 地址无效"))?;
-        if !matches!(url.scheme(), "http" | "https")
-            || url.host_str().is_none()
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return Err(AppError::validation(
-                "API 地址必须是无用户名、密码、查询参数和片段的 HTTP(S) 基础地址",
-            ));
-        }
+        validate_provider_url(&self.base_url, &self.api_key)?;
         if let Some(proxy) = &self.proxy {
             if proxy.enabled && (proxy.host.trim().is_empty() || proxy.port == 0) {
                 return Err(AppError::validation("代理主机与端口无效"));

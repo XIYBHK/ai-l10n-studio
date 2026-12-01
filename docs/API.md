@@ -55,6 +55,8 @@ const models = await modelConfigurationCommands.discoverModels(profile, apiKey);
 
 `discover_provider_models` 可在保存前接收合法的档案与本次输入的 Key。已绑定目录的档案在没有可用 Key 时返回内置模型，目录只有连接预设时返回默认模型。有 Key 的绑定档案和自定义档案使用 `GET {baseUrl}/models`。Anthropic 协议带版本头并支持最多 10 页。发送 Key 时，OpenAI 两种协议和绑定 MiniMax 目录的 Anthropic 档案使用 Bearer，其他 Anthropic 档案使用 `x-api-key`。复用已存 Key 前会核对 Base URL、协议和启用的代理。
 
+翻译和模型发现的 HTTP 错误仅返回状态码、错误类别和安全的请求 ID。翻译收到 429 时按 `Retry-After` 的秒数或 HTTP 日期等待，缺失或无效时依次等待 1、2 秒，最多发送三次请求。等待超过剩余请求时间或 60 秒时立即返回限流错误，用户取消会中断等待。
+
 在线结果保留远端已有值，仅为远端列出的模型补全缺失元数据。已绑定档案按目录 ID 匹配，未绑定档案按端点、协议和模型 ID 唯一匹配。高级编辑按 ID 合并模型，保留已有条目顺序与用户填入的字段。快速配置展示在线返回的选项，可在同一次保存中将所选模型设为默认。
 
 连接测试使用真实请求，保存配置本身只写入本地。协议、地址和类型见 [DataContract.md](DataContract.md)，快速预设见 [ModelPresets.md](ModelPresets.md)。

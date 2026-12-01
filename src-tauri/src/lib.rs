@@ -121,6 +121,33 @@ pub fn run() {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod policy_tests {
+    #[test]
+    fn release_csp_reserves_local_dev_connections_for_hmr() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let security = &config["app"]["security"];
+        let release = security["csp"].as_str().unwrap();
+        let dev = security["devCsp"].as_str().unwrap();
+        assert!(!release.contains("localhost:1420"));
+        for origin in [
+            "ws://localhost:1420",
+            "http://localhost:1420",
+            "https://localhost:1420",
+        ] {
+            assert!(
+                dev.split(';')
+                    .find(|rule| rule.trim_start().starts_with("connect-src "))
+                    .unwrap()
+                    .split_whitespace()
+                    .any(|s| s == origin)
+            );
+        }
+        for csp in [release, dev] {
+            assert!(csp.contains("connect-src 'self' ipc: http://ipc.localhost"));
+            assert!(csp.contains("script-src 'self'") && csp.contains("object-src 'none'"));
+        }
+    }
+
     #[cfg(feature = "ts-rs")]
     #[test]
     fn export_bindings_use_the_manifest_directory() {

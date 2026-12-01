@@ -149,6 +149,9 @@ impl ConfigDraft {
         } else {
             AppConfig::default()
         };
+        // Existing profiles must remain editable if their transport policy has tightened.
+        // Public fields are validated here. Resolving or saving uses the hydrated key.
+        validate_model_configuration(&config.model_providers, config.default_model.as_ref())?;
         let manager = Self::from_config(path, config, None);
         if manager.secrets_path.exists() {
             let secrets: ConfigSecrets =
@@ -161,10 +164,6 @@ impl ConfigDraft {
                     .cloned()
                     .unwrap_or_default();
             }
-        }
-        {
-            let config = manager.data();
-            validate_model_configuration(&config.model_providers, config.default_model.as_ref())?;
         }
         Ok(manager)
     }
@@ -190,21 +189,53 @@ impl ConfigDraft {
         let mut state = self.state.write();
         let mut next = state.clone();
         update(&mut next)?;
-        self.commit(&mut next, state.config_version)?;
+        self.commit(&mut next, &state)?;
         *state = next;
         Ok(())
     }
 
-    fn commit(&self, config: &mut AppConfig, previous_version: u64) -> Result<(), AppError> {
+    fn commit(&self, config: &mut AppConfig, previous: &AppConfig) -> Result<(), AppError> {
         if let Some(error) = &self.load_error {
             return Err(AppError::config(format!(
                 "原配置加载失败，未覆盖文件: {error}"
             )));
         }
-        validate_model_configuration(&config.model_providers, config.default_model.as_ref())?;
-        config.config_version = previous_version + 1;
+        if let Err(error) =
+            validate_model_configuration(&config.model_providers, config.default_model.as_ref())
+        {
+            // Old HTTP profiles remain unusable but must be repairable one at a time.
+            let mut checked = config.model_providers.clone();
+            let mut retained = false;
+            for profile in &mut checked {
+                let newly_selected = config.default_model != previous.default_model
+                    && config
+                        .default_model
+                        .as_ref()
+                        .is_some_and(|s| s.provider_id == profile.id);
+                if !newly_selected
+                    && super::model_config::validate_provider_url(
+                        &profile.base_url,
+                        &profile.api_key,
+                    )
+                    .is_err()
+                    && previous.model_providers.iter().any(|old| {
+                        old.id == profile.id
+                            && old.api_key == profile.api_key
+                            && old.same_endpoint(profile)
+                    })
+                {
+                    profile.api_key.clear();
+                    retained = true;
+                }
+            }
+            if !retained {
+                return Err(error);
+            }
+            validate_model_configuration(&checked, config.default_model.as_ref())?;
+        }
+        config.config_version = previous.config_version + 1;
         config.last_modified = Some(chrono::Utc::now().to_rfc3339());
-        self.backup_replaced_schema()?;
+        self.sanitize_migration_backups()?;
         let secrets = ConfigSecrets {
             provider_keys: config
                 .model_providers
@@ -229,33 +260,120 @@ impl ConfigDraft {
         Ok(())
     }
 
-    // Preserve unreleased flat configurations without carrying their runtime schema forward.
-    fn backup_replaced_schema(&self) -> Result<(), AppError> {
+    // Run before changing either active file. A cleanup failure leaves the live pair intact.
+    fn sanitize_migration_backups(&self) -> Result<(), AppError> {
+        let parent = self
+            .config_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        if !parent.is_dir() {
+            return Ok(());
+        }
+        let backup_prefix = |path: &Path| {
+            format!(
+                "{}.before-provider-models.",
+                path.file_stem().unwrap_or_default().to_string_lossy()
+            )
+        };
+        let public_prefix = backup_prefix(&self.config_path);
+        let secret_prefix = backup_prefix(&self.secrets_path);
+        for entry in fs::read_dir(parent)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let matches = |prefix: &str| {
+                name.strip_prefix(prefix)
+                    .and_then(|s| s.strip_suffix(".json"))
+                    .is_some_and(|s| uuid::Uuid::try_parse(s).is_ok())
+            };
+            let secret = matches(&secret_prefix);
+            if !secret && !matches(&public_prefix) {
+                continue;
+            }
+            let ty = entry.file_type()?;
+            if ty.is_symlink() || (secret && ty.is_file()) {
+                fs::remove_file(entry.path())?;
+            } else if ty.is_file() {
+                let mut backup: serde_json::Value =
+                    serde_json::from_slice(&fs::read(entry.path())?)?;
+                if strip_legacy_credentials(&mut backup) {
+                    write_atomic(&entry.path(), &serde_json::to_vec_pretty(&backup)?)?;
+                }
+            }
+        }
         if !self.config_path.is_file() {
             return Ok(());
         }
-        let bytes = fs::read(&*self.config_path)?;
-        let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&*self.config_path)?)?;
         if value.get("aiConfigs").is_none() && value.get("apiKey").is_none() {
             return Ok(());
         }
+        strip_legacy_credentials(&mut value);
         let suffix = uuid::Uuid::new_v4();
         write_atomic(
             &self
                 .config_path
                 .with_extension(format!("before-provider-models.{suffix}.json")),
-            &bytes,
-        )?;
-        if self.secrets_path.exists() {
-            write_atomic(
-                &self
-                    .secrets_path
-                    .with_extension(format!("before-provider-models.{suffix}.json")),
-                &fs::read(&*self.secrets_path)?,
-            )?;
-        }
-        Ok(())
+            &serde_json::to_vec_pretty(&value)?,
+        )
     }
+}
+
+fn strip_legacy_credentials(value: &mut serde_json::Value) -> bool {
+    let mut changed = false;
+    match value {
+        serde_json::Value::Object(fields) => fields.retain(|key, child| {
+            let field = key.replace(['_', '-'], "").to_ascii_lowercase();
+            if matches!(
+                field.as_str(),
+                "apikey"
+                    | "apikeys"
+                    | "xapikey"
+                    | "providerkeys"
+                    | "password"
+                    | "authorization"
+                    | "token"
+                    | "accesstoken"
+                    | "refreshtoken"
+                    | "secret"
+                    | "credentials"
+            ) {
+                changed = true;
+                return false;
+            }
+            if matches!(field.as_str(), "baseurl" | "apiurl")
+                && let Some(raw) = child.as_str()
+            {
+                let Ok(mut url) = reqwest::Url::parse(raw) else {
+                    changed = true;
+                    return false;
+                };
+                if !url.username().is_empty()
+                    || url.password().is_some()
+                    || url.query().is_some()
+                    || url.fragment().is_some()
+                {
+                    changed = true;
+                    if url.set_password(None).is_err() || url.set_username("").is_err() {
+                        return false;
+                    }
+                    url.set_query(None);
+                    url.set_fragment(None);
+                    *child = serde_json::Value::String(url.into());
+                }
+            }
+            changed |= strip_legacy_credentials(child);
+            true
+        }),
+        serde_json::Value::Array(items) => {
+            for item in items {
+                changed |= strip_legacy_credentials(item);
+            }
+        }
+        _ => {}
+    }
+    changed
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
@@ -385,6 +503,157 @@ mod tests {
                     .file_name()
                     .to_string_lossy()
                     .contains("before-provider-models"))
+        );
+    }
+
+    #[test]
+    fn migration_rotation_and_clear_remove_legacy_secrets_and_preserve_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let public = serde_json::json!({"batchSize":7,"apiKey":"old-flat-key","aiConfigs":[{
+            "name":"keep", "api_key":"old-nested-key",
+            "baseUrl":"https://user:old-url-pass@example.invalid/v1?api_key=old-query-key#old-fragment"
+        }]});
+        let suffix = uuid::Uuid::new_v4();
+        let old_public = dir
+            .path()
+            .join(format!("config.before-provider-models.{suffix}.json"));
+        let old_sidecar = dir.path().join(format!(
+            "config.secrets.before-provider-models.{suffix}.json"
+        ));
+        let secrets = br#"{"provider_keys":{"local":"old-sidecar-key"}}"#;
+        fs::write(&path, public.to_string()).unwrap();
+        fs::write(&old_public, public.to_string()).unwrap();
+        fs::write(&old_sidecar, secrets).unwrap();
+        fs::write(dir.path().join("config.secrets.json"), secrets).unwrap();
+        let unrelated = dir.path().join("other.before-provider-models.keep.json");
+        fs::write(&unrelated, "user-owned").unwrap();
+        let draft = ConfigDraft::new(Some(path.clone())).unwrap();
+        for key in ["rotated-test-key", ""] {
+            draft
+                .transaction(|config| {
+                    config.model_providers = vec![provider("local", key)];
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(
+                ConfigDraft::new(Some(path.clone()))
+                    .unwrap()
+                    .data()
+                    .model_providers[0]
+                    .api_key,
+                key
+            );
+            assert!(!old_sidecar.exists());
+            let mut public_backups = 0;
+            for file in fs::read_dir(dir.path()).unwrap() {
+                let file = file.unwrap();
+                let text = fs::read_to_string(file.path()).unwrap();
+                for old in [
+                    "old-flat-key",
+                    "old-nested-key",
+                    "old-sidecar-key",
+                    "old-url-pass",
+                    "old-query-key",
+                    "old-fragment",
+                ] {
+                    assert!(!text.contains(old));
+                }
+                if key.is_empty() {
+                    assert!(!text.contains("rotated-test-key"));
+                }
+                if file
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("config.before-provider-models.")
+                {
+                    let backup: serde_json::Value = serde_json::from_str(&text).unwrap();
+                    assert_eq!(
+                        backup,
+                        serde_json::json!({"batchSize":7,"aiConfigs":[{"name":"keep","baseUrl":"https://example.invalid/v1"}]})
+                    );
+                    public_backups += 1;
+                }
+            }
+            assert_eq!(public_backups, 2);
+        }
+        assert_eq!(fs::read_to_string(unrelated).unwrap(), "user-owned");
+    }
+
+    #[test]
+    fn legacy_http_profile_remains_readable_and_can_be_secured() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut old = provider("existing", "");
+        old.base_url = "http://example.invalid/v1".into();
+        let mut other = provider("other", "");
+        other.base_url = "http://other.invalid/v1".into();
+        let config = AppConfig {
+            model_providers: vec![old, other],
+            default_model: Some(ModelSelection {
+                provider_id: "existing".into(),
+                model_id: "model".into(),
+            }),
+            ..Default::default()
+        };
+        fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        fs::write(
+            dir.path().join("config.secrets.json"),
+            br#"{"provider_keys":{"existing":"legacy-key","other":"second-key"}}"#,
+        )
+        .unwrap();
+        let draft = ConfigDraft::new(Some(path.clone())).unwrap();
+        assert!(draft.data().model_providers[0].resolve("model").is_err());
+        assert!(
+            draft
+                .transaction(|config| {
+                    config.default_model.as_mut().unwrap().provider_id = "other".into();
+                    Ok(())
+                })
+                .is_err()
+        );
+        assert!(
+            draft
+                .transaction(|config| {
+                    config.model_providers[1].api_key = "new-unsafe-key".into();
+                    Ok(())
+                })
+                .is_err()
+        );
+        draft
+            .transaction(|config| {
+                config.batch_size = 4;
+                Ok(())
+            })
+            .unwrap();
+        draft
+            .transaction(|config| {
+                config.model_providers[0].base_url = "https://example.invalid/v1".into();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            draft.data().model_providers[0]
+                .resolve("model")
+                .unwrap()
+                .api_key,
+            "legacy-key"
+        );
+        let reopened = ConfigDraft::new(Some(path)).unwrap();
+        assert_eq!(reopened.data().model_providers[1].api_key, "second-key");
+        assert!(reopened.data().model_providers[1].resolve("model").is_err());
+        reopened
+            .transaction(|config| {
+                config.model_providers[1].api_key.clear();
+                Ok(())
+            })
+            .unwrap();
+        assert!(
+            reopened.data().model_providers[1]
+                .resolve("model")
+                .unwrap()
+                .api_key
+                .is_empty()
         );
     }
 

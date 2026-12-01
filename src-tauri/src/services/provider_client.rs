@@ -1,12 +1,79 @@
 //! Provider HTTP requests and retry policy.
 
 use super::ai_translator::ProxyConfig;
-use super::model_config::ModelApi;
+use super::model_config::{ModelApi, validate_provider_url};
 use super::response_validator::{ChatResponse, parse_api_response};
 use crate::error::AppError;
-use reqwest::{Client, ClientBuilder};
+use reqwest::{Client, ClientBuilder, StatusCode, header::HeaderMap};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use tokio::time::Instant;
+
+const MAX_RATE_LIMIT_WAIT: Duration = Duration::from_secs(60);
+
+/// The request ID is the only upstream text admitted into an error or prompt history.
+pub(crate) fn provider_http_summary(status: StatusCode, headers: &HeaderMap, key: &str) -> String {
+    let category = match status.as_u16() {
+        400 => "请求参数无效",
+        401 => "鉴权失败",
+        403 => "无访问权限",
+        429 => "请求受限",
+        500..=599 => "上游服务错误",
+        300..=399 => "不接受重定向",
+        200..=299 => "响应格式无效",
+        _ => "上游拒绝请求",
+    };
+    let mut summary = format!("HTTP {} · {category}", status.as_u16());
+    if let Some(id) = ["x-request-id", "request-id"].iter().find_map(|name| {
+        let id = headers.get(*name)?.to_str().ok()?;
+        (!id.is_empty()
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b':'))
+            && !id.to_ascii_lowercase().contains("bearer")
+            && super::prompt_logger::redact_diagnostic(id, key) == id)
+            .then_some(id)
+    }) {
+        summary.push_str(" · request-id=");
+        summary.push_str(&preview(id, 128));
+    }
+    summary
+}
+
+fn retry_after(value: &str, now: chrono::DateTime<chrono::Utc>) -> Option<Duration> {
+    use chrono::{Datelike, NaiveDateTime};
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|c| c.is_ascii_digit()) {
+        // Even an overflowing decimal is a valid, over-budget delay.
+        return Some(Duration::from_secs(value.parse().unwrap_or(u64::MAX)));
+    }
+    let exact_date = |text: &str, format: &str| {
+        let date = NaiveDateTime::parse_from_str(text, format).ok()?;
+        (date.format(format).to_string() == text).then_some(date)
+    };
+    let date = exact_date(value, "%a, %d %b %Y %T GMT")
+        .or_else(|| exact_date(value, "%a %b %e %T %Y"))
+        .or_else(|| {
+            // RFC 850 uses a two-digit year. Resolve it before checking the weekday.
+            let (weekday, rest) = value.split_once(", ")?;
+            let (day_month, year_and_time) = rest.rsplit_once('-')?;
+            let (yy, time) = year_and_time.split_once(' ')?;
+            if yy.len() != 2 || !yy.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let limit = now
+                .checked_add_months(chrono::Months::new(600))?
+                .naive_utc();
+            let year = limit.year() - (limit.year() - yy.parse::<i32>().ok()?).rem_euclid(100);
+            let parse = |y| exact_date(&format!("{day_month}-{y} {time}"), "%d-%b-%Y %T GMT");
+            let date = match parse(year) {
+                Some(date) if date <= limit => date,
+                _ => parse(year - 100)?,
+            };
+            (date.format("%A").to_string() == weekday).then_some(date)
+        })?;
+    (date.and_utc() - now).to_std().ok()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct ChatMessage {
@@ -50,6 +117,25 @@ pub(super) struct ProviderClient {
 }
 
 impl ProviderClient {
+    /// An authenticated cleartext endpoint is necessarily local and must be reached directly.
+    pub(super) fn http_client(
+        builder: ClientBuilder,
+        url: &str,
+        key: &str,
+    ) -> Result<Client, AppError> {
+        let endpoint = validate_provider_url(url, key)?;
+        let builder = if endpoint.scheme() == "http" && !key.is_empty() {
+            builder.no_proxy()
+        } else {
+            builder
+        };
+        Ok(builder.build()?)
+    }
+
+    pub(super) fn error_summary(&self, error: &AppError) -> String {
+        super::prompt_logger::redact_diagnostic(&error.to_string(), &self.api_key).into_owned()
+    }
+
     pub(super) fn builder(proxy: Option<&ProxyConfig>) -> Result<ClientBuilder, AppError> {
         let mut builder = Client::builder()
             .no_proxy()
@@ -71,7 +157,7 @@ impl ProviderClient {
         max_tokens: Option<u32>,
     ) -> Result<Self, AppError> {
         Ok(Self {
-            client: builder.build()?,
+            client: Self::http_client(builder, &base_url, &api_key)?,
             api_key,
             base_url: base_url.trim_end_matches('/').to_string(),
             api,
@@ -85,7 +171,22 @@ impl ProviderClient {
         request: &ChatRequest,
         timeout: Duration,
     ) -> Result<ChatResponse, AppError> {
+        validate_provider_url(&self.base_url, &self.api_key)?;
+        let started = Instant::now();
+        let mut limited = false;
         for attempt in 0..3 {
+            let mut server_delay = None;
+            let attempt_timeout = if limited {
+                timeout.saturating_sub(started.elapsed())
+            } else {
+                timeout
+            };
+            if limited && attempt_timeout.is_zero() {
+                return Err(AppError::translation(
+                    "HTTP 429 · 限流重试时间预算已耗尽",
+                    false,
+                ));
+            }
             let outcome = async {
                 let (url, mut body) = match self.api {
                     ModelApi::OpenaiCompletions => {
@@ -115,29 +216,47 @@ impl ProviderClient {
                 if self.api == ModelApi::OpenaiResponses && self.max_tokens.is_none() {
                     if let Some(object) = body.as_object_mut() { object.remove("max_output_tokens"); }
                 }
-                let mut builder = self.client.post(url).timeout(timeout);
+                let mut builder = self.client.post(url).timeout(attempt_timeout);
                 builder = match self.api {
                     ModelApi::AnthropicMessages => builder.bearer_auth(&self.api_key).header("x-api-key", &self.api_key).header("anthropic-version", "2023-06-01"),
                     _ if !self.api_key.is_empty() => builder.bearer_auth(&self.api_key),
                     _ => builder,
                 };
-                let response = builder.json(&body).send().await?;
+                let response = builder.json(&body).send().await.map_err(reqwest::Error::without_url)?;
                 let status = response.status();
-                let body = response.text().await?;
                 if !status.is_success() {
+                    if status == StatusCode::TOO_MANY_REQUESTS {
+                        limited = true;
+                        server_delay = response.headers().get(reqwest::header::RETRY_AFTER)
+                            .and_then(|v| v.to_str().ok()).and_then(|v| retry_after(v, chrono::Utc::now()));
+                    }
                     return Err(AppError::translation(
-                        format!("API请求失败({}): {}", status.as_u16(), preview(&body, 500)),
-                        status.as_u16() == 429 || status.is_server_error(),
+                        provider_http_summary(status, response.headers(), &self.api_key),
+                        status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error(),
                     ));
                 }
-                parse_api_response(self.api, &body).map_err(|error| {
-                    AppError::parse(format!("无法解析AI响应: {error}; {}", preview(&body, 500)))
-                })
+                let body = response.text().await.map_err(reqwest::Error::without_url)?;
+                parse_api_response(self.api, &body)
+                    .map_err(|_| AppError::parse(format!("HTTP {} · 响应格式无效", status.as_u16())))
             }
             .await;
             match outcome {
                 Err(error) if error.is_retryable() && attempt < 2 => {
-                    tokio::time::sleep(Duration::from_secs(1 << attempt)).await
+                    let delay = server_delay.unwrap_or(Duration::from_secs(1 << attempt));
+                    if limited
+                        && (delay >= timeout.saturating_sub(started.elapsed())
+                            || delay > MAX_RATE_LIMIT_WAIT)
+                    {
+                        let summary = match error {
+                            AppError::Translation { msg, .. } => msg,
+                            error => error.to_string(),
+                        };
+                        return Err(AppError::translation(
+                            format!("{summary} · 超出限流重试等待预算"),
+                            false,
+                        ));
+                    }
+                    tokio::time::sleep(delay).await
                 }
                 result => return result,
             }
@@ -148,7 +267,11 @@ impl ProviderClient {
     #[cfg(test)]
     pub(super) fn for_test(base_url: String) -> Self {
         Self {
-            client: Client::builder().no_proxy().build().unwrap_or_default(),
+            client: Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap_or_default(),
             api_key: "local-test".into(),
             base_url,
             api: ModelApi::OpenaiCompletions,
@@ -166,6 +289,10 @@ pub(crate) fn preview(text: &str, limit: usize) -> String {
         prefix
     }
 }
+
+#[cfg(test)]
+#[path = "tests/gateway_policy.rs"]
+mod policy_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

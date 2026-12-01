@@ -301,13 +301,16 @@ impl AITranslator {
                         Ok(content)
                     }
                     Err(error) => {
-                        crate::services::update_prompt_response(&id, error.to_string());
+                        crate::services::update_prompt_response(
+                            &id,
+                            self.client.error_summary(&error),
+                        );
                         Err(error)
                     }
                 }
             }
             Err(error) => {
-                crate::services::update_prompt_response(&id, error.to_string());
+                crate::services::update_prompt_response(&id, self.client.error_summary(&error));
                 Err(error)
             }
         }

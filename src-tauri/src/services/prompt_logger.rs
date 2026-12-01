@@ -6,6 +6,21 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub(super) fn redact_diagnostic<'a>(text: &'a str, key: &str) -> std::borrow::Cow<'a, str> {
+    use std::{borrow::Cow, sync::LazyLock};
+    static TOKEN: LazyLock<Result<regex::Regex, regex::Error>> =
+        LazyLock::new(|| regex::Regex::new(r"(?i)bearer[ \t]+[a-z0-9._~+/=-]+|sk-[a-z0-9_-]+"));
+    let Ok(tokens) = &*TOKEN else {
+        return Cow::Borrowed("[REDACTED]");
+    };
+    let key = key.trim();
+    if !key.is_empty() && text.contains(key) {
+        let masked = text.replace(key, "[REDACTED]");
+        return Cow::Owned(tokens.replace_all(&masked, "[REDACTED]").into_owned());
+    }
+    tokens.replace_all(text, "[REDACTED]")
+}
+
 /// 提示词日志条目
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PromptLogEntry {
