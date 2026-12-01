@@ -132,6 +132,53 @@ describe('PO document translation', () => {
     expect(statsDelta(stats, null)).toEqual(stats);
   });
 
+  it('skips empty updates and draft commits without scanning a 50,000-entry document', () => {
+    const store = useTranslationStore;
+    const template = entry();
+    store
+      .getState()
+      .setEntries(
+        Array.from({ length: 50_000 }, (_, index) => ({ ...template, line_start: index + 1 }))
+      );
+    const before = store.getState();
+    const iterateIndex = vi.spyOn(before.entryIndexMap, Symbol.iterator);
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    try {
+      before.updateEntries([]);
+      expect(before.commitDrafts()).toEqual([]);
+      const after = store.getState();
+      expect(after.entries).toBe(before.entries);
+      expect(after.entryIndexMap).toBe(before.entryIndexMap);
+      expect(after.entryVersions).toBe(before.entryVersions);
+      expect(after.drafts).toBe(before.drafts);
+      expect(after).toBe(before);
+      expect(iterateIndex).not.toHaveBeenCalled();
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+      iterateIndex.mockRestore();
+      store.getState().reset();
+    }
+  });
+
+  it('keeps unselected drafts and only commits matching entries', () => {
+    const store = useTranslationStore;
+    store.getState().setEntries([entry(), entry({ msgid: 'Other' })]);
+    store.getState().setDraft(1, null, 'Edited');
+    const enumerateDrafts = vi.fn(Reflect.ownKeys);
+    store.setState({ drafts: new Proxy(store.getState().drafts, { ownKeys: enumerateDrafts }) });
+    const before = store.getState();
+    expect(before.commitDrafts([])).toEqual([]);
+    expect(enumerateDrafts).not.toHaveBeenCalled();
+    expect(before.commitDrafts([0])).toEqual([]);
+    expect(enumerateDrafts.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(store.getState()).toBe(before);
+    expect(before.commitDrafts([1])).toEqual([1]);
+    expect(store.getState().entries[1].msgstr).toBe('Edited');
+    expect(store.getState().drafts).toEqual({});
+  });
+
   it('hydrates fuzzy review state and removes only fuzzy on confirmation', () => {
     useTranslationStore.getState().setDocument(
       {

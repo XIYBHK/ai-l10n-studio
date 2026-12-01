@@ -38,16 +38,36 @@ export function maskSensitiveData(data: unknown): unknown {
   );
 }
 
+function getLoggedArgs(command: string, args?: Record<string, unknown>): unknown {
+  if (command !== 'save_po_file' && command !== 'save_localization_file')
+    return maskSensitiveData(args);
+
+  const filePath = typeof args?.filePath === 'string' ? args.filePath : undefined;
+  const document = args?.document;
+  if (
+    command === 'save_po_file' &&
+    document &&
+    typeof document === 'object' &&
+    'entries' in document &&
+    Array.isArray(document.entries)
+  ) {
+    return { filePath, entryCount: document.entries.length };
+  }
+  return { filePath };
+}
+
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  const loggedArgs =
-    command === 'save_localization_file' ? { filePath: args?.filePath } : maskSensitiveData(args);
+  const loggedArgs = getLoggedArgs(command, args);
   try {
     log.info(`Tauri调用开始: ${command}`, { args: loggedArgs });
     const result = await tauriInvoke<T>(command, args);
     log.info(`Tauri调用成功: ${command}`);
     return result;
   } catch (error) {
-    log.error(`Tauri调用失败: ${command}`, { args: loggedArgs, error });
+    log.error(
+      `Tauri调用失败: ${command}`,
+      command === 'save_po_file' ? { args: loggedArgs } : { args: loggedArgs, error }
+    );
     throw error;
   }
 }

@@ -152,6 +152,7 @@ export const useTranslationStore = create<TranslationState>()(
       },
 
       updateEntries: (updates, revision) => {
+        if (!updates.length) return;
         const state = get();
         if (revision !== undefined && revision !== state.documentRevision) return;
         const entries = [...state.entries];
@@ -205,11 +206,15 @@ export const useTranslationStore = create<TranslationState>()(
       },
 
       commitDrafts: (indices) => {
+        if (indices?.length === 0) return [];
         const state = get();
-        const drafts = { ...state.drafts };
+        const pending = Object.entries(state.drafts);
+        if (!pending.length) return [];
+        const selected = indices && new Set(indices);
+        let drafts: Record<string, EditorDraft> | undefined;
         const patches = new Map<number, Partial<POEntry>>();
-        for (const [key, draft] of Object.entries(drafts)) {
-          if (indices && !indices.includes(draft.entryIndex)) continue;
+        for (const [key, draft] of pending) {
+          if (selected && !selected.has(draft.entryIndex)) continue;
           const entry = state.entries[draft.entryIndex];
           if (!entry) continue;
           const patch = patches.get(draft.entryIndex) ?? {
@@ -222,8 +227,10 @@ export const useTranslationStore = create<TranslationState>()(
             patch.msgstr_plural[draft.pluralIndex] = draft.value;
           }
           patches.set(draft.entryIndex, patch);
+          drafts ??= { ...state.drafts };
           delete drafts[key];
         }
+        if (!drafts) return [];
         state.updateEntries(Array.from(patches, ([index, updates]) => ({ index, updates })));
         set({ drafts });
         return [...patches.keys()];

@@ -71,4 +71,45 @@ describe('tauriInvoke', () => {
       logged.mockRestore();
     }
   });
+
+  it.each(['success', 'failure'] as const)('logs only a PO save summary on %s', async (outcome) => {
+    const info = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const readText = vi.fn(() => 'private source');
+    const entries = [
+      {
+        get msgid() {
+          return readText();
+        },
+      },
+    ];
+    const args = { filePath: 'messages.po', document: { entries } };
+    const summary = { args: { filePath: args.filePath, entryCount: 1 } };
+    const failure = { message: 'save failed', document: args.document };
+    const handler = vi.fn((_command: string, _payload?: unknown) => {
+      if (outcome === 'failure') throw failure;
+      return null;
+    });
+    mockIPC(handler);
+
+    const saving = invoke('save_po_file', args);
+    if (outcome === 'failure') {
+      await expect(saving).rejects.toBe(failure);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('save_po_file'),
+        summary
+      );
+      expect(info).toHaveBeenCalledTimes(1);
+    } else {
+      await expect(saving).resolves.toBeNull();
+      expect(info).toHaveBeenCalledTimes(2);
+      expect(info.mock.calls[1]).toEqual([expect.stringContaining('save_po_file')]);
+      expect(error).not.toHaveBeenCalled();
+    }
+    expect(info.mock.calls[0]).toEqual([expect.stringContaining('save_po_file'), summary]);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toBe('save_po_file');
+    expect(handler.mock.calls[0][1]).toBe(args);
+    expect(readText).not.toHaveBeenCalled();
+  });
 });

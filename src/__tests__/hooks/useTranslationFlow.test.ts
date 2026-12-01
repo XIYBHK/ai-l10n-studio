@@ -485,6 +485,69 @@ describe('post-translation memory admission', () => {
     expect(result.current.memoryCandidates.map((item) => item.entryIndex)).toEqual([1, 2]);
     expect(mocks.confirm).toHaveBeenCalledWith([0]);
   });
+  it('confirms a bulk selection in candidate order and rejects duplicate or stale selections', async () => {
+    const { result } = setup();
+    const doc = document('Action');
+    doc.entries = Array.from({ length: 512 }, (_, index) => ({
+      ...doc.entries[0],
+      msgid: 'Action ' + index,
+    }));
+    act(() => useTranslationStore.getState().setDocument(doc, 'batch.po'));
+    mocks.translateBatch.mockImplementation(async (inputs, _language, callbacks) => {
+      const items = inputs.map((input: { text: string }, index: number) => ({
+        index,
+        translation: input.text + ' translated',
+        source: 'ai',
+      }));
+      callbacks.onItems(items);
+      return { task_id: 1, items, cancelled: false, stats };
+    });
+    await act(() => result.current.translateAll());
+    const originalOrder = result.current.memoryCandidates.map((item) => item.entryIndex);
+    expect(originalOrder).toHaveLength(512);
+    const confirmBeforeEdit = result.current.confirmMemoryCandidates;
+    act(() => useTranslationStore.getState().setDraft(1, null, 'New draft'));
+    await act(async () => {
+      await expect(confirmBeforeEdit([0, 1])).rejects.toThrow();
+      await expect(confirmBeforeEdit([0, 0])).rejects.toThrow();
+      await expect(confirmBeforeEdit([0, 512])).rejects.toThrow();
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    const even = originalOrder.filter((index) => index % 2 === 0);
+    const requested = [...even].reverse();
+    const linearLookup = vi.spyOn(requested, 'includes');
+    await act(() => result.current.confirmMemoryCandidates(requested));
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith(even);
+    expect(linearLookup).not.toHaveBeenCalled();
+    expect(result.current.memoryCandidates.map((item) => item.entryIndex)).toEqual(
+      originalOrder.filter((index) => index > 1 && index % 2 === 1)
+    );
+  });
+
+  it('retains a newer candidate for the same entry when an earlier confirmation finishes', async () => {
+    const { result } = setup();
+    await act(() => result.current.translateAll());
+    const earlier = result.current.memoryCandidates[0];
+    let finish!: (learned: number) => void;
+    mocks.confirm.mockImplementationOnce(
+      () => new Promise<number>((resolve) => (finish = resolve))
+    );
+    let confirming!: Promise<void>;
+    act(() => {
+      confirming = result.current.confirmMemoryCandidates([0]);
+    });
+
+    act(() => useTranslationStore.getState().updateEntry(0, { msgstr: '' }));
+    await act(() => result.current.handleTranslateSelected([0]));
+    const [newer] = result.current.memoryCandidates;
+    expect(newer.entryIndex).toBe(earlier.entryIndex);
+    expect(newer.entryVersion).toBeGreaterThan(earlier.entryVersion);
+    await act(async () => {
+      finish(1);
+      await confirming;
+    });
+    expect(result.current.memoryCandidates).toEqual([newer]);
+  });
   it('keeps candidates when memory persistence fails', async () => {
     const { result } = setup();
     await act(() => result.current.translateAll());

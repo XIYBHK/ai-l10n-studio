@@ -44,44 +44,41 @@ export function analyzeTranslationDifference(
   };
 }
 
-function calculateSimilarity(str1: string, str2: string): number {
-  const longer = str1.length > str2.length ? str1 : str2;
-  const shorter = str1.length > str2.length ? str2 : str1;
-
-  if (longer.length === 0) {
-    return 1.0;
-  }
-
+export function calculateSimilarity(str1: string, str2: string): number {
+  if (str1 === str2) return 1;
+  if (!str1.length || !str2.length) return 0;
+  const [longer, shorter] = str1.length >= str2.length ? [str1, str2] : [str2, str1];
   const editDistance = getEditDistance(longer, shorter);
   return (longer.length - editDistance) / longer.length;
 }
 
-function getEditDistance(str1: string, str2: string): number {
-  const matrix: number[][] = [];
-
-  for (let i = 0; i <= str2.length; i++) {
-    matrix[i] = [i];
+function getEditDistance(longer: string, shorter: string): number {
+  let start = 0;
+  let longEnd = longer.length;
+  let shortEnd = shorter.length;
+  while (start < shortEnd && longer.charCodeAt(start) === shorter.charCodeAt(start)) start++;
+  while (shortEnd > start && longer.charCodeAt(longEnd - 1) === shorter.charCodeAt(shortEnd - 1)) {
+    longEnd--;
+    shortEnd--;
   }
 
-  for (let j = 0; j <= str1.length; j++) {
-    matrix[0][j] = j;
-  }
-
-  for (let i = 1; i <= str2.length; i++) {
-    for (let j = 1; j <= str1.length; j++) {
-      if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
+  const width = shortEnd - start;
+  if (width === 0) return longEnd - start;
+  let previous = new Uint32Array(width + 1);
+  let current = new Uint32Array(width + 1);
+  for (let column = 1; column <= width; column++) previous[column] = column;
+  for (let index = start; index < longEnd; index++) {
+    current[0] = index - start + 1;
+    const code = longer.charCodeAt(index);
+    for (let column = 1; column <= width; column++) {
+      current[column] =
+        code === shorter.charCodeAt(start + column - 1)
+          ? previous[column - 1]
+          : 1 + Math.min(previous[column - 1], previous[column], current[column - 1]);
     }
+    [previous, current] = [current, previous];
   }
-
-  return matrix[str2.length][str1.length];
+  return previous[width];
 }
 
 function extractTermDifference(

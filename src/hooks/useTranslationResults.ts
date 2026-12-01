@@ -116,15 +116,17 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       if (indices.length) throw new Error(t('memoryAdmission.changed'));
       return;
     }
-    const current = useTranslationStore.getState();
+    const { documentRevision, entryVersions, entries, drafts } = useTranslationStore.getState();
+    const draftedIndices = new Set(Object.values(drafts).map((draft) => draft.entryIndex));
+    const selectedIndices = new Set(indices);
     const valid = memoryAdmission.candidates.filter(
       (candidate) =>
-        current.documentRevision === memoryAdmission.revision &&
-        current.entryVersions[candidate.entryIndex] === candidate.entryVersion &&
-        current.entries[candidate.entryIndex]?.needsReview &&
-        !Object.values(current.drafts).some((draft) => draft.entryIndex === candidate.entryIndex)
+        documentRevision === memoryAdmission.revision &&
+        entryVersions[candidate.entryIndex] === candidate.entryVersion &&
+        entries[candidate.entryIndex]?.needsReview &&
+        !draftedIndices.has(candidate.entryIndex)
     );
-    const selected = valid.filter((candidate) => indices.includes(candidate.entryIndex));
+    const selected = valid.filter((candidate) => selectedIndices.has(candidate.entryIndex));
     if (selected.length !== indices.length) {
       setMemoryAdmission(valid.length ? { ...memoryAdmission, candidates: valid } : null);
       throw new Error(t('memoryAdmission.changed'));
@@ -134,11 +136,8 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       if (!previous || previous.revision !== memoryAdmission.revision) return previous;
       const candidates = previous.candidates.filter(
         (candidate) =>
-          !selected.some(
-            (item) =>
-              item.entryIndex === candidate.entryIndex &&
-              item.entryVersion === candidate.entryVersion
-          )
+          !selectedIndices.has(candidate.entryIndex) ||
+          entryVersions[candidate.entryIndex] !== candidate.entryVersion
       );
       return candidates.length ? { ...previous, candidates } : null;
     });
