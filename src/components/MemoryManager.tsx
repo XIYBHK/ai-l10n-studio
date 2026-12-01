@@ -32,6 +32,7 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
     memories,
     dirty,
     loading,
+    ready,
     newLanguage,
     setNewLanguage,
     newSource,
@@ -132,10 +133,11 @@ export function MemoryManager({ visible, onClose, afterClose }: MemoryManagerPro
       okText={t('common.save')}
       cancelText={t('common.cancel')}
       confirmLoading={loading}
+      okButtonProps={{ disabled: !ready }}
       destroyOnHidden
       classNames={{ body: styles.body }}
     >
-      <div className={styles.controls}>
+      <div className={styles.controls} inert={!ready}>
         <MemoryManagerToolbar
           searchText={searchText}
           onSearchChange={setSearchText}

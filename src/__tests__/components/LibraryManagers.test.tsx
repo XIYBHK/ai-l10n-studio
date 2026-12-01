@@ -3,19 +3,24 @@ import userEvent from '@testing-library/user-event';
 import { MemoryManager } from '../../components/MemoryManager';
 import { TermLibraryManager } from '../../components/TermLibraryManager';
 import { renderWithProviders } from '../../test/renderWithProviders';
-import type { TranslationMemory } from '../../types/tauri';
+import type { TranslationMemorySnapshot } from '../../types/generated/TranslationMemorySnapshot';
 import { buildMemoryKey } from '../../utils/translationMemory';
 import i18n from '../../i18n/config';
 
 const mocks = vi.hoisted(() => ({
-  memory: null as TranslationMemory | null,
+  memory: null as TranslationMemorySnapshot | null,
   save: vi.fn(),
   add: vi.fn(),
   remove: vi.fn(),
   mutate: vi.fn(),
+  readSnapshot: vi.fn(),
 }));
 vi.mock('../../hooks/useTranslationMemory', () => ({
-  useTranslationMemory: () => ({ tm: mocks.memory, isLoading: false, mutate: mocks.mutate }),
+  useTranslationMemory: () => ({
+    tm: mocks.memory,
+    readSnapshot: mocks.readSnapshot,
+    mutate: mocks.mutate,
+  }),
 }));
 vi.mock('../../hooks/useLanguage', () => ({
   useSupportedLanguages: () => ({
@@ -68,8 +73,10 @@ vi.mock('../../hooks/useTermLibrary', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.readSnapshot.mockImplementation(async () => mocks.memory);
   mocks.memory = {
     revision: 1,
+    content_base: 'before',
     memory: { [buildMemoryKey('Open', 'menu', 'fr')]: 'Before' },
     stats: { total_entries: 1, hits: 3, misses: 1 },
     last_updated: '2026-10-03T00:00:00Z',
@@ -86,6 +93,7 @@ it('preserves manager drafts and their original revision when background memory 
   mocks.memory = {
     ...mocks.memory!,
     revision: 2,
+    content_base: 'background',
     memory: { [buildMemoryKey('Open', 'menu', 'fr')]: 'Background change' },
   };
   view.rerender(<MemoryManager visible onClose={onClose} />);
@@ -94,6 +102,7 @@ it('preserves manager drafts and their original revision when background memory 
   await user.click(screen.getByRole('button', { name: /保.*存/ }));
   await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
   expect(mocks.save.mock.calls[0][0].revision).toBe(1);
+  expect(mocks.save.mock.calls[0][0].content_base).toBe('before');
   expect(mocks.save.mock.calls[0][0].memory[buildMemoryKey('Open', 'menu', 'fr')]).toBe(
     'Human draft'
   );

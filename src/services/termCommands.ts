@@ -1,4 +1,4 @@
-import type { TranslationMemory } from '../types/tauri';
+import type { TranslationMemorySnapshot } from '../types/generated/TranslationMemorySnapshot';
 import type { TermLibrary } from '../types/termLibrary';
 import { invoke } from './apiClient';
 import type { ConfirmedTranslation } from '../types/generated/ConfirmedTranslation';
@@ -59,8 +59,8 @@ export const translationMemoryCommands = {
   async confirm(pairs: ConfirmedTranslation[]): Promise<number> {
     return invoke<number>('confirm_translations', { pairs }, { showErrorMessage: false });
   },
-  async get(): Promise<TranslationMemory> {
-    return invoke<TranslationMemory>('get_translation_memory', undefined, {
+  async get(): Promise<TranslationMemorySnapshot> {
+    return invoke<TranslationMemorySnapshot>('get_translation_memory', undefined, {
       errorMessage: i18n.t('memoryManager.loadFailed'),
     });
   },
@@ -77,8 +77,8 @@ export const translationMemoryCommands = {
     });
   },
 
-  async save(memory: TranslationMemory): Promise<TranslationMemory> {
-    return invoke<TranslationMemory>(
+  async save(memory: TranslationMemorySnapshot): Promise<TranslationMemorySnapshot> {
+    return invoke<TranslationMemorySnapshot>(
       'save_translation_memory',
       { memory },
       { showErrorMessage: false }

@@ -188,7 +188,7 @@ fn memory_writers_lock_a_stable_file_across_atomic_replacements() {
         .write(true)
         .open(&lock_path)
         .unwrap();
-    TranslationMemory::transaction(&path, None, |draft| {
+    TranslationMemory::transaction(&path, |draft| {
         assert!(matches!(second.try_lock(), Err(TryLockError::WouldBlock)));
         draft
             .memory
@@ -220,47 +220,33 @@ fn background_reads_and_repeated_saves_keep_a_managers_issued_base() {
         .write()
         .confirm(&path, [(key.clone(), "first".into())].into())
         .unwrap();
-    let stale = state.write().read_latest(&path, true).unwrap();
+    let stale = state.write().read_manager(&path).unwrap();
     let external = std::fs::read_to_string(&path)
         .unwrap()
         .replace("first", "other");
     std::fs::write(&path, &external).unwrap();
     let background = LibraryState::read_shared(&state, &path).unwrap();
-    assert_eq!(background.revision, stale.revision);
+    assert_eq!(background.revision, stale.data.revision);
     assert_eq!(background.memory[&key], "other");
     for _ in 0..2 {
         let mut store = state.write();
-        let save = store.commit(&path, Some(stale.revision), |data| {
-            *data = stale.clone();
-            Ok(())
-        });
+        let save = store.replace(&path, stale.clone());
         assert!(matches!(save, Err(AppError::Validation(_))));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
     }
-    let mut refreshed = state.write().read_latest(&path, true).unwrap();
-    assert_eq!(refreshed.revision, stale.revision);
-    assert_eq!(refreshed.memory[&key], "other");
-    refreshed.memory.insert(key.clone(), "accepted".into());
-    state
-        .write()
-        .commit(&path, Some(refreshed.revision), |data| {
-            *data = refreshed;
-            Ok(())
-        })
-        .unwrap();
+    let mut refreshed = state.write().read_manager(&path).unwrap();
+    assert_eq!(refreshed.data.revision, stale.data.revision);
+    assert_eq!(refreshed.data.memory[&key], "other");
+    refreshed.data.memory.insert(key.clone(), "accepted".into());
+    state.write().replace(&path, refreshed).unwrap();
 
     // A confirmation merges into the latest file even if there is an outstanding manager draft.
-    let saved = state.write().read_latest(&path, true).unwrap();
+    let saved = state.write().read_manager(&path).unwrap();
     let external = std::fs::read_to_string(&path)
         .unwrap()
         .replace("accepted", "external");
     std::fs::write(&path, &external).unwrap();
-    assert!(
-        state
-            .write()
-            .commit(&path, Some(saved.revision), |_| Ok(()))
-            .is_err()
-    );
+    assert!(state.write().replace(&path, saved.clone()).is_err());
     let second = memory_key("second", None, "en");
     state
         .write()
@@ -269,7 +255,62 @@ fn background_reads_and_repeated_saves_keep_a_managers_issued_base() {
     let latest = LibraryState::read_shared(&state, &path).unwrap();
     assert_eq!(latest.memory[&key], "external");
     assert_eq!(latest.memory[&second], "merged");
-    assert_eq!(latest.revision, saved.revision + 1);
+    assert_eq!(latest.revision, saved.data.revision + 1);
+}
+
+#[test]
+fn stale_content_base_is_rejected_after_reopening_the_same_revision() {
+    use super::{LibraryState, TranslationMemorySnapshot};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let alpha = memory_key("Alpha", None, "en");
+    let beta = memory_key("Beta", None, "en");
+    let mut fixture = TranslationMemory::new();
+    fixture.revision = 7;
+    fixture.memory = [(alpha.clone(), "OLD".into()), (beta.clone(), "ONE".into())].into();
+    let original = serde_json::to_string_pretty(&fixture).unwrap();
+    std::fs::write(&path, &original).unwrap();
+
+    let mut state = LibraryState::default();
+    let mut stale = state.read_manager(&path).unwrap();
+    assert_eq!(
+        state.read_manager(&path).unwrap().content_base,
+        stale.content_base
+    );
+    let external = original.replace("OLD", "NEW");
+    assert_eq!(external.len(), original.len());
+    std::fs::write(&path, &external).unwrap();
+    let mut fresh = state.read_manager(&path).unwrap();
+    assert_eq!(fresh.data.revision, 7);
+    assert_eq!(fresh.data.memory[&alpha], "NEW");
+    assert_ne!(fresh.content_base, stale.content_base);
+
+    stale.data.memory.insert(beta.clone(), "TWO".into());
+    let failure = state.replace(&path, stale).unwrap_err();
+    assert!(matches!(failure, AppError::Validation(_)));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    assert!(serde_json::from_str::<TranslationMemorySnapshot>(&external).is_err());
+    let mut wrong_revision = fresh.clone();
+    wrong_revision.data.revision -= 1;
+    assert!(matches!(
+        state.replace(&path, wrong_revision),
+        Err(AppError::Validation(_))
+    ));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    fresh.data.memory.insert(beta.clone(), "TWO".into());
+    let saved = state.replace(&path, fresh.clone()).unwrap();
+    assert_eq!(saved.data.revision, 8);
+    assert_ne!(saved.content_base, fresh.content_base);
+    let disk: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk, serde_json::to_value(&saved.data).unwrap());
+    assert_eq!(disk["memory"][&alpha], "NEW");
+    assert_eq!(disk["memory"][&beta], "TWO");
+    assert_eq!(
+        state.read_manager(&path).unwrap().content_base,
+        saved.content_base
+    );
 }
 
 #[test]
@@ -334,7 +375,9 @@ fn external_writer_during_transaction_keeps_its_bytes_and_rejects_stale_draft() 
     let seed = memory_key("seed", None, "en");
     external.memory.insert(seed.clone(), "external".into());
     let bytes = serde_json::to_vec_pretty(&external).unwrap();
-    let result = TranslationMemory::transaction(&path, Some(saved.revision), |draft| {
+    let mut state = super::LibraryState::default();
+    let base = state.read_manager(&path).unwrap();
+    let result = state.commit(&path, Some((saved.revision, &base.content_base)), |draft| {
         draft.memory.insert(seed.clone(), "discarded".into());
         std::fs::write(&path, &bytes)?;
         Ok(())
@@ -399,7 +442,7 @@ fn builtin_merge_transaction_refreshes_metadata_and_keeps_user_values() {
     memory.clear();
     memory.add_translation("Open".into(), "用户译法".into(), None, "zh-CN");
     let first = memory.save_to_file(&path).unwrap();
-    let (merged, ()) = TranslationMemory::transaction(&path, None, |memory| {
+    let (merged, ()) = TranslationMemory::transaction(&path, |memory| {
         for (key, value) in super::get_builtin_memory() {
             memory.memory.entry(key).or_insert(value);
         }

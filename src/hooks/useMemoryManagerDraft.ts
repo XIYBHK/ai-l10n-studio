@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { App } from 'antd';
 import type { TFunction } from 'i18next';
 import { save, open } from '@tauri-apps/plugin-dialog';
@@ -7,6 +7,8 @@ import type { MemoryEntry } from '../components/MemoryEntriesTable';
 import { translationMemoryCommands } from '../services/termCommands';
 import { useStatsStore } from '../store';
 import type { TranslationMemory } from '../types/tauri';
+import type { TranslationMemorySnapshot } from '../types/generated/TranslationMemorySnapshot';
+import { getErrorMessage } from '../utils/formatters';
 import { createModuleLogger } from '../utils/logger';
 import { buildMemoryKey, parseMemoryKey } from '../utils/translationMemory';
 import type { useTranslationMemory } from './useTranslationMemory';
@@ -62,22 +64,51 @@ interface MemoryManagerDraftOptions {
   visible: boolean;
   onClose: () => void;
   targetLanguage: string;
-  source: Pick<ReturnType<typeof useTranslationMemory>, 'tm' | 'isLoading' | 'mutate'>;
+  source: Pick<ReturnType<typeof useTranslationMemory>, 'tm' | 'readSnapshot' | 'mutate'>;
   t: TFunction;
   message: Pick<ReturnType<typeof App.useApp>['message'], 'error' | 'success' | 'warning'>;
+}
+
+function entriesFromMemory({ memory }: Pick<TranslationMemory, 'memory'>): MemoryEntry[] {
+  return Object.entries(memory).map(([memoryKey, target], index) => {
+    const { source, language, context } = parseMemoryKey(memoryKey);
+    return { key: String(index), source, target, language, context };
+  });
 }
 
 export function useMemoryManagerDraft({
   visible,
   onClose,
   targetLanguage,
-  source: { tm, isLoading: loadingTM, mutate },
+  source: { tm, readSnapshot, mutate },
   t,
   message,
 }: MemoryManagerDraftOptions) {
-  const [memories, setMemories] = useState<MemoryEntry[]>([]);
-  const [baseMemory, setBaseMemory] = useState<TranslationMemory | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [draft, setDraft] = useState<{
+    base: TranslationMemorySnapshot;
+    entries: MemoryEntry[];
+  } | null>(null);
+  const [opening, setOpening] = useState<
+    | 'loading'
+    | 'failed'
+    | { snapshot: TranslationMemorySnapshot; previousCache?: TranslationMemorySnapshot }
+  >('loading');
+  const getCachedSnapshot = useEffectEvent(() => tm);
+  const ready = visible && typeof opening === 'object';
+  // A competing SWR mutation can leave the pre-open cache in place after our IPC succeeds.
+  const cleanMemory = ready
+    ? tm && tm !== opening.previousCache
+      ? tm
+      : opening.snapshot
+    : undefined;
+  const baseMemory = ready ? (draft?.base ?? cleanMemory) : undefined;
+  const memories = useMemo(
+    () => (baseMemory ? (draft?.entries ?? entriesFromMemory(baseMemory)) : []),
+    [baseMemory, draft]
+  );
+  const setDraftEntries = (entries: MemoryEntry[]) => {
+    if (baseMemory) setDraft({ base: baseMemory, entries });
+  };
   const [loading, setLoading] = useState(false);
   const [newLanguage, setNewLanguage] = useState(targetLanguage || 'zh-Hans');
   const [newSource, setNewSource] = useState('');
@@ -87,40 +118,28 @@ export function useMemoryManagerDraft({
     setNewLanguage(targetLanguage || 'zh-Hans');
   }, [targetLanguage]);
 
-  const entriesFromMemory = (memory: Pick<TranslationMemory, 'memory'>): MemoryEntry[] =>
-    Object.entries(memory.memory).map(([memoryKey, target], index) => {
-      const { source, language, context } = parseMemoryKey(memoryKey);
-      return {
-        key: `${index}`,
-        source,
-        target,
-        language,
-        context,
-      };
-    });
-
   useEffect(() => {
+    let current = true;
+    setOpening('loading');
     if (visible) {
-      mutate();
+      const previousCache = getCachedSnapshot();
+      void readSnapshot().then(
+        (snapshot) => {
+          if (current) setOpening(snapshot ? { snapshot, previousCache } : 'failed');
+        },
+        () => {
+          if (current) setOpening('failed');
+        }
+      );
+    } else {
+      setDraft(null);
+      setNewSource('');
+      setNewTarget('');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
-
-  useEffect(() => {
-    if (!visible) {
-      setBaseMemory(null);
-      setDirty(false);
-    } else if (!baseMemory || (!dirty && tm && tm.revision > baseMemory.revision)) {
-      if (tm) {
-        setBaseMemory(tm);
-        const entries = entriesFromMemory(tm);
-        setMemories(entries);
-        log.info('记忆库加载成功', { count: entries.length });
-      } else if (!loadingTM) {
-        setMemories([]);
-      }
-    }
-  }, [visible, tm, loadingTM, baseMemory, dirty]);
+    return () => {
+      current = false;
+    };
+  }, [visible, readSnapshot]);
 
   const handleSave = async () => {
     setLoading(true);
@@ -138,6 +157,7 @@ export function useMemoryManagerDraft({
 
       if (!baseMemory) return;
       await translationMemoryCommands.save({
+        content_base: baseMemory.content_base,
         revision: baseMemory.revision,
         memory: memoryMap,
         stats: {
@@ -149,13 +169,13 @@ export function useMemoryManagerDraft({
 
       message.success(t('messages.memorySaved'));
       await mutate();
-      setDirty(false);
+      setDraft(null);
       onClose();
     } catch (error) {
       log.logError(error, '保存记忆库失败');
       message.error(
         t('errors.saveFailed', {
-          error: error instanceof Error ? error.message : t('errors.unknown'),
+          error: getErrorMessage(error),
         })
       );
     } finally {
@@ -164,8 +184,7 @@ export function useMemoryManagerDraft({
   };
 
   const handleDelete = (key: string) => {
-    setMemories(memories.filter((entry) => entry.key !== key));
-    setDirty(true);
+    setDraftEntries(memories.filter((entry) => entry.key !== key));
   };
 
   const handleClearAll = async () => {
@@ -173,6 +192,7 @@ export function useMemoryManagerDraft({
       setLoading(true);
       if (!baseMemory) return;
       const cleared = await translationMemoryCommands.save({
+        content_base: baseMemory.content_base,
         revision: baseMemory.revision,
         memory: {},
         stats: {
@@ -183,13 +203,8 @@ export function useMemoryManagerDraft({
         last_updated: new Date().toISOString(),
       });
 
-      setMemories([]);
-      setBaseMemory(cleared);
-      setDirty(false);
-      const freshTM = cleared;
-      log.debug('清空后重新获取记忆库', { hasTM: !!freshTM });
-
-      await mutate(freshTM, false);
+      await mutate(cleared, false);
+      setDraft(null);
 
       // getState() 为非响应式调用：此处只需读取当前值以执行一次性重置，不需要订阅变化
       const { cumulativeStats, setCumulativeStats } = useStatsStore.getState();
@@ -208,6 +223,7 @@ export function useMemoryManagerDraft({
   };
 
   const handleLoadBuiltin = async () => {
+    if (!baseMemory) return;
     try {
       setLoading(true);
 
@@ -219,12 +235,10 @@ export function useMemoryManagerDraft({
         (entry) => !existing.has(buildMemoryKey(entry.source, entry.context, entry.language))
       );
       const addedCount = additions.length;
-      setMemories([
+      setDraftEntries([
         ...memories,
         ...additions.map((entry, index) => ({ ...entry, key: `builtin:${Date.now()}:${index}` })),
       ]);
-      setDirty(true);
-
       message.success(t('messages.builtinLoaded', { count: addedCount }));
     } catch (error) {
       log.logError(error, '加载内置词库失败');
@@ -239,6 +253,7 @@ export function useMemoryManagerDraft({
   };
 
   const handleExport = async () => {
+    if (!baseMemory) return;
     try {
       const filePath = await save({
         title: t('fileDialogs.exportMemory'),
@@ -283,6 +298,7 @@ export function useMemoryManagerDraft({
   };
 
   const handleImport = async () => {
+    if (!baseMemory) return;
     try {
       const filePath = await open({
         title: t('fileDialogs.importMemory'),
@@ -301,8 +317,7 @@ export function useMemoryManagerDraft({
 
         if (isTranslationMemory(data)) {
           const entries = entriesFromMemory(data);
-          setMemories(entries);
-          setDirty(true);
+          setDraftEntries(entries);
           message.success(t('messages.memoryImported', { count: entries.length }));
         } else {
           message.error(t('memoryManager.invalidImport'));
@@ -319,6 +334,7 @@ export function useMemoryManagerDraft({
   };
 
   const handleAdd = () => {
+    if (!baseMemory) return;
     if (!newSource.trim() || !newTarget.trim()) {
       message.warning(t('messages.requireSourceAndTarget'));
       return;
@@ -343,24 +359,23 @@ export function useMemoryManagerDraft({
       return;
     }
 
-    setMemories([...memories, newEntry]);
-    setDirty(true);
+    setDraftEntries([...memories, newEntry]);
     setNewSource('');
     setNewTarget('');
     message.success(t('messages.entryAdded'));
   };
 
   const handleEdit = (key: string, field: 'source' | 'target', value: string) => {
-    setMemories(
+    setDraftEntries(
       memories.map((entry) => (entry.key === key ? { ...entry, [field]: value } : entry))
     );
-    setDirty(true);
   };
 
   return {
     memories,
-    dirty,
-    loading,
+    dirty: draft !== null,
+    loading: loading || opening === 'loading',
+    ready,
     newLanguage,
     setNewLanguage,
     newSource,

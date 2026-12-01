@@ -1,6 +1,6 @@
 use super::workspace::run_file_task;
 use crate::error::AppError;
-use crate::services::translation_memory::ConfirmedTranslation;
+use crate::services::translation_memory::{ConfirmedTranslation, TranslationMemorySnapshot};
 use crate::services::{AITranslator, ConfigDraft, TermLibrary, TranslationMemory};
 use crate::utils::paths::get_translation_memory_path;
 use serde::Serialize;
@@ -19,8 +19,8 @@ pub struct BuiltinPhrases {
 }
 
 #[tauri::command]
-pub fn get_translation_memory() -> Result<TranslationMemory, AppError> {
-    TranslationMemory::load_for_manager(get_translation_memory_path())
+pub fn get_translation_memory() -> Result<TranslationMemorySnapshot, AppError> {
+    TranslationMemorySnapshot::load(get_translation_memory_path())
 }
 
 #[tauri::command]
@@ -32,7 +32,7 @@ pub fn get_builtin_phrases() -> BuiltinPhrases {
 
 #[tauri::command]
 pub fn merge_builtin_phrases() -> Result<usize, AppError> {
-    TranslationMemory::transaction(get_translation_memory_path(), None, |memory| {
+    TranslationMemory::transaction(get_translation_memory_path(), |memory| {
         let mut added = 0;
         for (key, value) in crate::services::translation_memory::get_builtin_memory() {
             if let indexmap::map::Entry::Vacant(entry) = memory.memory.entry(key) {
@@ -46,8 +46,10 @@ pub fn merge_builtin_phrases() -> Result<usize, AppError> {
 }
 
 #[tauri::command]
-pub fn save_translation_memory(memory: TranslationMemory) -> Result<TranslationMemory, AppError> {
-    memory.save_to_file(get_translation_memory_path())
+pub fn save_translation_memory(
+    memory: TranslationMemorySnapshot,
+) -> Result<TranslationMemorySnapshot, AppError> {
+    memory.save(get_translation_memory_path())
 }
 
 #[tauri::command]

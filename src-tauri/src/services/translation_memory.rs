@@ -73,6 +73,19 @@ pub struct TranslationMemory {
     pub last_updated: DateTime<Utc>,
 }
 
+/// Only the manager IPC carries the base of the draft. Disk and exports use TranslationMemory.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "ts-rs", derive(TS))]
+#[cfg_attr(
+    feature = "ts-rs",
+    ts(export, export_to = "../../src/types/generated/")
+)]
+pub struct TranslationMemorySnapshot {
+    #[serde(flatten)]
+    pub data: TranslationMemory,
+    pub content_base: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
@@ -98,7 +111,7 @@ pub struct MemoryStats {
     pub misses: usize,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct DiskImage {
     path: PathBuf,
     contents: Option<Arc<String>>,
@@ -113,6 +126,11 @@ impl DiskImage {
 struct ValidatedMemory {
     file: DiskImage,
     data: TranslationMemory,
+}
+
+struct ManagerBase {
+    file: DiskImage,
+    token: String,
 }
 
 fn read_memory_file(path: &Path) -> Result<Option<String>, AppError> {
@@ -173,8 +191,8 @@ impl ValidatedMemory {
 #[derive(Default)]
 pub(crate) struct LibraryState {
     snapshot: Option<ValidatedMemory>,
-    // Background reads may observe a newer image. A manager draft keeps its issued base.
-    manager_base: Option<(u32, DiskImage)>,
+    // Reuse the token only while the complete bytes of the issued image match.
+    manager_base: Option<ManagerBase>,
 }
 
 impl LibraryState {
@@ -189,16 +207,33 @@ impl LibraryState {
         }
     }
 
-    fn read_latest(
-        &mut self,
-        path: &Path,
-        for_manager: bool,
-    ) -> Result<TranslationMemory, AppError> {
+    fn read_latest(&mut self, path: &Path) -> Result<&ValidatedMemory, AppError> {
         let latest = self.take_current(path, read_memory_file(path)?)?;
-        if for_manager {
-            self.manager_base = Some((latest.data.revision, latest.file.clone()));
+        Ok(self.snapshot.insert(latest))
+    }
+
+    fn issue_snapshot(
+        &mut self,
+        data: TranslationMemory,
+        file: DiskImage,
+    ) -> TranslationMemorySnapshot {
+        let base = match &mut self.manager_base {
+            Some(base) if base.file == file => base,
+            slot => slot.insert(ManagerBase {
+                file,
+                token: uuid::Uuid::new_v4().to_string(),
+            }),
+        };
+        TranslationMemorySnapshot {
+            data,
+            content_base: base.token.clone(),
         }
-        Ok(self.snapshot.insert(latest).data.clone())
+    }
+
+    fn read_manager(&mut self, path: &Path) -> Result<TranslationMemorySnapshot, AppError> {
+        let latest = self.read_latest(path)?;
+        let (data, file) = (latest.data.clone(), latest.file.clone());
+        Ok(self.issue_snapshot(data, file))
     }
 
     fn read_shared(lock: &RwLock<Self>, path: &Path) -> Result<TranslationMemory, AppError> {
@@ -218,43 +253,25 @@ impl LibraryState {
             }
         }
         // Re-read under the write lock: another transaction may have finished after the miss.
-        lock.write().read_latest(path, false)
-    }
-
-    fn manager_image(&self, path: &Path, revision: u32) -> Option<&DiskImage> {
-        self.manager_base
-            .as_ref()
-            .filter(|(issued, file)| *issued == revision && file.path == path)
-            .map(|(_, file)| file)
-            .or_else(|| {
-                self.snapshot
-                    .as_ref()
-                    .filter(|cached| cached.file.path == path && cached.data.revision == revision)
-                    .map(|cached| &cached.file)
-            })
+        Ok(lock.write().read_latest(path)?.data.clone())
     }
 
     fn commit<R>(
         &mut self,
         path: &Path,
-        expected_revision: Option<u32>,
+        expected: Option<(u32, &str)>,
         mutate: impl FnOnce(&mut TranslationMemory) -> Result<R, AppError>,
-    ) -> Result<(&TranslationMemory, R), AppError> {
+    ) -> Result<(&ValidatedMemory, R), AppError> {
         let _writer = lock_memory_writer(path)?;
-        let base = expected_revision.and_then(|revision| {
-            self.manager_image(path, revision)
-                .map(|image| (revision, image.clone()))
-        });
         // The draft is private until replacement succeeds, including on cache hits.
         let mut snapshot = self.take_current(path, read_memory_file(path)?)?;
-        if expected_revision.is_some_and(|revision| revision != snapshot.data.revision)
-            || base
-                .as_ref()
-                .is_some_and(|(_, file)| file.contents != snapshot.file.contents)
-        {
-            if base.is_some() {
-                self.manager_base = base;
-            }
+        if expected.is_some_and(|(revision, token)| {
+            revision != snapshot.data.revision
+                || self
+                    .manager_base
+                    .as_ref()
+                    .is_none_or(|issued| issued.token != token || issued.file != snapshot.file)
+        }) {
             self.snapshot = Some(snapshot);
             return Err(revision_conflict());
         }
@@ -270,19 +287,31 @@ impl LibraryState {
         let written = write_library(path, &snapshot.data, || {
             let current = read_memory_file(path)?;
             if !snapshot.file.matches(path, current.as_deref()) {
-                if let Some(revision) = expected_revision {
-                    self.manager_base = Some((revision, snapshot.file.clone()));
-                }
                 self.snapshot = Some(ValidatedMemory::from_disk(path, current)?);
                 return Err(revision_conflict());
             }
             Ok(())
         })?;
         snapshot.file.contents = Some(Arc::new(written));
-        if expected_revision.is_some() {
-            self.manager_base = Some((revision, snapshot.file.clone()));
-        }
-        Ok((&self.snapshot.insert(snapshot).data, result))
+        Ok((self.snapshot.insert(snapshot), result))
+    }
+
+    fn replace(
+        &mut self,
+        path: &Path,
+        draft: TranslationMemorySnapshot,
+    ) -> Result<TranslationMemorySnapshot, AppError> {
+        let (latest, ()) = self.commit(
+            path,
+            Some((draft.data.revision, &draft.content_base)),
+            |data| {
+                draft.data.validate_keys()?;
+                *data = draft.data;
+                Ok(())
+            },
+        )?;
+        let (data, file) = (latest.data.clone(), latest.file.clone());
+        Ok(self.issue_snapshot(data, file))
     }
 
     fn confirm(
@@ -319,37 +348,30 @@ impl TranslationMemory {
         }
     }
 
-    /// The persisted format is the same typed object exposed by the UI.
     pub fn new_from_file<P: AsRef<Path>>(file_path: P) -> Result<Self, AppError> {
         LibraryState::read_shared(&LIBRARY_FILE_LOCK, file_path.as_ref())
     }
 
-    pub(crate) fn load_for_manager(path: impl AsRef<Path>) -> Result<Self, AppError> {
-        LIBRARY_FILE_LOCK.write().read_latest(path.as_ref(), true)
-    }
-
     pub fn transaction<R>(
         path: impl AsRef<Path>,
-        expected_revision: Option<u32>,
         mutate: impl FnOnce(&mut Self) -> Result<R, AppError>,
     ) -> Result<(Self, R), AppError> {
         let mut state = LIBRARY_FILE_LOCK.write();
-        let (memory, result) = state.commit(path.as_ref(), expected_revision, |memory| {
+        let (memory, result) = state.commit(path.as_ref(), None, |memory| {
             let result = mutate(memory)?;
-            // An arbitrary manager replacement can change every key.
             memory.validate_keys()?;
             Ok(result)
         })?;
-        Ok((memory.clone(), result))
+        Ok((memory.data.clone(), result))
     }
 
-    /// A manager replaces a snapshot only if its revision is still current.
+    #[cfg(test)]
     pub fn save_to_file(&self, path: impl AsRef<Path>) -> Result<Self, AppError> {
-        Self::transaction(path, Some(self.revision), |memory| {
-            *memory = self.clone();
-            Ok(())
-        })
-        .map(|(memory, ())| memory)
+        let path = path.as_ref();
+        let mut state = LIBRARY_FILE_LOCK.write();
+        let mut draft = state.read_manager(path)?;
+        draft.data = self.clone();
+        Ok(state.replace(path, draft)?.data)
     }
 
     pub fn confirm(
@@ -456,6 +478,16 @@ impl TranslationMemory {
     }
     pub fn get_size(&self) -> usize {
         self.memory.len()
+    }
+}
+
+impl TranslationMemorySnapshot {
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, AppError> {
+        LIBRARY_FILE_LOCK.write().read_manager(path.as_ref())
+    }
+
+    pub fn save(self, path: impl AsRef<Path>) -> Result<Self, AppError> {
+        LIBRARY_FILE_LOCK.write().replace(path.as_ref(), self)
     }
 }
 
