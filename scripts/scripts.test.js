@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
@@ -7,9 +8,42 @@ import AdmZip from 'adm-zip';
 import { createPortable, resolveArch } from './portable.js';
 import { analyze } from './check-unused-i18n.js';
 import { releaseVersion, verifyInventory } from './release-assets.js';
+import { targets, verifySignature } from './sign-updates.js';
 import appFixture from '../e2e-tests/scripts/app-fixture.cjs';
 
 const { createIsolatedApp, cleanupIsolatedApp } = appFixture;
+
+test('Windows setup translations cover the installer languages and every interactive state', () => {
+  const installer = new URL('../src-tauri/installer/', import.meta.url);
+  const { nsis } = JSON.parse(fs.readFileSync(new URL('../tauri.conf.json', installer))).bundle
+    .windows;
+  const [headers, ...rows] = fs
+    .readFileSync(new URL('strings.tsv', installer), 'utf8')
+    .trimEnd()
+    .split(/\r?\n/)
+    .map((line) => line.split('\t'));
+  const source = fs.readFileSync(new URL('Setup.cs', installer), 'utf8');
+  const keys = new Set(['install', 'repair', 'upgrade', 'downgrade', 'migrate']);
+  for (const [, expression] of source.matchAll(/text\[([^\]]+)\]/g)) {
+    for (const [, key] of expression.matchAll(/"(\w+)"/g)) keys.add(key);
+  }
+  for (const key of keys) {
+    assert.ok(headers.includes(key), 'Missing setup translation column: ' + key);
+  }
+  const locales = new Set(rows.map(([locale]) => locale));
+  assert.equal(locales.size, rows.length);
+  assert.equal(locales.size, nsis.languages.length);
+  assert.equal(rows[0][0], 'en', 'Default language must be loaded first');
+  assert.equal(nsis.languages[0], 'English');
+  assert.equal(nsis.displayLanguageSelector, false);
+  for (const row of rows) {
+    assert.equal(row.length, headers.length, row[0]);
+    assert.ok(
+      row.every((field) => field.trim()),
+      row[0]
+    );
+  }
+});
 
 test('E2E fixture copies the executable without changing existing portable data', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-fixture-'));
@@ -119,6 +153,46 @@ test('portable fails before creating an archive when release input or architectu
   );
 });
 
+test('release verification rejects modified packages, comments and mismatched keys', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const id = randomBytes(8);
+  const bytes = Buffer.from('installer');
+  const signature = sign(null, createHash('blake2b512').update(bytes).digest(), privateKey);
+  const comment = 'timestamp:1234';
+  const global = sign(null, Buffer.concat([signature, Buffer.from(comment)]), privateKey);
+  const packet = (magic, keyId, data) =>
+    Buffer.concat([Buffer.from(magic), keyId, data]).toString('base64');
+  const key = (keyId) =>
+    Buffer.from(
+      [
+        'untrusted comment: key',
+        packet('Ed', keyId, publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)),
+      ].join('\n')
+    ).toString('base64');
+  const envelope = (text) =>
+    Buffer.from(
+      [
+        'untrusted comment: signature',
+        packet('ED', id, signature),
+        'trusted comment: ' + text,
+        global.toString('base64'),
+      ].join('\n')
+    ).toString('base64');
+  verifySignature(bytes, envelope(comment), key(id));
+  assert.throws(
+    () => verifySignature(Buffer.from('modified'), envelope(comment), key(id)),
+    /Invalid update/
+  );
+  assert.throws(
+    () => verifySignature(bytes, envelope('modified'), key(id)),
+    /Invalid signature envelope/
+  );
+  assert.throws(
+    () => verifySignature(bytes, envelope(comment), key(randomBytes(8))),
+    /Wrong updater key/
+  );
+});
+
 test('release requires matching versions and a complete, non-empty platform inventory', (t) => {
   releaseVersion();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'packages-'));
@@ -131,6 +205,8 @@ test('release requires matching versions and a complete, non-empty platform inve
     'windows-x64-portable.zip',
     'linux-amd64.deb',
     'macos-arm64.dmg',
+    'macos-arm64.app.tar.gz',
+    'macos-x64.app.tar.gz',
   ])
     put(name);
   assert.throws(() => verifyInventory(root), /Incomplete/);
@@ -138,6 +214,9 @@ test('release requires matching versions and a complete, non-empty platform inve
   assert.throws(() => verifyInventory(root), /Empty/);
   put('macos-x64.dmg');
   verifyInventory(root);
+  for (const name of Object.values(targets)) {
+    assert.ok(fs.existsSync(path.join(root, 'AI-L10n-Studio-' + name)));
+  }
   put('stray.log');
   assert.throws(() => verifyInventory(root), /unexpected/);
 });

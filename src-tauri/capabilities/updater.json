@@ -3,11 +3,5 @@
   "identifier": "updater",
   "description": "Updater Plugin 权限 - 自动更新",
   "windows": ["main"],
-  "permissions": [
-    "updater:default",
-    "updater:allow-check",
-    "updater:allow-download",
-    "updater:allow-install",
-    "updater:allow-download-and-install"
-  ]
+  "permissions": ["updater:allow-check", "updater:allow-download", "updater:allow-install"]
 }

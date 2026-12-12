@@ -53,6 +53,7 @@ jobs:
   draft:
     needs: [version, build]
     runs-on: ubuntu-latest
+    environment: updater-signing
     permissions:
       contents: write
     env:
@@ -66,9 +67,18 @@ jobs:
           pattern: packages-*
           path: release
           merge-multiple: true
-      - name: Verify complete inventory and generate checksums
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Sign update packages and verify against the embedded public key
+        env:
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/sign-updates.js
+      - name: Generate checksums
         run: |
-          node scripts/release-assets.js verify
           cd release
           sha256sum * > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
@@ -79,4 +89,4 @@ jobs:
           gh release create "$TAG" release/* --draft --target "$GITHUB_SHA" \
             --title "AI L10n Studio $TAG" --notes-file "docs/releases/$TAG.md"
           gh release view "$TAG" --json assets,isDraft,targetCommitish |
-            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and (.assets | length == 7 and all(.size > 0))'
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and (.assets | length == 10 and all(.size > 0))'

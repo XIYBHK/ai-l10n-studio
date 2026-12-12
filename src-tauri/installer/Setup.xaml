@@ -1,0 +1,134 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="AI L10n Studio" Width="508" Height="420" WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize" WindowStyle="None" Background="White"
+        FontFamily="Segoe UI, Microsoft YaHei UI" Foreground="#122729"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="0" GlassFrameThickness="0"
+                        CornerRadius="0" UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#33474B" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8">
+              <Grid>
+                <Border x:Name="Highlight" CornerRadius="8" />
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Highlight" Property="Background" Value="#10002C28" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Highlight" Property="Background" Value="#26002C28" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.6" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid Height="205" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True">
+      <Grid.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+          <GradientStop Color="#E4F6F4" Offset="0" />
+          <GradientStop Color="#FFFFFF" Offset="0.92" />
+        </LinearGradientBrush>
+      </Grid.Background>
+      <Path Data="M-8,2 C100,-40 111,104 227,102 C106,96 44,163 -8,166Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0.44,0.94">
+            <GradientStop Color="#7EDBCD" Offset="0" />
+            <GradientStop Color="#00C6F9DD" Offset="1" />
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+      <Path Data="M516,-12 C404,-14 409,96 276,96 C402,100 479,39 516,110Z">
+        <Path.Fill>
+          <LinearGradientBrush StartPoint="1,0" EndPoint="0,1">
+            <GradientStop Color="#95D4ED" Offset="0" />
+            <GradientStop Color="#00AAECE5" Offset=".84" />
+          </LinearGradientBrush>
+        </Path.Fill>
+      </Path>
+      <Path Data="M-16,66 C70,150 143,30 240,80 S426,155 520,51" Stroke="#ABFFFFFF" StrokeThickness="1.2" />
+      <Path Data="M-8,81 C90,150 152,18 242,76 S406,141 516,34" Stroke="#80FFFFFF" StrokeThickness="1.1" />
+    </Grid>
+    <Button x:Name="Dismiss" Width="32" Height="32" Margin="0,12,12,0"
+            HorizontalAlignment="Right" VerticalAlignment="Top" IsCancel="True"
+            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+      <Path Data="M0,0 L11,11 M11,0 L0,11" Stroke="#365453" StrokeThickness="1.4" />
+    </Button>
+    <StackPanel Margin="36,39,36,0">
+      <Image x:Name="Logo" Width="76" Height="76" RenderOptions.BitmapScalingMode="HighQuality">
+        <Image.Effect>
+          <DropShadowEffect BlurRadius="17" ShadowDepth="6" Color="#116255" Opacity=".22" />
+        </Image.Effect>
+      </Image>
+      <TextBlock HorizontalAlignment="Center" Text="AI L10n Studio" FontSize="27"
+                 FontWeight="SemiBold" Margin="0,11,0,0" />
+      <TextBlock x:Name="Version" HorizontalAlignment="Center" FontSize="13"
+                 Foreground="#5C7174" Margin="0,5,0,0" />
+    </StackPanel>
+    <Grid Margin="36,213,36,0" VerticalAlignment="Top">
+      <StackPanel x:Name="Location">
+        <Grid Height="22">
+          <TextBlock x:Name="FolderLabel" FontSize="13" VerticalAlignment="Center" FontWeight="SemiBold" />
+          <Button x:Name="Remove" HorizontalAlignment="Right" Visibility="Collapsed" MinWidth="66"
+                  FontSize="13" Foreground="#AF3838" />
+        </Grid>
+        <Border Background="#F7F9F9" BorderBrush="#DBE3E4" BorderThickness="1"
+                CornerRadius="8" Margin="0,9,0,0" Height="45">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="40" /><ColumnDefinition Width="*" /><ColumnDefinition Width="44" />
+            </Grid.ColumnDefinitions>
+            <Path Data="M1,3 Q1,1 3,1 H7 L10,4 H17 Q19,4 19,6 V14 Q19,16 17,16 H3 Q1,16 1,14 Z M1,6 H19"
+                  Stroke="#4C6B6B" StrokeThickness="1.4" StrokeLineJoin="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <TextBox x:Name="Folder" Grid.Column="1" VerticalContentAlignment="Center"
+                     Background="Transparent" BorderThickness="0" FontSize="13" Foreground="#233638" />
+            <Button x:Name="Browse" Grid.Column="2" Width="35" Height="35">
+              <Path Fill="#1A544F" Data="M0,2 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 M6,2 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 M12,2 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0" />
+            </Button>
+          </Grid>
+        </Border>
+      </StackPanel>
+      <StackPanel x:Name="Confirmation" Visibility="Collapsed" HorizontalAlignment="Center">
+        <TextBlock x:Name="Question" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+        <CheckBox x:Name="Purge" HorizontalAlignment="Center" FontSize="13" Margin="0,14,0,0"
+                  VerticalContentAlignment="Center" />
+      </StackPanel>
+      <StackPanel x:Name="Result" Visibility="Collapsed" Margin="0,8,0,0">
+        <Border x:Name="Success" Width="36" Height="36" CornerRadius="18" Background="#D9F5EC">
+          <Path Stroke="#126D60" StrokeThickness="2.3" StrokeLineJoin="Round"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,8 L7,14 L18,2"
+                HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock x:Name="Status" FontSize="17" FontWeight="SemiBold" Margin="0,9,0,0"
+                   TextAlignment="Center" TextWrapping="Wrap" />
+      </StackPanel>
+      <ProgressBar x:Name="Progress" Visibility="Collapsed" Margin="0,55,0,0" Height="4"
+                   Foreground="#147C6A" Background="#D5EEE9" BorderThickness="0" />
+    </Grid>
+    <TextBlock x:Name="Hint" Foreground="#617577" FontSize="12" Margin="36,299,36,0"
+               VerticalAlignment="Top" TextWrapping="Wrap" />
+    <DockPanel VerticalAlignment="Bottom" Height="46" Margin="36,0,36,30">
+      <Button x:Name="Cancel" MinWidth="140" Margin="0,0,12,0" Background="#EEF3F3" Visibility="Collapsed" />
+      <Button x:Name="Action" IsDefault="True" Background="#116E60" Foreground="White" FontWeight="SemiBold" FontSize="15" />
+    </DockPanel>
+  </Grid>
+</Window>

@@ -11,6 +11,18 @@ node --test scripts/scripts.test.js
 
 使用 `--fix` 时会更新 locale 文件；运行前应检查 Git diff。动态 i18n 调用按脚本规则保守处理。
 
+## `build-setup.ps1`
+
+Windows x64 的安装、修复、更新、降级、MSI 迁移和卸载共用 `src-tauri/installer/Setup.xaml`。NSIS 打包时由 `studio.nsh` 自动调用 PowerShell 7 和系统 .NET Framework 4.x 编译器，把同一份 WPF 界面嵌入安装器和卸载器。
+
+```powershell
+npm run tauri:build -- --bundles nsis
+```
+
+产物在 `src-tauri/target/release/bundle/nsis/`。双击 EXE 后，界面按 Windows 显示语言读取 `strings.tsv`，不支持的语言回退到英语。首次安装需使用新目录或空目录，维护时沿用原位置。卸载默认保留用户数据。只有新版卸载引擎能在确认页明确选择删除本地数据。
+
+从已有系统级 MSI 迁移时，先确认当前用户版写入成功，再请求管理员授权移除旧 MSI。取消授权时保留两份安装并提示重试。直接打开单独的企业部署 MSI 仍由 Windows Installer 处理。命令行 `/S` 保持静默，`/P` 使用 NSIS 被动进度模式。
+
 ## `portable.js`
 
 为 Windows 生成便携 ZIP：

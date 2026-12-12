@@ -35,7 +35,9 @@ In the quest objective `Collect {Count} crystals`, the game supplies the number 
 - **macOS** users can check About This Mac to pick Apple Silicon or Intel.
 - **Linux** users can run `sudo apt install ./AI-L10n-Studio-linux-amd64.deb` from the download directory.
 
-Windows packages are unsigned. Mac builds use ad-hoc signing without Apple notarization. Your OS may warn or block launch. Check the [release notes](https://github.com/XIYBHK/ai-l10n-studio/releases/latest) and [SHA-256 checksums](https://github.com/XIYBHK/ai-l10n-studio/releases/latest/download/SHA256SUMS.txt). Updates are manual.
+Windows packages have no publisher certificate. Mac builds use ad-hoc signing without Apple notarization. Your OS may warn or block launch. Check the [release notes](https://github.com/XIYBHK/ai-l10n-studio/releases/latest) and [SHA-256 checksums](https://github.com/XIYBHK/ai-l10n-studio/releases/latest/download/SHA256SUMS.txt).
+
+**Upgrading from 1.0.0 requires one manual download.** Starting with 1.0.1, use **More → Software updates** to check manually or disable the automatic 12-hour check. The check reads the GitHub release feed without sending your translations. Installed builds verify the download signature and protect pending edits before restarting. For portable builds, download the ZIP manually and keep your existing `.config` folder.
 
 ## Try the workflow
 

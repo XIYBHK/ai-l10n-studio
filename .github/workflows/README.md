@@ -60,7 +60,7 @@ What it does:
 
 Current artifact targets:
 
-- Windows x64: MSI, NSIS and portable ZIP
+- Windows x64: MSI, NSIS with a shared WPF interface for installation and maintenance, and portable ZIP. See [local packaging](../../scripts/README.md#build-setupps1).
 - macOS: separate Apple Silicon and Intel DMGs with architecture, ad-hoc signature and image checks
 - Linux amd64: DEB with package metadata checks
 
@@ -77,14 +77,20 @@ What it does:
 
 - verifies that versions match and that the commit is on main
 - skips packaging when the version is already public, including the tag push created by publishing a draft
-- calls Build and checks six non-empty packages before generating SHA256SUMS.txt
-- creates one draft from the exact commit and checks all seven assets
+- calls Build and checks eight non-empty artifacts, including the two macOS updater archives
+- signs five update targets and verifies them against the public key embedded in the application
+- creates a draft with the eight artifacts, `latest.json` and `SHA256SUMS.txt`
 - grants release write access only to the draft job
 
 Notes:
 
 - Linux currently publishes DEB artifacts
 - Release uses the same Ubuntu system dependency baseline as CI where possible
+- Configure `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as environment secrets in `updater-signing`.
+  Restrict deployments to the `main` branch and `v*` release tags. Only the draft job uses this environment.
+  Use the original Tauri signing key contents, never a Windows DPAPI file. Keep a recoverable encrypted backup outside the repository.
+  The Build workflow needs no signing secrets. A missing or mismatched key blocks draft creation.
+  Do not rotate the updater key without shipping a transition build trusted by existing clients.
 
 ### 5. `dependabot.yml`
 

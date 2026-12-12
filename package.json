@@ -1,6 +1,6 @@
 {
   "name": "po-translator-gui",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI L10n Studio — review and translate PO, JSON and CSV localization files",
   "private": true,
   "license": "MIT",

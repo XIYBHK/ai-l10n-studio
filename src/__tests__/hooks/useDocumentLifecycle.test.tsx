@@ -143,6 +143,40 @@ describe('document lifecycle regressions', () => {
     mocks.destroy.mockReset().mockResolvedValue(undefined);
   });
 
+  it('requires all drafts to reach disk before restarting for an update', async () => {
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    const install = vi.fn().mockResolvedValue(undefined);
+    act(() => useTranslationStore.getState().setDraft(0, null, 'Pending translation'));
+    mocks.save.mockRejectedValueOnce(new Error('disk full'));
+    await act(async () => {
+      expect(await result.current.installUpdate(install)).toBe(false);
+    });
+    expect(install).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await result.current.installUpdate(install)).toBe(true);
+    });
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(install).toHaveBeenCalledOnce();
+  });
+
+  it('does not cancel a running batch or exit for an update', async () => {
+    const task = deferred<BatchResultWithTaskId>();
+    mocks.translate.mockReturnValueOnce(task.promise);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    const install = vi.fn();
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.translateAll();
+    });
+    await act(async () => {
+      expect(await result.current.installUpdate(install)).toBe(false);
+    });
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    expect(install).not.toHaveBeenCalled();
+    task.resolve(batchResult);
+    await act(() => run);
+  });
+
   it('keeps CSV translations under the explicitly chosen language and respects cancel', async () => {
     const csv = document();
     csv.metadata = {};

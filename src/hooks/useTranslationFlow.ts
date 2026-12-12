@@ -4,6 +4,7 @@ import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useChannelTranslation } from './useChannelTranslation';
 import { useDocumentPersistence } from './useDocumentPersistence';
+import { selectDocumentDirty } from '../store/useTranslationStore';
 import { useTranslationResults } from './useTranslationResults';
 import {
   useEntries,
@@ -380,6 +381,23 @@ export function useTranslationFlow() {
 
   return {
     entries,
+    installUpdate: async (install: () => Promise<void>) => {
+      if (closing.current || activeLoad.current || activeTask.current || saving.current) {
+        msg.warning(t('updates.busy'));
+        return false;
+      }
+      closing.current = true;
+      try {
+        // A successful save must include the latest drafts. Never discard changes for an update.
+        if (selectDocumentDirty(useTranslationStore.getState()) && !(await persistFile(false)))
+          return false;
+        if (!mounted.current || selectDocumentDirty(useTranslationStore.getState())) return false;
+        await install();
+        return true;
+      } finally {
+        closing.current = false;
+      }
+    },
     currentEntry,
     currentFilePath,
     isLoadingFile,

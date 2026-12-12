@@ -22,6 +22,9 @@ export interface AppStoreData {
   // 应用设置
   theme: 'light' | 'dark' | 'system';
   language: string;
+  autoCheckUpdates: boolean;
+  skippedUpdate: string;
+  lastUpdateCheck: number;
 
   // 累计统计
   cumulativeStats: StoredCumulativeStats;

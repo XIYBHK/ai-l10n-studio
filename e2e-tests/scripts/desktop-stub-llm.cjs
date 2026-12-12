@@ -115,6 +115,7 @@ function seedPreferences(home, baseUrl, { configured = true } = {}) {
   });
   write('config.secrets.json', { provider_keys: configured ? { [model]: key } : {} });
   write('app-settings.json', {
+    autoCheckUpdates: false,
     language: 'zh-CN',
     preferences: {
       autoSave: false,

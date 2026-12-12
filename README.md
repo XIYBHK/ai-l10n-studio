@@ -35,7 +35,9 @@
 - **macOS** 在“关于本机”查看芯片类型，下载对应 DMG。Apple Silicon 选 ARM64，Intel 选 x64。
 - **Linux** 在下载目录执行 `sudo apt install ./AI-L10n-Studio-linux-amd64.deb`。
 
-Windows 安装包尚无发布者签名。macOS 应用仅做临时签名，未经 Apple 公证。系统可能提示或阻止打开。可在[发行页](https://github.com/XIYBHK/ai-l10n-studio/releases/latest)查看版本说明和 [SHA-256 校验码](https://github.com/XIYBHK/ai-l10n-studio/releases/latest/download/SHA256SUMS.txt)。当前需要手动更新。
+Windows 安装包尚无发布者签名。macOS 应用仅做临时签名，未经 Apple 公证。系统可能提示或阻止打开。可在[发行页](https://github.com/XIYBHK/ai-l10n-studio/releases/latest)查看版本说明和 [SHA-256 校验码](https://github.com/XIYBHK/ai-l10n-studio/releases/latest/download/SHA256SUMS.txt)。
+
+**从 1.0.0 升级需要手动下载一次。** 1.0.1 起可在右上角「更多 → 软件更新」手动检查或关闭每 12 小时一次的后台检查。检查只访问 GitHub 发行清单，不上传翻译内容。安装版下载后验证更新签名，确认重启前会保护未保存的译文。便携版请手动下载 ZIP 并保留原有 `.config` 文件夹。
 
 ## 用一份文件试译
 

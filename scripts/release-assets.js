@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 const packages = {
   'windows-x64': { 'setup.exe': 'nsis', 'installer.msi': 'msi', 'portable.zip': null },
-  'macos-arm64': { dmg: 'dmg' },
-  'macos-x64': { dmg: 'dmg' },
+  'macos-arm64': { dmg: 'dmg', 'app.tar.gz': 'macos' },
+  'macos-x64': { dmg: 'dmg', 'app.tar.gz': 'macos' },
   'linux-amd64': { deb: 'deb' },
 };
 
@@ -22,7 +22,9 @@ export function releaseVersion() {
 }
 
 function filename(id, type) {
-  return 'AI-L10n-Studio-' + id + (type.includes('.') ? '-' : '.') + type;
+  return (
+    'AI-L10n-Studio-' + id + (type.startsWith('app.') || !type.includes('.') ? '.' : '-') + type
+  );
 }
 
 export function verifyInventory(dir) {
@@ -50,7 +52,9 @@ async function collect(id, target) {
       const base = path.join(dir, folder);
       const entries = fs
         .readdirSync(base)
-        .filter((name) => name.endsWith(path.extname(type) || '.' + type));
+        .filter((name) =>
+          name.endsWith(type === 'app.tar.gz' ? '.app.tar.gz' : path.extname(type) || '.' + type)
+        );
       assert.equal(entries.length, 1, 'Expected one ' + type + ' in ' + base);
       file = path.join(base, entries[0]);
     } else {

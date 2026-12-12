@@ -1,4 +1,28 @@
 {
+  "updates": {
+    "title": "Software updates",
+    "available": "Update available",
+    "automatic": "Check automatically every 12 hours",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "latest": "You’re up to date.",
+    "skip": "Skip this version",
+    "later": "Later",
+    "download": "Download update",
+    "downloading": "Downloading and verifying…",
+    "verified": "Update signature verified. Ready to install.",
+    "saveInstall": "Save, update and restart",
+    "install": "Update and restart",
+    "installing": "Installing…",
+    "manual": "Update manually from GitHub. For portable copies, keep your existing .config folder.",
+    "release": "Open downloads",
+    "busy": "Wait for translation, loading or saving to finish before updating.",
+    "checkFailed": "Could not check for updates. Try again later.",
+    "downloadFailed": "Download or signature verification failed. Nothing was installed.",
+    "installFailed": "Could not finish updating. Check again or install manually.",
+    "openFailed": "Could not open downloads. Visit Releases on GitHub.",
+    "preferenceFailed": "Could not save your update preference. Try again."
+  },
   "app": {
     "name": "AI L10n Studio",
     "title": "PO Translator"

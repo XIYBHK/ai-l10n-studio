@@ -1,4 +1,28 @@
 {
+  "updates": {
+    "title": "软件更新",
+    "available": "发现新版本",
+    "automatic": "每 12 小时自动检查更新",
+    "check": "检查更新",
+    "checking": "正在检查…",
+    "latest": "已是最新版本",
+    "skip": "跳过此版本",
+    "later": "稍后",
+    "download": "下载更新",
+    "downloading": "正在下载并验证…",
+    "verified": "签名验证通过，可以安全安装。",
+    "saveInstall": "保存并重启更新",
+    "install": "重启并更新",
+    "installing": "正在安装…",
+    "manual": "此版本需手动更新。使用便携版时，请保留原有的 .config 文件夹。",
+    "release": "前往下载页",
+    "busy": "请等待翻译、加载或保存完成后再更新。",
+    "checkFailed": "暂时无法获取更新信息，请稍后重试。",
+    "downloadFailed": "下载或签名验证失败，更新未安装。",
+    "installFailed": "更新未能完成，请重新检查更新或手动安装。",
+    "openFailed": "无法打开下载页，请在 GitHub 查看发行版。",
+    "preferenceFailed": "更新偏好保存失败，请重试。"
+  },
   "app": {
     "name": "AI L10n Studio",
     "title": "PO 翻译工具"

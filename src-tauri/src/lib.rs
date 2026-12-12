@@ -53,6 +53,14 @@ pub fn run() {
     #[cfg(windows)]
     let (builder, context) = {
         let mut context = context;
+        // The per-user EXE can restart silently. MSI must still be able to request UAC.
+        if matches!(
+            tauri::utils::platform::bundle_type(),
+            Some(tauri::utils::config::BundleType::Nsis)
+        ) && let Some(config) = context.config_mut().plugins.0.get_mut("updater")
+        {
+            config["windows"]["installMode"] = "quiet".into();
+        }
         for window in &mut context.config_mut().app.windows {
             if window.label == "main" {
                 window.decorations = false;
@@ -75,6 +83,7 @@ pub fn run() {
             }
         })
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::new().build()) // Tauri 2.x: Store Plugin
         .plugin(tauri_plugin_notification::init()) // Tauri 2.x: Notification Plugin
@@ -117,6 +126,9 @@ pub fn run() {
             detect_text_language,
             get_supported_langs,
             get_app_settings_path,
+            get_update_target,
+            open_release_page,
+            restart_after_update,
             // Contextual Refine (Phase 7)
             contextual_refine,
             assist_single_entry,

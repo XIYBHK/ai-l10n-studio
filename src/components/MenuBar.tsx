@@ -9,12 +9,13 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { Dropdown, Tooltip, Typography } from 'antd';
+import { Badge, Dropdown, Tooltip, Typography } from 'antd';
 import {
   ArrowRightOutlined,
   BugOutlined,
   ApiOutlined,
   EllipsisOutlined,
+  CloudDownloadOutlined,
   FileAddOutlined,
   MoonOutlined,
   SearchOutlined,
@@ -61,6 +62,8 @@ interface MenuBarProps {
   onSaveAsFile: () => void;
   onTranslateAll: () => void;
   onSettings: () => void;
+  onUpdates?: () => void;
+  updateAvailable?: boolean;
   onDevTools?: () => void;
   isTranslating: boolean;
   isLoadingFile?: boolean;
@@ -123,6 +126,8 @@ export const MenuBar = memo(function MenuBar({
   onSaveAsFile,
   onTranslateAll,
   onSettings,
+  onUpdates,
+  updateAvailable,
   onDevTools,
   isTranslating,
   isLoadingFile = false,
@@ -308,6 +313,20 @@ export const MenuBar = memo(function MenuBar({
                     label: <span data-testid="menu-settings-button">{t('menu.settings')}</span>,
                     onClick: onSettings,
                   },
+                  ...(onUpdates
+                    ? [
+                        {
+                          key: 'updates',
+                          icon: <CloudDownloadOutlined />,
+                          label: (
+                            <span data-testid="menu-updates">
+                              {t(updateAvailable ? 'updates.available' : 'updates.title')}
+                            </span>
+                          ),
+                          onClick: onUpdates,
+                        },
+                      ]
+                    : []),
                   {
                     key: 'theme',
                     icon: isDarkMode ? <SunOutlined /> : <MoonOutlined />,
@@ -336,7 +355,13 @@ export const MenuBar = memo(function MenuBar({
                 aria-haspopup="menu"
                 data-testid="menu-more"
               >
-                <EllipsisOutlined />
+                {updateAvailable ? (
+                  <Badge dot>
+                    <EllipsisOutlined />
+                  </Badge>
+                ) : (
+                  <EllipsisOutlined />
+                )}
               </button>
             </Dropdown>
           </div>

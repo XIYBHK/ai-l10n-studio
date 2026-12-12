@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useThemeRuntime } from './hooks/useTheme';
 import { useModelConfiguration } from './hooks/useConfig';
 import { useTranslationFlow } from './hooks/useTranslationFlow';
+import { useAppUpdates } from './hooks/useAppUpdates';
+import { UpdateDialog } from './components/UpdateDialog';
 import { openDevToolsWindow } from './utils/devToolsWindow';
 import { createModuleLogger } from './utils/logger';
 import { useLanguage, useResetSessionStats } from './store';
@@ -96,7 +98,9 @@ function AppShellContent({
     memoryCandidates,
     confirmMemoryCandidates,
     dismissMemoryCandidates,
+    installUpdate,
   } = useTranslationFlow();
+  const updates = useAppUpdates(installUpdate);
 
   const {
     configuration,
@@ -184,6 +188,7 @@ function AppShellContent({
       data-theme={themeData.isDark ? 'dark' : 'light'}
     >
       <h1 className="sr-only">{t('app.title')}</h1>
+      {updates.visible && <UpdateDialog updates={updates} />}
       <Suspense fallback={null}>
         <MenuBar
           onOpenFile={openFile}
@@ -191,6 +196,8 @@ function AppShellContent({
           onSaveAsFile={saveAsFile}
           onTranslateAll={handleTranslateAll}
           onSettings={() => setSettingsVisible(true)}
+          onUpdates={updates.open}
+          updateAvailable={!!updates.update}
           onTargetLanguageChange={changeTargetLanguage}
           onDevTools={async () => {
             try {

@@ -61,20 +61,22 @@ jobs:
       - name: Create portable ZIP
         if: runner.os == 'Windows'
         run: npm run tauri:portable -- ${{ matrix.target }}
-      - name: Collect and validate files
-        run: node scripts/release-assets.js ${{ matrix.id }} ${{ matrix.target }}
-      - name: Verify macOS bundle and image
+      - name: Verify macOS image and archive its signed application for the updater
         if: runner.os == 'macOS'
         run: |
-          # Tauri removes the intermediate .app after packaging a DMG-only build.
-          hdiutil verify release/*.dmg
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          hdiutil verify "$bundle"/dmg/*.dmg
+          mkdir -p "$bundle/macos"
           mount_dir=$(mktemp -d)
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" release/*.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$bundle"/dmg/*.dmg
           trap 'hdiutil detach "$mount_dir"' EXIT
           app="$mount_dir/AI L10n Studio.app"
           exe=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
           test "$(lipo -archs "$app/Contents/MacOS/$exe")" = "${{ matrix.id == 'macos-arm64' && 'arm64' || 'x86_64' }}"
           codesign --verify --deep --strict "$app"
+          COPYFILE_DISABLE=1 tar -czf "$bundle/macos/AI L10n Studio.app.tar.gz" -C "$mount_dir" "AI L10n Studio.app"
+      - name: Collect and validate files
+        run: node scripts/release-assets.js ${{ matrix.id }} ${{ matrix.target }}
       - name: Verify Debian package
         if: runner.os == 'Linux'
         run: |
