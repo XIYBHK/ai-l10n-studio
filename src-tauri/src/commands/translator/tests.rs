@@ -34,7 +34,11 @@ async fn cached_batches_report_every_row_and_charge_once_per_task() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
-        [r#"["打开"]"#, r#"["开启"]"#].map(|reply| serve_response(&listener, reply))
+        [
+            r#"[{"id":1,"translation":"打开"}]"#,
+            r#"[{"id":1,"translation":"开启"}]"#,
+        ]
+        .map(|reply| serve_response(&listener, reply))
     });
 
     for expected in ["打开", "开启"] {
@@ -115,7 +119,7 @@ async fn announces_task_before_loading_configuration() {
 
 #[tokio::test]
 async fn cancellation_takes_priority_over_a_ready_cache_hit() {
-    let (url, server) = serve_once(r#"["打开"]"#);
+    let (url, server) = serve_once(r#"[{"id":1,"translation":"打开"}]"#);
     let translator = AITranslator::for_test(url, Some("zh-CN"), None);
     let channel = Channel::new(|body| {
         let event: BatchProgressEvent = body.deserialize()?;
@@ -145,7 +149,7 @@ async fn failed_batch_reports_usage_without_delivering_unverified_rows() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
-        serve_response(&listener, r#"["打开"]"#);
+        serve_response(&listener, r#"[{"id":1,"translation":"打开"}]"#);
         serve_response(&listener, "[]");
     });
     let (channel, rx) = collect_progress();

@@ -1,8 +1,8 @@
 //! On-demand suggestions for a single editor draft.
 
 use super::model_config::AIConfig;
-use super::placeholder_validator::validate_assist_placeholders;
 use super::provider_client::{ChatRequest, ProviderClient};
+use super::structural_validator::validate_structure;
 use super::translation_memory::canonical_target_language;
 use crate::error::AppError;
 use regex::Regex;
@@ -74,11 +74,6 @@ pub struct EntryAssistRequest {
     pub qa_issues: Option<Vec<String>>,
 }
 
-static MARKUP: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|</?[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>"#,
-    )
-});
 static MARKDOWN_FENCE: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?m)^[ \t]*```[ \t]*[A-Za-z0-9_+.-]*[ \t]*\r?$"));
 
@@ -159,32 +154,14 @@ fn validate_suggestion(
     if text.trim().is_empty() {
         return Err(AppError::translation("AI 未返回建议译文", false));
     }
-    if let Err(error) = validate_protected_text(source, text)
+    if let Err(error) = validate_structure(source, text)
         && alternate
             .filter(|form| !form.trim().is_empty())
-            .is_none_or(|form| validate_protected_text(form, text).is_err())
+            .is_none_or(|form| validate_structure(form, text).is_err())
     {
         return Err(error);
     }
     Ok(text.to_string())
-}
-
-fn validate_protected_text(source: &str, text: &str) -> Result<(), AppError> {
-    validate_assist_placeholders(source, text)?;
-    let markup = MARKUP
-        .as_ref()
-        .map_err(|error| AppError::config(format!("无法初始化标签校验规则: {error}")))?;
-    if !markup
-        .find_iter(source)
-        .map(|tag| tag.as_str())
-        .eq(markup.find_iter(text).map(|tag| tag.as_str()))
-    {
-        return Err(AppError::translation(
-            "建议译文改变了原文的标签或属性",
-            false,
-        ));
-    }
-    Ok(())
 }
 
 fn normalize_suggestion<'a>(

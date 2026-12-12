@@ -4,6 +4,7 @@ import {
   countEntryQaIssues,
 } from '../../utils/qaChecker';
 import type { POEntry } from '../../types/tauri';
+import structureExamples from '../fixtures/translationStructure.json';
 
 it('reuses QA across 5,000 entries and only rechecks a changed entry', () => {
   let checks = 0;
@@ -68,17 +69,19 @@ describe('checkTranslationQa', () => {
     ['Save changes?', '保存更改？'],
     ['%1$s has %2$d files for {name} ({{id}})', '给 {{id}} 的 {name}：%2$d 个文件，来自 %1$s'],
     ['{0} %s %04d %.2f %(name)s %2$*3$d', '已处理 {0} %s %04d %.2f %(name)s %2$*3$d'],
-    ['50%off, 100% complete, write %%s', '五折，全部完成，写出百分号'],
+    ['50%off, 100% complete, write %%s', '五折，全部完成，写出 %%s'],
     ['Use {{{malformed}}} and {plain text}', '使用普通花括号'],
-    ['<b>Hello</b><br>', '<b>你好</b><br/>'],
-    ['<b>Bold</b> and <i>italic</i>', '<i>斜体</i>和<b>粗体</b>'],
-    ['<li>One<li>Two', '<li>一<li>二'],
-    ['<a title="x > y"><ns:item id="x"/>Open</a>', '<a><ns:item id="y" />打开</a>'],
-    ['<!-- <b> --> <![CDATA[<a>]]> 2 < 3', '二小于三'],
+    ['<b>Hello</b><br>', '<b>你好</b><br>'],
+    ['<a title="x > y"><ns:item id="x"/>Open</a>', '<a title="x > y"><ns:item id="x"/>打开</a>'],
+    ['<!-- <b> --> <![CDATA[<a>]]> 2 < 3', '<!-- <b> --> <![CDATA[<a>]]> 二小于三'],
     ['Visit <https://example.test>', '访问 https://example.test'],
     ['\r\nHello\r\nWorld\r\n', '\n你好\n世界\n'],
   ])('accepts equivalent formatting in %j', (source, target) => {
     expect(checkTranslationQa(source, target)).toEqual([]);
+  });
+
+  it.each(structureExamples)('matches memory validation for %j', (source, target, type) => {
+    expect(checkTranslationQa(source, target)[0]?.type ?? 'ok').toBe(type);
   });
 
   it('skips untranslated text even if the source has several formatting rules', () => {
@@ -111,6 +114,17 @@ describe('checkTranslationQa', () => {
       extra: [],
       outOfOrder: { source: '%d', target: '%s' },
     });
+  });
+
+  it('accepts explicit printf reordering only when each argument keeps its use', () => {
+    expect(checkTranslationQa('%s %d', '%2$d %1$s')).toEqual([]);
+    expect(checkTranslationQa('%*.*f %s', '%4$s %3$*1$.*2$f')).toEqual([]);
+    for (const target of ['%1$d %2$s', '%2$d %s', '%0$s %2$d']) {
+      expect(checkTranslationQa('%s %d', target)[0]?.type).toBe('placeholder');
+    }
+    expect(checkTranslationQa('%*.*f', '%3$*2$.*1$f')[0]?.type).toBe('placeholder');
+    expect(checkTranslationQa('Temperature: % 8.2f', '温度')[0]?.type).toBe('placeholder');
+    expect(checkTranslationQa('%.f', '整数')[0]?.type).toBe('placeholder');
   });
 
   it.each([

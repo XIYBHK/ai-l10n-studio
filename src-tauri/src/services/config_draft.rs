@@ -2,9 +2,11 @@
 use super::model_config::{
     AIConfig, ModelProviderProfile, ModelSelection, validate_model_configuration,
 };
+use super::translation_memory::lock_file_writer;
 use crate::{error::AppError, utils::paths};
-use parking_lot::{RwLock, RwLockReadGuard};
+use parking_lot::{MappedRwLockReadGuard, RwLock, RwLockReadGuard};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -94,11 +96,39 @@ struct ConfigSecrets {
     provider_keys: BTreeMap<String, String>,
 }
 
+#[derive(Default, PartialEq)]
+struct DiskPair {
+    public: Option<[u8; 32]>,
+    secrets: Option<[u8; 32]>,
+}
+
+fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, AppError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+impl DiskPair {
+    fn from_bytes(public: Option<&[u8]>, secrets: Option<&[u8]>) -> Self {
+        Self {
+            public: public.map(|bytes| Sha256::digest(bytes).into()),
+            secrets: secrets.map(|bytes| Sha256::digest(bytes).into()),
+        }
+    }
+}
+
+struct LoadedConfig {
+    config: Box<AppConfig>,
+    disk: DiskPair,
+}
+
 #[derive(Clone)]
 pub struct ConfigDraft {
     config_path: Arc<PathBuf>,
     secrets_path: Arc<PathBuf>,
-    state: Arc<RwLock<Box<AppConfig>>>,
+    state: Arc<RwLock<LoadedConfig>>,
     load_error: Option<String>,
 }
 
@@ -136,15 +166,20 @@ impl ConfigDraft {
         Self {
             config_path: Arc::new(path),
             secrets_path: Arc::new(secrets_path),
-            state: Arc::new(RwLock::new(Box::new(config))),
+            state: Arc::new(RwLock::new(LoadedConfig {
+                config: Box::new(config),
+                disk: DiskPair::default(),
+            })),
             load_error,
         }
     }
 
     pub fn new(path: Option<PathBuf>) -> Result<Self, AppError> {
         let path = path.unwrap_or_else(Self::default_path);
-        let config: AppConfig = if path.exists() {
-            serde_json::from_str(&fs::read_to_string(&path)?)
+        let _reader = lock_file_writer(&path)?;
+        let public = read_optional(&path)?;
+        let config: AppConfig = if let Some(bytes) = public.as_deref() {
+            serde_json::from_slice(bytes)
                 .map_err(|error| AppError::config(format!("配置文件无法解析: {error}")))?
         } else {
             AppConfig::default()
@@ -153,11 +188,11 @@ impl ConfigDraft {
         // Public fields are validated here. Resolving or saving uses the hydrated key.
         validate_model_configuration(&config.model_providers, config.default_model.as_ref())?;
         let manager = Self::from_config(path, config, None);
-        if manager.secrets_path.exists() {
-            let secrets: ConfigSecrets =
-                serde_json::from_str(&fs::read_to_string(&*manager.secrets_path)?)
-                    .map_err(|error| AppError::config(format!("凭据文件无法解析: {error}")))?;
-            for provider in &mut manager.state.write().model_providers {
+        let credentials = read_optional(&manager.secrets_path)?;
+        if let Some(bytes) = credentials.as_deref() {
+            let secrets: ConfigSecrets = serde_json::from_slice(bytes)
+                .map_err(|error| AppError::config(format!("凭据文件无法解析: {error}")))?;
+            for provider in &mut manager.state.write().config.model_providers {
                 provider.api_key = secrets
                     .provider_keys
                     .get(&provider.id)
@@ -165,11 +200,20 @@ impl ConfigDraft {
                     .unwrap_or_default();
             }
         }
+        manager.state.write().disk =
+            DiskPair::from_bytes(public.as_deref(), credentials.as_deref());
         Ok(manager)
     }
 
-    pub fn data(&self) -> RwLockReadGuard<'_, Box<AppConfig>> {
-        self.state.read()
+    fn disk_pair(&self) -> Result<DiskPair, AppError> {
+        Ok(DiskPair::from_bytes(
+            read_optional(&self.config_path)?.as_deref(),
+            read_optional(&self.secrets_path)?.as_deref(),
+        ))
+    }
+
+    pub fn data(&self) -> MappedRwLockReadGuard<'_, Box<AppConfig>> {
+        RwLockReadGuard::map(self.state.read(), |state| &state.config)
     }
 
     pub fn ensure_loaded(&self) -> Result<(), AppError> {
@@ -187,19 +231,21 @@ impl ConfigDraft {
         update: impl FnOnce(&mut AppConfig) -> Result<(), AppError>,
     ) -> Result<(), AppError> {
         let mut state = self.state.write();
-        let mut next = state.clone();
+        self.ensure_loaded()?;
+        let mut next = state.config.clone();
         update(&mut next)?;
-        self.commit(&mut next, &state)?;
-        *state = next;
+        let _writer = lock_file_writer(&self.config_path)?;
+        if self.disk_pair()? != state.disk {
+            return Err(AppError::config(
+                "配置或凭据已被其他实例修改，请重启应用后重试",
+            ));
+        }
+        let disk = self.commit(&mut next, &state.config)?;
+        *state = LoadedConfig { config: next, disk };
         Ok(())
     }
 
-    fn commit(&self, config: &mut AppConfig, previous: &AppConfig) -> Result<(), AppError> {
-        if let Some(error) = &self.load_error {
-            return Err(AppError::config(format!(
-                "原配置加载失败，未覆盖文件: {error}"
-            )));
-        }
+    fn commit(&self, config: &mut AppConfig, previous: &AppConfig) -> Result<DiskPair, AppError> {
         if let Err(error) =
             validate_model_configuration(&config.model_providers, config.default_model.as_ref())
         {
@@ -233,7 +279,10 @@ impl ConfigDraft {
             }
             validate_model_configuration(&checked, config.default_model.as_ref())?;
         }
-        config.config_version = previous.config_version + 1;
+        config.config_version = previous
+            .config_version
+            .checked_add(1)
+            .ok_or_else(|| AppError::config("配置版本号已达上限"))?;
         config.last_modified = Some(chrono::Utc::now().to_rfc3339());
         self.sanitize_migration_backups()?;
         let secrets = ConfigSecrets {
@@ -248,8 +297,10 @@ impl ConfigDraft {
         } else {
             None
         };
-        write_atomic(&self.secrets_path, &serde_json::to_vec_pretty(&secrets)?)?;
-        if let Err(error) = write_atomic(&self.config_path, &serde_json::to_vec_pretty(config)?) {
+        let secrets = serde_json::to_vec_pretty(&secrets)?;
+        let public = serde_json::to_vec_pretty(config)?;
+        write_atomic(&self.secrets_path, &secrets)?;
+        if let Err(error) = write_atomic(&self.config_path, &public) {
             if let Some(bytes) = old_secrets {
                 write_atomic(&self.secrets_path, &bytes)?;
             } else if self.secrets_path.is_file() {
@@ -257,7 +308,7 @@ impl ConfigDraft {
             }
             return Err(error);
         }
-        Ok(())
+        Ok(DiskPair::from_bytes(Some(&public), Some(&secrets)))
     }
 
     // Run before changing either active file. A cleanup failure leaves the live pair intact.
@@ -655,6 +706,69 @@ mod tests {
                 .api_key
                 .is_empty()
         );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn public_replace_failure_rolls_back_the_written_credentials() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let manager = ConfigDraft::new(Some(path.clone())).unwrap();
+        manager
+            .transaction(|config| {
+                config.model_providers = vec![provider("local", "original")];
+                Ok(())
+            })
+            .unwrap();
+        let public = fs::read(&path).unwrap();
+        let secrets = fs::read(&*manager.secrets_path).unwrap();
+        // FILE_SHARE_READ allows the baseline check but denies replacement of config.json.
+        let reader = fs::File::options()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        let change = |config: &mut AppConfig| {
+            config.model_providers[0].api_key = "changed".into();
+            Ok(())
+        };
+        let error = manager.transaction(change).unwrap_err();
+        assert!(error.to_string().contains("保存配置失败"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), public);
+        assert_eq!(fs::read(&*manager.secrets_path).unwrap(), secrets);
+        assert_eq!(manager.data().model_providers[0].api_key, "original");
+        drop(reader);
+        manager.transaction(change).unwrap();
+    }
+
+    #[test]
+    fn stale_instances_cannot_overwrite_settings_or_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let open = || ConfigDraft::new(Some(path.clone())).unwrap();
+        let first = open();
+        let stale = open();
+        first
+            .transaction(|config| {
+                config.batch_size = 23;
+                config.model_providers = vec![provider("local", "original")];
+                Ok(())
+            })
+            .unwrap();
+        assert!(
+            stale
+                .transaction(|config| {
+                    config.timeout_seconds = 52;
+                    Ok(())
+                })
+                .is_err()
+        );
+        assert_eq!(open().data().batch_size, 23);
+        let secrets = dir.path().join("config.secrets.json");
+        fs::write(&secrets, r#"{"provider_keys":{"local":"external"}}"#).unwrap();
+        assert!(first.transaction(|_| Ok(())).is_err());
+        assert_eq!(open().data().model_providers[0].api_key, "external");
     }
 
     #[test]

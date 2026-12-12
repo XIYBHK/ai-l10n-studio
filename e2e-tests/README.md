@@ -6,19 +6,19 @@
 
 套件在系统临时目录中启动便携副本，配置和 WebView2 用户目录都在副本内。测试模型请求只发送到 `127.0.0.1` 上的 Stub。文件选择器由测试提供临时路径，应用通过真实 IPC 和 Rust 导入、翻译、保存，套件随后读取磁盘文件核对内容。结束时回收副本、WebView2 进程、Stub 与临时文件。
 
-覆盖 PO 的 QA 告警、术语纠偏、AI 建议、Spotlight 和回写，JSON 的部分翻译和键顺序，以及 CSV 的 BOM、扩展列和多行单元格。桌面回归还验证生产 CSP、设置、词库、主题同步、快捷键写盘、开发工具与原生关闭，包括取消、放弃和保存失败重试。
+覆盖 外部修改冲突、复数补齐与审核、CSV 译文语言确认、PO 的 QA 告警、术语纠偏、AI 建议、Spotlight 和回写，JSON 的部分翻译和键顺序，以及 CSV 的 BOM、扩展列和多行单元格。桌面回归还验证生产 CSP、设置、词库、主题同步、快捷键写盘、开发工具与原生关闭，包括取消、放弃和保存失败重试。
 
 GitHub 托管 Windows runner 若以管理员身份启动，WebView2 会忽略进程环境的浏览器参数。测试启动器只在该 runner 上为测试程序临时注册回环调试端口和隔离配置目录，退出时移除对应策略值。本地运行使用进程环境。
 
 ## 发版总验收与视觉基线
 
-在 Windows 上准备当前源码的 release exe 和 Playwright 后，运行：
+在 Windows 上准备构建工具链和 Playwright 后，运行：
 
 ```powershell
 npm run verify:all
 ```
 
-命令顺序执行 TypeScript、Prettier、Vitest、Rust 测试/格式/Clippy、真机工作流和真机视觉门禁，全程使用本机服务。真机视觉门禁也可单独运行 `npm run test:e2e:visual`。它固定每帧为 1440×900 CSS 像素，验证页面溢出、浮层裁切、建议卡双栏对齐与控件可见性，再比对四张 PNG。暗色格式图上半部为 JSON、下半部为 CSV。差异像素定义为任一通道偏差超过 12，比例超过 0.1% 或尺寸不匹配即失败。
+命令顺序执行 TypeScript、Prettier、Vitest、Rust 测试/格式/Clippy、重新构建 release exe、真机工作流和真机视觉门禁，全程使用本机服务。真机视觉门禁也可单独运行 `npm run test:e2e:visual`。它固定每帧为 1440×900 CSS 像素，验证页面溢出、浮层裁切、建议卡双栏对齐与控件可见性，再比对四张 PNG。暗色格式图上半部为 JSON、下半部为 CSV。差异像素定义为任一通道偏差超过 12，比例超过 0.1% 或尺寸不匹配即失败。
 
 Windows CI 以 `E2E_VISUAL_GEOMETRY_ONLY=1` 运行相同的四个场景及几何断言并上传截图。该开关只跳过像素比对，不能与基线重录或 `verify:all` 一起使用。
 
@@ -61,6 +61,8 @@ npm run test:e2e:close
 ```
 
 `window-close.e2e.cjs` 通过 Win32 `SC_CLOSE` 检查无修改退出、重复关闭与取消/放弃、只读 PO 保存失败后重试，以及开发工具单独关闭和随主窗口退出。helper 只控制带所有权标记、完整 exe 路径和 PID 匹配的隔离副本；每个场景在 runner 强制清理前验证进程自行结束。它不替代人工鼠标命中测试，也不调用真实供应商。证据见 [WindowCloseAudit.md](../docs/WindowCloseAudit.md)。
+
+`desktop-close.cjs` 还会对照 WebView2 的按钮位置检查 Win32 `HTMAXBUTTON` 区域，验证最大化与还原，并点击一体化标题栏的关闭按钮检查未保存保护。`desktop-shell.cjs` 在设置弹窗打开时检查拖动区域与关闭按钮可用。系统悬停菜单的实际绘制仍需在支持贴靠的 Windows 11 环境中观察。
 
 已有最新 release 可直接运行，不重复构建，也不调用 MidScene 或 AI 服务：
 

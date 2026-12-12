@@ -37,6 +37,31 @@ it('keeps Save As available with Shift+click without a file dropdown', async () 
   expect(save).toHaveBeenCalledOnce();
 });
 
+it('keeps secondary commands in the keyboard-accessible More menu', async () => {
+  await i18n.changeLanguage('zh-CN');
+  const user = userEvent.setup();
+  const settings = vi.fn();
+  renderWithProviders(
+    <MenuBar
+      onOpenFile={vi.fn()}
+      onSaveFile={vi.fn()}
+      onSaveAsFile={vi.fn()}
+      onTranslateAll={vi.fn()}
+      onSettings={settings}
+      onDevTools={vi.fn()}
+      isTranslating={false}
+      hasEntries={false}
+      onTargetLanguageChange={vi.fn()}
+    />
+  );
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  screen.getByRole('button', { name: '更多操作' }).focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('menuitem', { name: /开发者工具/ })).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: /设置/ }));
+  expect(settings).toHaveBeenCalledOnce();
+});
+
 it('disables translation and save while a file is opening', async () => {
   await i18n.changeLanguage('zh-CN');
   renderWithProviders(

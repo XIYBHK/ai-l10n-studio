@@ -1,6 +1,7 @@
 use crate::error::AppError;
 use crate::services::translation_memory::{
-    LIBRARY_FILE_LOCK, atomic_write_library, canonical_target_language, memory_key,
+    LIBRARY_FILE_LOCK, atomic_write_library, canonical_target_language, lock_file_writer,
+    memory_key,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -230,10 +231,11 @@ impl TermLibrary {
     ) -> Result<(Self, R), AppError> {
         let _guard = LIBRARY_FILE_LOCK.write();
         let path = path.as_ref();
+        let _writer = lock_file_writer(path)?;
         let mut library = Self::load_unlocked(path)?;
         if expected_revision.is_some_and(|revision| revision != library.revision) {
             return Err(AppError::validation(
-                "术语库已被其他操作修改，请重新生成风格总结",
+                "术语库已被其他操作修改，请重新加载后再提交",
             ));
         }
         let revision = library

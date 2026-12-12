@@ -357,12 +357,12 @@ mod protocol_tests {
             let (suffix, response) = if provider.api == ModelApi::AnthropicMessages {
                 (
                     "/messages",
-                    r#"{"content":[{"type":"thinking","thinking":"private reasoning"},{"type":"text","text":"[\"完成\"]"}]}"#,
+                    r#"{"content":[{"type":"thinking","thinking":"private reasoning"},{"type":"text","text":"[{\"id\":1,\"translation\":\"完成\"}]"}]}"#,
                 )
             } else {
                 (
                     "/chat/completions",
-                    r#"{"choices":[{"message":{"content":"[\"完成\"]"}}]}"#,
+                    r#"{"choices":[{"message":{"content":"[{\"id\":1,\"translation\":\"完成\"}]"}}]}"#,
                 )
             };
             let (origin, server) = mock(response);
@@ -401,17 +401,17 @@ mod protocol_tests {
             (
                 ModelApi::OpenaiCompletions,
                 "/chat/completions",
-                r#"{"choices":[{"message":{"content":"[\"完成\"]"}}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}"#,
+                r#"{"choices":[{"message":{"content":"[{\"id\":1,\"translation\":\"完成\"}]"}}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}"#,
             ),
             (
                 ModelApi::OpenaiResponses,
                 "/responses",
-                r#"{"output":[{"type":"message","content":[{"type":"output_text","text":"[\"响应\"]"}]}],"usage":{"input_tokens":4,"output_tokens":5}}"#,
+                r#"{"output":[{"type":"message","content":[{"type":"output_text","text":"[{\"id\":1,\"translation\":\"响应\"}]"}]}],"usage":{"input_tokens":4,"output_tokens":5}}"#,
             ),
             (
                 ModelApi::AnthropicMessages,
                 "/messages",
-                r#"{"content":[{"type":"text","text":"[\"消息\"]"}],"usage":{"input_tokens":6,"output_tokens":7}}"#,
+                r#"{"content":[{"type":"text","text":"[{\"id\":1,\"translation\":\"消息\"}]"}],"usage":{"input_tokens":6,"output_tokens":7}}"#,
             ),
         ];
         for (api, path, response) in cases {

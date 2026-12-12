@@ -81,6 +81,7 @@ describe('Real configured API activity and model discovery', () => {
 
   it('enriches an existing Flash model using the real models endpoint', async () => {
     await browser.setWindowSize(1440, 960);
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-settings-button"]').click();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     const edit = await browser.$('.ant-card-extra button:not([aria-label])');
@@ -171,8 +172,10 @@ describe('Real configured API activity and model discovery', () => {
     await browser.$('.ant-segmented-item [aria-label="未翻译: 0"]').click();
     await browser.$('div=暂无未翻译条目').waitForDisplayed();
     for (const theme of ['dark', 'light']) {
-      if ((await browser.execute(() => document.documentElement.dataset.theme)) !== theme)
+      if ((await browser.execute(() => document.documentElement.dataset.theme)) !== theme) {
+        await browser.$('[data-testid="menu-more"]').click();
         await browser.$('[data-testid="menu-theme-toggle"]').click();
+      }
       await browser.waitUntil(() =>
         browser.execute((value) => document.documentElement.dataset.theme === value, theme)
       );

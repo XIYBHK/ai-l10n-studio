@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const { withDesktopWorkflow, installVaultTerm } = require('../scripts/desktop-workflow.cjs');
 const { clearFailureEvidence, recordFailureEvidence } = require('../scripts/desktop-layout.cjs');
@@ -17,7 +18,8 @@ const {
 async function runPo(ui, stub) {
   const sourcePath = await ui.open('workflow.po');
   await ui.batch.click();
-  await ui.expectTarget('编辑后请保存。');
+  const intact = '编辑后请<strong>保存</strong>。';
+  await ui.expectTarget(intact);
   await ui.page.getByRole('button', { name: '批量翻译', exact: true }).waitFor();
   assert.deepEqual(stub.requests[0], {
     kind: 'batch',
@@ -29,7 +31,11 @@ async function runPo(ui, stub) {
     ],
   });
   await ui.select('Use <strong>Save</strong> after editing.');
-  await ui.expectTarget('编辑后请保存。');
+  await ui.expectTarget(intact);
+  await ui.target.fill('编辑后请保存。');
+  // The row reflects committed text. A failed TM check must still allow a draft export.
+  const draft = await ui.save('qa-draft.po', true);
+  assert.ok(fs.readFileSync(draft, 'utf8').includes('msgstr "编辑后请保存。"'));
   await ui.editor
     .getByRole('list', { name: '译文质量检查' })
     .getByText('标签不一致', { exact: false })
@@ -37,9 +43,12 @@ async function runPo(ui, stub) {
   const qaRow = ui.rows.filter({ hasText: 'Use <strong>Save</strong> after editing.' });
   assert.equal(await qaRow.getAttribute('aria-description'), '1 个译文质量问题');
   await qaRow.locator('.anticon-exclamation-circle').waitFor();
+  await ui.target.fill(intact);
+  await ui.save('qa-fixed.po', true);
+  await qaRow.locator('.anticon-exclamation-circle').waitFor({ state: 'hidden' });
 
   await installVaultTerm(ui);
-  await ui.select('Open vault');
+  await ui.spotlight('Open vault');
   await ui.expectTarget('打开保险箱');
   await ui.editor.getByRole('button', { name: '查看术语「Open vault」' }).click();
   const term = ui.page.getByRole('dialog', { name: '术语建议' });
@@ -77,7 +86,7 @@ async function runPo(ui, stub) {
   assert.match(entry('qa'), /#\. Toolbar action\n#: src\/toolbar.ts:8/);
   assert.match(
     entry('qa'),
-    /msgid "Use <strong>Save<\/strong> after editing\."\nmsgstr "编辑后请保存。"/
+    /msgid "Use <strong>Save<\/strong> after editing\."\nmsgstr "编辑后请<strong>保存<\/strong>。"/
   );
   assert.match(entry('vault'), /msgid "Open vault"\nmsgstr "开启保险库"/);
   assert.match(entry('polish'), /msgid "Keep workspace tidy\."\nmsgstr "请保持工作区整洁。"/);
@@ -117,6 +126,74 @@ async function runCsv(ui, stub) {
   assert.equal(actual.toString('utf8'), csvExpected);
   assert.equal(fs.readFileSync(sourcePath, 'utf8'), csv);
 }
+
+test(
+  'protects translated CSV language, plural review and externally changed PO files',
+  { timeout: 90000 },
+  async () => {
+    await withDesktopWorkflow(async (ui, _stub, runtime) => {
+      const { page } = ui;
+      const directory = runtime.fixture.directory;
+      const memory = () =>
+        page.evaluate(
+          async () => (await window.__TAURI_INTERNALS__.invoke('get_translation_memory')).memory
+        );
+      fs.writeFileSync(
+        path.join(directory, 'french.csv'),
+        'key,source,target\r\nfile,File,Fichier\r\n'
+      );
+      await Promise.all([
+        ui.open('french.csv'),
+        (async () => {
+          const modal = page.getByRole('dialog').filter({ hasText: '现有 CSV 译文使用哪种语言' });
+          const keep = modal.getByRole('button', { name: '保留译文并打开' });
+          await keep.waitFor();
+          assert.equal(await keep.isDisabled(), true);
+          await modal.getByRole('combobox').click();
+          await page
+            .locator('.ant-select-item-option')
+            .filter({ hasText: 'French' })
+            .first()
+            .click();
+          await keep.click();
+        })(),
+      ]);
+      await ui.expectTarget('Fichier');
+      await ui.target.fill('Le fichier');
+      await ui.save('edited.csv');
+      const saved = await memory();
+      assert.equal(saved['["File","file","fr"]'], 'Le fichier');
+      assert.notEqual(saved['["File","file","zh-Hans"]'], 'Le fichier');
+
+      const partial =
+        'msgid ""\nmsgstr ""\n"Language: ar\\n"\n"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\\n"\n\n#, fuzzy\nmsgid "File"\nmsgid_plural "Files"\nmsgstr[0] "one"\nmsgstr[1] "unreviewed many"\n';
+      fs.writeFileSync(path.join(directory, 'partial.po'), partial);
+      await ui.open('partial.po');
+      await ui.expectTarget('one');
+      await ui.editor.locator('.ant-select').first().click();
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').nth(5).click();
+      await ui.expectTarget('');
+      await ui.target.fill('sixth');
+      const output = await ui.save('filled.po', true);
+      const content = fs.readFileSync(output, 'utf8');
+      assert.match(content, /#, fuzzy/);
+      assert.match(content, /msgstr\[2\] ""\nmsgstr\[3\] ""\nmsgstr\[4\] ""\nmsgstr\[5\] "sixth"/);
+      assert.ok(!Object.values(await memory()).includes('unreviewed many'));
+      await ui.target.fill('local change');
+      fs.appendFileSync(output, '\nmsgid "External"\nmsgstr "external change"\n');
+      await page.getByTestId('menu-save-button').click();
+      await page
+        .getByText(/磁盘文件已被修改或删除/)
+        .first()
+        .waitFor();
+      assert.ok(fs.readFileSync(output, 'utf8').includes('external change'));
+      await ui.expectTarget('local change');
+      assert.ok(
+        fs.readFileSync(await ui.save('recovered.po', true), 'utf8').includes('local change')
+      );
+    });
+  }
+);
 
 test('isolated Windows Tauri desktop workflows', { timeout: 180_000 }, async (suite) => {
   const scenarios = [

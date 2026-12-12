@@ -74,6 +74,19 @@ fn input(text: &str, context: Option<&str>) -> TranslationInput {
     }
 }
 
+fn batch_reply(translations: &[&str]) -> String {
+    serde_json::to_string(
+        &translations
+            .iter()
+            .enumerate()
+            .map(|(index, translation)| {
+                serde_json::json!({"id": index + 1, "translation": translation})
+            })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap()
+}
+
 #[test]
 fn language_and_context_isolation() {
     let mut tm = TranslationMemory::new();
@@ -130,19 +143,32 @@ fn tm_round_trip_and_clear_preserve_empty_state() {
 
 #[test]
 fn structured_response_preserves_newlines_numbers_and_whitespace() {
-    let parsed = parse_translations(r#"["  1. 开始\n下一行  ","{0} %% | \\"]"#, 2).unwrap();
+    let expected = ["  1. 开始\n下一行  ", "{0} %% | \\"];
+    let response = serde_json::json!([
+        {"id":1,"translation":expected[0]},
+        {"id":2,"translation":expected[1]},
+    ])
+    .to_string();
+    let parsed = parse_translations(&response, 2).unwrap();
     assert_eq!(parsed[0], "  1. 开始\n下一行  ");
     assert_eq!(parsed[1], "{0} %% | \\");
-    assert!(parse_translations(r#"["one"]"#, 2).is_err());
+    assert!(
+        parse_translations(r#"["one"]"#, 2)
+            .unwrap_err()
+            .to_string()
+            .contains("ID")
+    );
     assert!(parse_translations(r#"["one", 2]"#, 2).is_err());
     assert!(parse_translations(r#"[""]"#, 1).is_err());
     assert!(parse_translations("1. translated", 1).is_err());
+    let one = serde_json::json!([{"id":1,"translation":"yes"}]).to_string();
+    let fence = String::from(char::from(96)).repeat(3);
     assert_eq!(
-        parse_translations("```json\n[\"yes\"]\n```", 1).unwrap(),
+        parse_translations(&format!("{}json\n{}\n{}", fence, one, fence), 1).unwrap(),
         ["yes"]
     );
     assert_eq!(
-        parse_translations("```json\r\n[\"yes\"]\r\n```", 1).unwrap(),
+        parse_translations(&format!("{}json\r\n{}\r\n{}", fence, one, fence), 1).unwrap(),
         ["yes"]
     );
     assert_eq!(preview("你好𠮷世界", 3), "你好𠮷…");
@@ -276,7 +302,8 @@ async fn csv_batch_request_counts_and_term_scaling() {
         let address = listener.local_addr().unwrap();
         let server = std::thread::spawn(move || {
             let size = if identical { 1 } else { 10 };
-            let response = serde_json::to_string(&vec!["打开"; size]).unwrap();
+            let translations = vec!["打开"; size];
+            let response = batch_reply(&translations);
             let mut requests = 0;
             for stream in listener.incoming() {
                 let stream = stream.unwrap();
@@ -333,7 +360,7 @@ async fn cross_batch_reuse_keeps_complete_context_and_plural_identity() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
         for (i, context) in contexts.iter().enumerate() {
-            let reply = serde_json::json!([format!("译文{i}")]).to_string();
+            let reply = batch_reply(&[&format!("译文{i}")]);
             let request = serve_response(&listener, &reply);
             let prompt = request["messages"][1]["content"].as_str().unwrap();
             let payload: serde_json::Value =
@@ -371,8 +398,9 @@ async fn mixed_batches_keep_tm_hits_distinct_from_verified_ai_reuse() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
-        for (source, response) in [("Open", r#"["打开"]"#), ("Close", r#"["关闭"]"#)] {
-            let request = serve_response(&listener, response);
+        for (source, translation) in [("Open", "打开"), ("Close", "关闭")] {
+            let response = batch_reply(&[translation]);
+            let request = serve_response(&listener, &response);
             let prompt = request["messages"][1]["content"].as_str().unwrap();
             let payload: serde_json::Value =
                 serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
@@ -424,14 +452,18 @@ async fn retries_whole_invalid_response_and_reuses_only_verified_translations() 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
-        for response in [
-            "",
-            "not a JSON array",
-            r#"["打开 %s","保存 {other}"]"#,
-            r#"["错误 %s","保存 {n}"]"#,
-            r#"["打开 %s","保存 {n}"]"#,
-        ] {
-            let request = serve_response(&listener, response);
+        let responses = [
+            batch_reply(&["打开 %s", "保存 {other}"]),
+            batch_reply(&["打开 %s", "<b>保存 {n}</b>"]),
+            batch_reply(&["错误 %s", "保存 {n}"]),
+            batch_reply(&["打开 %s", "保存 {n}"]),
+        ];
+        for response in ["", "not a JSON array"]
+            .into_iter()
+            .map(str::to_string)
+            .chain(responses)
+        {
+            let request = serve_response(&listener, &response);
             let prompt = request["messages"][1]["content"].as_str().unwrap();
             let payload: serde_json::Value =
                 serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
@@ -451,7 +483,7 @@ async fn retries_whole_invalid_response_and_reuses_only_verified_translations() 
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
     translator.set_test_term_library(library);
     let inputs = [input("Open %s", None), input("Save {n}", None)];
-    for (i, error) in ["AI响应为空", "JSON字符串数组", "{other}", "术语规则"]
+    for (i, error) in ["AI响应为空", "ID", "{other}", "标签", "术语规则"]
         .iter()
         .enumerate()
     {
@@ -483,12 +515,12 @@ async fn retries_whole_invalid_response_and_reuses_only_verified_translations() 
         ],
         ["打开 %s", "保存 {n}"]
     );
-    assert_eq!(translator.get_token_stats().total_tokens, 30);
+    assert_eq!(translator.get_token_stats().total_tokens, 36);
 }
 
 #[tokio::test]
 async fn batch_rejects_a_translation_with_a_changed_placeholder() {
-    let (url, server) = serve_once(r#"["打开 %s", "已保存 {other}"]"#);
+    let (url, server) = serve_once(&batch_reply(&["打开 %s", "已保存 {other}"]));
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
     let error = translator
         .translate_inputs(&[input("Open %s", None), input("Saved {name}", None)])
@@ -506,6 +538,160 @@ async fn batch_rejects_a_translation_with_a_changed_placeholder() {
 }
 
 #[tokio::test]
+async fn batch_response_ids_restore_out_of_order_translations_and_reuse_them() {
+    let inputs = [
+        input("Open review panel", None),
+        input("Close review panel", None),
+    ];
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let request = serve_response(
+            &listener,
+            r#"[{"id":2,"translation":"关闭审阅面板"},{"id":1,"translation":"打开审阅面板"}]"#,
+        );
+        let prompt = request["messages"][1]["content"].as_str().unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+        let entries = payload["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["id"], 1);
+        assert_eq!(entries[1]["id"], 2);
+    });
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    let translated = translator.translate_inputs(&inputs).await.unwrap();
+    server.join().unwrap();
+    assert_eq!(translated[0].translation, "打开审阅面板");
+    assert_eq!(translated[1].translation, "关闭审阅面板");
+    assert!(
+        translated
+            .iter()
+            .all(|item| item.source == TranslationSource::Ai)
+    );
+
+    let reused = translator.translate_inputs(&inputs).await.unwrap();
+    assert_eq!(reused[0].translation, "打开审阅面板");
+    assert_eq!(reused[1].translation, "关闭审阅面板");
+    assert!(
+        reused
+            .iter()
+            .all(|item| item.source == TranslationSource::Dedup)
+    );
+    assert_eq!(translator.get_token_stats().total_tokens, 6);
+}
+
+#[tokio::test]
+async fn malformed_batch_ids_do_not_poison_reuse_or_token_accounting() {
+    let malformed = [
+        r#"[{"id":1,"translation":"first"},{"id":1,"translation":"duplicate"}]"#,
+        r#"[{"id":1,"translation":"first"}]"#,
+        r#"[{"id":1,"translation":"first"},{"id":99,"translation":"unknown"}]"#,
+        r#"["first","second"]"#,
+        r#"[{"id":1,"translation":""},{"id":2,"translation":"second"}]"#,
+    ];
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for response in malformed {
+            let rejected_request = serve_response(&listener, response);
+            let rejected_prompt = rejected_request["messages"][1]["content"].as_str().unwrap();
+            let rejected_payload: serde_json::Value =
+                serde_json::from_str(rejected_prompt.lines().last().unwrap()).unwrap();
+            assert_eq!(rejected_payload["entries"].as_array().unwrap().len(), 2);
+
+            let valid_request = serve_response(&listener, &batch_reply(&["opened", "closed"]));
+            let valid_prompt = valid_request["messages"][1]["content"].as_str().unwrap();
+            let valid_payload: serde_json::Value =
+                serde_json::from_str(valid_prompt.lines().last().unwrap()).unwrap();
+            assert_eq!(valid_payload["entries"].as_array().unwrap().len(), 2);
+        }
+    });
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    for case in 0..malformed.len() {
+        let context = format!("case {case}");
+        let inputs = [
+            input("Open", Some(&context)),
+            input("Close", Some(&context)),
+        ];
+        assert!(translator.translate_inputs(&inputs).await.is_err());
+        assert_eq!(translator.batch_stats.ai_translated, 0);
+        let valid = translator.translate_inputs(&inputs).await.unwrap();
+        assert_eq!(valid[0].translation, "opened");
+        assert_eq!(valid[1].translation, "closed");
+        assert_eq!(valid[0].source, TranslationSource::Ai);
+        assert_eq!(valid[1].source, TranslationSource::Ai);
+        assert_eq!(translator.batch_stats.ai_translated, 2);
+        let reused = translator.translate_inputs(&inputs).await.unwrap();
+        assert_eq!(reused[0].translation, "opened");
+        assert_eq!(reused[1].translation, "closed");
+        assert!(
+            reused
+                .iter()
+                .all(|item| item.source == TranslationSource::Dedup)
+        );
+    }
+    server.join().unwrap();
+    assert_eq!(translator.get_token_stats().total_tokens, 60);
+}
+
+#[tokio::test]
+async fn batch_and_context_refinement_reject_structural_translation_errors() {
+    for (source, invalid, valid) in [
+        ("%lld", "丢失数值", "数值 %lld"),
+        ("%s %d", "%d %s", "%s 和 %d"),
+        ("<b>Open</b>", "打开", "<b>打开</b>"),
+        ("{0}", "打开", "打开 {0}"),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let invalid_reply = batch_reply(&[invalid]);
+        let valid_reply = batch_reply(&[valid]);
+        let server = std::thread::spawn(move || {
+            serve_response(&listener, &invalid_reply);
+            serve_response(&listener, &valid_reply);
+        });
+        let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+        assert!(
+            translator
+                .translate_inputs(&[input(source, None)])
+                .await
+                .is_err()
+        );
+        assert_eq!(translator.batch_stats.ai_translated, 0);
+        assert_eq!(translator.get_token_stats().total_tokens, 6);
+
+        let accepted = translator
+            .translate_inputs(&[input(source, None)])
+            .await
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(accepted[0].translation, valid);
+        assert_eq!(accepted[0].source, TranslationSource::Ai);
+        let reused = translator
+            .translate_inputs(&[input(source, None)])
+            .await
+            .unwrap();
+        assert_eq!(reused[0].translation, valid);
+        assert_eq!(reused[0].source, TranslationSource::Dedup);
+
+        let (url, server) = serve_once(invalid);
+        let mut refinement = AITranslator::for_test(url, Some("zh-CN"), None);
+        assert!(
+            refinement
+                .translate_with_context_prompt(
+                    input(source, Some("editor")),
+                    "Refine this translation".into(),
+                )
+                .await
+                .is_err(),
+            "{source}: {invalid}"
+        );
+        server.join().unwrap();
+        assert_eq!(refinement.get_token_stats().total_tokens, 6);
+    }
+}
+
+#[tokio::test]
 async fn caps_each_request_at_twenty_five_entries() {
     let cases: [&'static [usize]; 2] = [&[25], &[25, 1]];
     for expected_batches in cases {
@@ -515,7 +701,8 @@ async fn caps_each_request_at_twenty_five_entries() {
             expected_batches
                 .iter()
                 .map(|&size| {
-                    let response = serde_json::to_string(&vec!["翻译"; size]).unwrap();
+                    let translations = vec!["翻译"; size];
+                    let response = batch_reply(&translations);
                     let request = serve_response(&listener, &response);
                     let prompt = request["messages"][1]["content"].as_str().unwrap();
                     let payload: serde_json::Value =
@@ -558,7 +745,7 @@ async fn empty_response_preserves_reported_usage() {
 #[tokio::test]
 async fn library_phrase_rules_are_sent_in_real_request_without_other_language_or_context() {
     use crate::services::term_library::TermLibrary;
-    let (url, server) = serve_once(r#"["打开文件"]"#);
+    let (url, server) = serve_once(&batch_reply(&["打开文件"]));
     let mut library = TermLibrary::new();
     library
         .add_term(
@@ -618,7 +805,7 @@ async fn library_phrase_rules_are_sent_in_real_request_without_other_language_or
 #[tokio::test]
 async fn library_rejects_ai_output_that_ignores_an_explicit_phrase_rule() {
     use crate::services::term_library::TermLibrary;
-    let (url, server) = serve_once(r#"["错误译法"]"#);
+    let (url, server) = serve_once(&batch_reply(&["错误译法"]));
     let mut library = TermLibrary::new();
     library
         .add_term(
@@ -679,7 +866,7 @@ async fn library_contextual_refinement_sends_and_validates_scoped_rules() {
 #[tokio::test]
 async fn library_human_correction_is_the_first_persisted_translation_and_next_tm_hit() {
     use crate::services::translation_memory::ConfirmedTranslation;
-    let (url, server) = serve_once(r#"["错误"]"#);
+    let (url, server) = serve_once(&batch_reply(&["错误"]));
     let mut memory = TranslationMemory::new();
     memory.clear();
     let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(memory));
@@ -718,7 +905,7 @@ async fn library_human_correction_is_the_first_persisted_translation_and_next_tm
 #[tokio::test]
 async fn real_http_deduplicates_only_equal_context_and_reports_sources() {
     register_test_provider();
-    let (url, server) = serve_once(r#"["打开", "开放"]"#);
+    let (url, server) = serve_once(&batch_reply(&["打开", "开放"]));
     let mut tm = TranslationMemory::new();
     tm.clear();
     tm.add_translation("Save".into(), "保存".into(), None, "zh-CN");

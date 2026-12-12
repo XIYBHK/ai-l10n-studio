@@ -2,7 +2,7 @@
 
 use super::batch_progress_channel::TranslationInput;
 use super::model_config::ModelApi;
-use super::placeholder_validator::validate_placeholders;
+use super::structural_validator::validate_input_structure;
 use super::term_library::TermGuidance;
 use crate::error::AppError;
 use serde::Deserialize;
@@ -97,14 +97,12 @@ pub(super) fn validate_response_content(content: String) -> Result<String, AppEr
 
 pub(super) fn validate_batch_response<'a>(
     response: &str,
-    inputs: impl ExactSizeIterator<Item = (&'a TranslationInput, &'a TermGuidance)> + Clone,
+    inputs: impl ExactSizeIterator<Item = (&'a TranslationInput, &'a TermGuidance)>,
 ) -> Result<Vec<String>, AppError> {
     let translations = parse_translations(response, inputs.len())?;
-    for ((input, guidance), translation) in inputs.clone().zip(&translations) {
+    for ((input, guidance), translation) in inputs.zip(&translations) {
         validate_phrase_rules(input, translation, guidance)?;
-    }
-    for ((input, _), translation) in inputs.zip(&translations) {
-        validate_placeholders(&input.text, translation)?;
+        validate_input_structure(&input.text, input.context.as_deref(), translation)?;
     }
     Ok(translations)
 }
@@ -124,18 +122,36 @@ pub(crate) fn parse_translations(response: &str, expected: usize) -> Result<Vec<
     } else {
         response
     };
-    let translations: Vec<String> = serde_json::from_str(json)
-        .map_err(|error| AppError::parse(format!("AI响应必须为JSON字符串数组: {error}")))?;
-    if translations.len() != expected {
-        return Err(AppError::parse(format!(
-            "翻译数量不匹配: 请求 {expected} 条，返回 {} 条",
-            translations.len()
-        )));
+    // An untagged struct variant accepts JSON objects only. A plain serde struct
+    // would also accept a positional tuple such as [1, "text"].
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Reply {
+        Entry { id: usize, translation: String },
     }
-    if translations.iter().any(|text| text.trim().is_empty()) {
-        return Err(AppError::parse("AI响应包含空翻译"));
+    let replies: Vec<Reply> = serde_json::from_str(json)
+        .map_err(|_| AppError::parse("AI响应必须为含 id 和 translation 的对象数组（批内 ID）"))?;
+    let mut ordered = vec![None; expected];
+    for Reply::Entry { id, translation } in replies {
+        let slot = id
+            .checked_sub(1)
+            .and_then(|i| ordered.get_mut(i))
+            .ok_or_else(|| AppError::parse(format!("未知的批内 ID {id}")))?;
+        if slot.is_some() {
+            return Err(AppError::parse(format!("重复的批内 ID {id}")));
+        }
+        if translation.trim().is_empty() {
+            return Err(AppError::parse(format!("批内 ID {id} 的译文为空")));
+        }
+        *slot = Some(translation);
     }
-    Ok(translations)
+    ordered
+        .into_iter()
+        .enumerate()
+        .map(|(i, text)| {
+            text.ok_or_else(|| AppError::parse(format!("翻译数量不匹配：缺少批内 ID {}", i + 1)))
+        })
+        .collect()
 }
 
 pub(super) fn validate_phrase_rules(
@@ -157,4 +173,21 @@ pub(super) fn validate_phrase_rules(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_translations;
+
+    #[test]
+    fn reply_requires_an_object_with_one_integer_id() {
+        for invalid in [
+            r#"[[1,"a"]]"#,
+            r#"[{"id":1,"id":2,"translation":"a"}]"#,
+            r#"[{"id":1.5,"translation":"a"}]"#,
+            r#"[{"id":0,"translation":"a"}]"#,
+        ] {
+            assert!(parse_translations(invalid, 1).is_err());
+        }
+    }
 }

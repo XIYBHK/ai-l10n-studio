@@ -4,46 +4,37 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 static PLACEHOLDER_PATTERN: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"%%|%(?:[0-9]+\$|\([A-Za-z0-9_]+\))?[-+#0']*[0-9]*(?:\.[0-9]+)?[sdfuixX]",
-        r"|\{\{[A-Za-z0-9_]+\}\}|\{[A-Za-z0-9_]+\}",
-    ))
-});
-
-static ASSIST_PLACEHOLDER_PATTERN: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"%%|%(?:[0-9]+\$|\([A-Za-z0-9_]+\))?[-+#0']*(?:[0-9]+|\*(?:[0-9]+\$)?)?",
-        r"(?:\.(?:[0-9]+|\*(?:[0-9]+\$)?))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn]",
+        r"%%|%(?:[0-9]+\$|\([A-Za-z0-9_]+\))?[-+ #0']*(?:[0-9]+|\*(?:[0-9]+\$)?)?",
+        r"(?:\.(?:[0-9]*|\*(?:[0-9]+\$)?))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn]",
         r"|\{\{[A-Za-z0-9_]+\}\}|\{[A-Za-z0-9_]+\}",
     ))
 });
 
 pub(crate) fn validate_placeholders(source: &str, translation: &str) -> Result<(), AppError> {
+    if !source.contains(['%', '{']) && !translation.contains(['%', '{']) {
+        return Ok(());
+    }
     let pattern = PLACEHOLDER_PATTERN
         .as_ref()
         .map_err(|error| AppError::config(format!("无法初始化占位符校验规则: {error}")))?;
-    compare_counts(
-        placeholder_tokens(source, pattern, false),
-        placeholder_tokens(translation, pattern, false),
-    )
-}
-
-pub(super) fn validate_assist_placeholders(
-    source: &str,
-    translation: &str,
-) -> Result<(), AppError> {
-    let pattern = ASSIST_PLACEHOLDER_PATTERN
-        .as_ref()
-        .map_err(|error| AppError::config(format!("无法初始化占位符校验规则: {error}")))?;
-    let source: Vec<_> = placeholder_tokens(source, pattern, true).collect();
-    let translation: Vec<_> = placeholder_tokens(translation, pattern, true).collect();
-    compare_counts(source.iter().copied(), translation.iter().copied())?;
+    let source: Vec<_> = placeholder_tokens(source, pattern).collect();
+    let translation: Vec<_> = placeholder_tokens(translation, pattern).collect();
+    if let Err(error) = compare_counts(source.iter().copied(), translation.iter().copied()) {
+        if source
+            .iter()
+            .chain(&translation)
+            .any(|token| token.contains('$'))
+            && let Some(expected) = positional_signature(&source)
+            && positional_signature(&translation).as_ref() == Some(&expected)
+        {
+            return Ok(());
+        }
+        return Err(error);
+    }
     let sequential = |token: &&str| {
         token.starts_with('%')
-            && *token != "%%"
             && !token.starts_with("%(")
-            && !token[1..].split_once('$').is_some_and(|(index, _)| {
-                !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
-            })
+            && split_position(&token[1..]).0.is_none()
     };
     if !source
         .into_iter()
@@ -56,6 +47,51 @@ pub(super) fn validate_assist_placeholders(
         ));
     }
     Ok(())
+}
+
+/// Include the argument consumed by each conversion, width and precision.
+/// A translation may switch to fully numbered directives and move them together.
+fn positional_signature(tokens: &[&str]) -> Option<Vec<String>> {
+    let mut next = 0;
+    let mut numbered = None;
+    let mut argument = |position: Option<&str>| -> Option<usize> {
+        let explicit = position.is_some();
+        if *numbered.get_or_insert(explicit) != explicit {
+            return None;
+        }
+        if let Some(position) = position {
+            position.parse().ok().filter(|index| *index > 0)
+        } else {
+            next += 1;
+            Some(next)
+        }
+    };
+    let mut signature = Vec::with_capacity(tokens.len());
+    for &token in tokens {
+        if !token.starts_with('%') || token.starts_with("%(") {
+            signature.push(token.to_string());
+            continue;
+        }
+        let (value, spec) = split_position(&token[1..]);
+        let mut parts = spec.split('*');
+        let mut format = parts.next()?.to_string();
+        for part in parts {
+            let (position, suffix) = split_position(part);
+            format.push_str(&format!("*{}${}", argument(position)?, suffix));
+        }
+        signature.push(format!("%{}${format}", argument(value)?));
+    }
+    signature.sort_unstable();
+    Some(signature)
+}
+
+fn split_position(spec: &str) -> (Option<&str>, &str) {
+    match spec.split_once('$') {
+        Some((index, rest)) if !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit()) => {
+            (Some(index), rest)
+        }
+        _ => (None, spec),
+    }
 }
 
 fn compare_counts<'a>(
@@ -88,24 +124,22 @@ fn compare_counts<'a>(
     ))
 }
 
-fn placeholder_tokens<'a>(
-    text: &'a str,
-    pattern: &'a Regex,
-    assist: bool,
-) -> impl Iterator<Item = &'a str> {
+fn placeholder_tokens<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<Item = &'a str> {
     pattern.find_iter(text).filter_map(move |matched| {
         let token = matched.as_str();
-        if !assist && token == "%%" {
+        if token == "%%" {
             return None;
         }
-        if assist
-            && token.len() == 2
-            && token.starts_with('%')
-            && token.as_bytes()[1].is_ascii_alphabetic()
-            && text[..matched.start()].ends_with(|c: char| c.is_ascii_digit())
-            && text[matched.end()..].starts_with(|c: char| c.is_ascii_alphabetic())
-        {
-            return None;
+        if let Some(body) = token.strip_prefix('%') {
+            let conversion = body.trim_start_matches(' ');
+            if conversion.len() == 1
+                && conversion.as_bytes()[0].is_ascii_alphabetic()
+                && (body != conversion
+                    || text[..matched.start()].ends_with(|c: char| c.is_ascii_digit()))
+                && text[matched.end()..].starts_with(|c: char| c.is_ascii_alphabetic())
+            {
+                return None;
+            }
         }
         // Ignore partial matches inside a malformed run of braces.
         if token.starts_with('{')

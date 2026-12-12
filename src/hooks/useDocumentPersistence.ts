@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { askUnsavedDocument } from '../components/UnsavedDocumentDialog';
 import { dialogCommands, localizationFileCommands } from '../services/fileCommands';
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
+import { getErrorMessage } from '../utils/formatters';
 
 interface DocumentPersistenceOptions {
   activeTask: RefObject<symbol | null>;
@@ -55,25 +56,28 @@ export function useDocumentPersistence({
     try {
       const format = state.document.format === 'po' ? undefined : state.document.format;
       const exporting = format && exportedRevision.current !== state.documentRevision;
-      const path =
-        saveAs || !state.currentFilePath || exporting
-          ? await (format
-              ? dialogCommands.saveFile(
-                  format,
-                  exporting
-                    ? state.currentFilePath?.replace(
-                        new RegExp(`\\.${format}$`, 'i'),
-                        `.${state.targetLanguage}.${format}`
-                      )
-                    : (state.currentFilePath ?? undefined)
-                )
-              : dialogCommands.saveFile())
-          : state.currentFilePath;
+      const chooseDestination = Boolean(saveAs || !state.currentFilePath || exporting);
+      const path = chooseDestination
+        ? await (format
+            ? dialogCommands.saveFile(
+                format,
+                exporting
+                  ? state.currentFilePath?.replace(
+                      new RegExp(`\\.${format}$`, 'i'),
+                      `.${state.targetLanguage}.${format}`
+                    )
+                  : (state.currentFilePath ?? undefined)
+              )
+            : dialogCommands.saveFile())
+        : state.currentFilePath;
       if (!path || useTranslationStore.getState().documentRevision !== state.documentRevision)
         return false;
       const draftedIndices = [
         ...new Set(
-          Object.values(useTranslationStore.getState().drafts).map((draft) => draft.entryIndex)
+          // Saving a manual draft must not approve unreviewed sibling plural forms.
+          Object.values(useTranslationStore.getState().drafts)
+            .filter((draft) => draft.pluralIndex === null)
+            .map((draft) => draft.entryIndex)
         ),
       ];
       if (draftedIndices.length) {
@@ -82,7 +86,7 @@ export function useDocumentPersistence({
         } catch (error) {
           // A library failure must not prevent preserving the document on disk.
           logError(error, 'Manual translation confirmation failed');
-          msg.warning(t('document.memorySaveFailed'));
+          msg.warning(t('document.memorySaveFailed', { error: getErrorMessage(error) }));
         }
       }
       // Include edits made while the memory transaction was pending; they stay under review.
@@ -95,14 +99,18 @@ export function useDocumentPersistence({
         ({ needsReview: _review, translationSource: _source, justUpdated: _updated, ...entry }) =>
           entry
       );
-      await localizationFileCommands.save(path, {
-        ...snapshot.document,
-        // Changing the target language already updates the PO header in createTargetDocument.
-        metadata: format
-          ? { ...snapshot.document.metadata, Language: snapshot.targetLanguage }
-          : snapshot.document.metadata,
-        entries: persistedEntries,
-      });
+      const base = await localizationFileCommands.save(
+        path,
+        {
+          ...snapshot.document,
+          // Changing the target language already updates the PO header in createTargetDocument.
+          metadata: format
+            ? { ...snapshot.document.metadata, Language: snapshot.targetLanguage }
+            : snapshot.document.metadata,
+          entries: persistedEntries,
+        },
+        chooseDestination && path !== state.currentFilePath
+      );
       if (
         mounted.current &&
         useTranslationStore.getState().documentRevision === state.documentRevision
@@ -112,12 +120,16 @@ export function useDocumentPersistence({
         }
         useTranslationStore
           .getState()
-          .markSaved(snapshot.documentRevision, snapshot.contentRevision, path);
+          .markSaved(snapshot.documentRevision, snapshot.contentRevision, path, base);
         msg.success(t('messages.saveSuccess'));
       }
       return true;
     } catch (error) {
-      msg.error(t('errors.saveFailed', { error: String(error) }));
+      msg.error(
+        String(error).includes('DOCUMENT_DISK_CONFLICT')
+          ? t('document.diskConflict')
+          : t('errors.saveFailed', { error: String(error) })
+      );
       return false;
     } finally {
       saving.current = false;

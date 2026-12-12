@@ -18,6 +18,7 @@ pub mod placeholder_validator;
 pub mod prompt_builder;
 pub(crate) mod provider_client;
 pub(crate) mod response_validator;
+pub(crate) mod structural_validator;
 pub mod translation_memory;
 
 // 文件和数据处理

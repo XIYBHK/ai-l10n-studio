@@ -82,6 +82,7 @@
   --color-onBrand: #ffffff;
   --color-onError: #ffffff;
   --workspace-gap: 10px;
+  --window-title-height: 48px;
   --assistant-width: 300px;
   --glass-bg: rgba(255, 255, 255, 0.72);
   --glass-popup: rgba(255, 255, 255, 0.94);

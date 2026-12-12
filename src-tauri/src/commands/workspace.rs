@@ -38,12 +38,17 @@ pub async fn parse_po_file(file_path: String) -> Result<PODocument, String> {
 }
 
 #[tauri::command]
-pub async fn save_po_file(file_path: String, document: PODocument) -> Result<(), String> {
+pub async fn save_po_file(
+    file_path: String,
+    document: PODocument,
+    save_as: bool,
+) -> Result<formats::DiskBase, String> {
     run_file_task(move || {
         let validator = SafePathValidator::new();
         let safe_path = validator
             .validate_output_path(&file_path)
             .map_err(|e| format!("路径验证失败: {}", e))?;
+        formats::check_destination(&safe_path, document.disk_base.as_ref(), save_as)?;
 
         let parser = POParser::new().map_err(|e| e.to_string())?;
         parser
@@ -73,11 +78,13 @@ pub async fn parse_localization_file(file_path: String) -> Result<UnifiedDocumen
 pub async fn save_localization_file(
     file_path: String,
     document: UnifiedDocument,
-) -> Result<(), String> {
+    save_as: bool,
+) -> Result<formats::DiskBase, String> {
     run_file_task(move || {
         let safe_path = SafePathValidator::for_localization_files()
             .validate_output_path(&file_path)
             .map_err(|error| format!("路径验证失败: {error}"))?;
+        formats::check_destination(&safe_path, document.document.disk_base.as_ref(), save_as)?;
         formats::write_file(&safe_path, &document).map_err(|error| error.to_string())
     })
     .await

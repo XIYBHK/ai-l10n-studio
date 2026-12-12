@@ -28,7 +28,12 @@ async function startLocalTranslationFixture(fixture) {
           return text;
         };
         const content = payload.entries
-          ? JSON.stringify(payload.entries.map(translate))
+          ? JSON.stringify(
+              payload.entries.map((entry) => ({
+                id: entry.id,
+                translation: translate(entry),
+              }))
+            )
           : translate(payload);
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(

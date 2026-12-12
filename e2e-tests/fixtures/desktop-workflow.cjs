@@ -49,9 +49,8 @@ const csv = '\uFEFF' + [csvHeader, csvIntro.join(','), csvSecond.join(','), ''].
 
 const visualVaultSource = 'In Security, choose Open vault <strong>now</strong>.';
 const batchTranslations = new Map([
-  ['Use <strong>Save</strong> after editing.', '编辑后请保存。'],
+  ['Use <strong>Save</strong> after editing.', '编辑后请<strong>保存</strong>。'],
   ['Open vault', '打开保险箱'],
-  [visualVaultSource, '打开保险箱'],
   ['Keep workspace tidy.', '整理工作区。'],
   ['Find the release notes.', '查找发布说明。'],
   ['Start export', '开始导出'],

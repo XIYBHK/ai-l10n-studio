@@ -1,7 +1,6 @@
 {
   "app": {
     "name": "AI L10n Studio",
-    "nameShort": "AI L10n",
     "title": "PO 翻译工具"
   },
   "editorTerms": {
@@ -23,6 +22,7 @@
     "extra": "多出 {{tokens}}",
     "placeholderOrder": "无编号占位符顺序不同：此处应为 {{source}}，实际为 {{target}}",
     "unpairedTag": "标签未正确配对：{{token}}",
+    "tagOrder": "请保持原文的标签顺序。",
     "issueCount": "{{count}} 个译文质量问题",
     "newlineDetail": {
       "leading": "开头换行 {{source}} → {{target}}",
@@ -30,7 +30,14 @@
       "total": "换行总数 {{source}} → {{target}}"
     }
   },
+  "window": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭窗口"
+  },
   "menu": {
+    "more": "更多操作",
     "mainMenu": "主菜单",
     "saveAs": "另存为…",
     "targetLanguage": "目标语言",
@@ -71,6 +78,9 @@
   },
   "document": {
     "unsaved": "文件尚未保存",
+    "diskConflict": "磁盘文件已被修改或删除，未覆盖。请另存为新文件，或重新打开磁盘版本。",
+    "csvLanguage": "现有 CSV 译文使用哪种语言？",
+    "csvKeep": "保留译文并打开",
     "unsavedTitle": "保存当前文件的修改？",
     "unsavedDescription": "当前文件包含未保存的译文或编辑草稿。",
     "discard": "放弃修改",
@@ -78,8 +88,8 @@
     "newLanguageDescription": "将保留原文和上下文，清空旧译文，并按新语言设置复数规则。当前文件的修改会先询问保存，新文件需要另存。",
     "createTarget": "创建目标语言文件",
     "unsupportedPlural": "尚未配置 {{language}} 的复数规则，请使用已有对应语言元数据的 PO 文件。",
-    "memorySaveFailed": "译文已保留，但记忆库写入失败；这些条目仍需确认。",
-    "confirmFailed": "确认译文失败：{{error}}"
+    "memorySaveFailed": "文件将继续保存。记忆库确认失败：{{error}}",
+    "confirmFailed": "翻译记忆库确认失败：{{error}}"
   },
   "libraryDraft": {
     "discardTitle": "放弃库中的未保存修改？",
@@ -430,9 +440,7 @@
       "detectLanguage": "语言检测失败",
       "targetLanguage": "获取默认目标语言失败",
       "parsePo": "解析 PO 文件失败",
-      "savePo": "保存 PO 文件失败",
       "parseLocalization": "解析本地化文件失败",
-      "saveLocalization": "保存本地化文件失败",
       "detectFormat": "检测文件格式失败",
       "fileMetadata": "获取文件元数据失败",
       "loadLogs": "获取后端日志失败",

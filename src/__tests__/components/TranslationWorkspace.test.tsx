@@ -244,6 +244,7 @@ describe('TranslationWorkspace', () => {
       expect(ipc).toHaveBeenCalledWith('parse_localization_file', { filePath });
       expect(ipc).toHaveBeenCalledWith('save_localization_file', {
         filePath,
+        saveAs: false,
         document: {
           document: { ...document, entries: translatedEntries },
           format,

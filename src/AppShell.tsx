@@ -184,52 +184,6 @@ function AppShellContent({
       data-theme={themeData.isDark ? 'dark' : 'light'}
     >
       <h1 className="sr-only">{t('app.title')}</h1>
-      {aiConfigError && (
-        <Alert
-          title={t('modelSettings.loadFailed')}
-          type="error"
-          showIcon
-          action={
-            <Button size="small" loading={aiConfigLoading} onClick={() => void reloadAIConfig()}>
-              {t('common.retry')}
-            </Button>
-          }
-        />
-      )}
-      {initError && (
-        <div
-          role="alert"
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            background: 'var(--color-error)',
-            color: 'var(--color-onError)',
-            padding: 'var(--space-4)',
-            zIndex: 9999,
-            textAlign: 'center',
-            boxShadow: 'var(--shadow-md)',
-          }}
-        >
-          {initError}
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              marginLeft: 'var(--space-4)',
-              padding: 'var(--space-1) var(--space-3)',
-              borderRadius: 'var(--radius-base)',
-              border: 'none',
-              background: 'rgba(255,255,255,0.2)',
-              color: 'var(--color-onError)',
-              cursor: 'pointer',
-            }}
-          >
-            {t('messages.reload')}
-          </button>
-        </div>
-      )}
-
       <Suspense fallback={null}>
         <MenuBar
           onOpenFile={openFile}
@@ -258,6 +212,47 @@ function AppShellContent({
           }}
         />
       </Suspense>
+
+      {aiConfigError && (
+        <Alert
+          title={t('modelSettings.loadFailed')}
+          type="error"
+          showIcon
+          action={
+            <Button size="small" loading={aiConfigLoading} onClick={() => void reloadAIConfig()}>
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      )}
+      {initError && (
+        <div
+          role="alert"
+          style={{
+            background: 'var(--color-error)',
+            color: 'var(--color-onError)',
+            padding: 'var(--space-4)',
+            textAlign: 'center',
+            boxShadow: 'var(--shadow-md)',
+          }}
+        >
+          {initError}
+          <button
+            onClick={() => window.location.reload()}
+            style={{
+              marginLeft: 'var(--space-4)',
+              padding: 'var(--space-1) var(--space-3)',
+              borderRadius: 'var(--radius-base)',
+              border: 'none',
+              background: 'rgba(255,255,255,0.2)',
+              color: 'var(--color-onError)',
+              cursor: 'pointer',
+            }}
+          >
+            {t('messages.reload')}
+          </button>
+        </div>
+      )}
 
       <Suspense fallback={null}>
         <TranslationWorkspace

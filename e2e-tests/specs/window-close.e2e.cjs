@@ -49,7 +49,7 @@ describe('Native title-bar close', () => {
   it('handles ' + scenario + ' through SC_CLOSE and exits without forced cleanup', async () => {
     fs.mkdirSync(evidence, { recursive: true });
     const result = { scenario, requests: [] };
-    await browser.$('[data-testid="menu-settings-button"]').waitForDisplayed();
+    await browser.$('[data-testid="menu-more"]').waitForDisplayed();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     await browser.$('.ant-modal-close').click();
     const mainHandle = await browser.getWindowHandle();
@@ -128,6 +128,7 @@ describe('Native title-bar close', () => {
           result.saveRetryPersistedDraft = true;
         }
       } else if (scenario === 'devtools') {
+        await browser.$('[data-testid="menu-more"]').click();
         await browser.$('[data-testid="menu-devtools-button"]').click();
         await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
         requestClose('开发者工具');
@@ -139,6 +140,7 @@ describe('Native title-bar close', () => {
         );
         result.childCloseKeptMain = true;
         await browser.switchToWindow(mainHandle);
+        await browser.$('[data-testid="menu-more"]').click();
         await browser.$('[data-testid="menu-devtools-button"]').click();
         await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
         requestClose();

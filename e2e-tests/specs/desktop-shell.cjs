@@ -53,7 +53,10 @@ async function closeDialog(page, dialog) {
 
 async function inSettings(page, action) {
   const settings = page.getByTestId('settings-modal-content');
-  if (!(await settings.isVisible())) await page.getByTestId('menu-settings-button').click();
+  if (!(await settings.isVisible())) {
+    await page.getByTestId('menu-more').click();
+    await page.getByTestId('menu-settings-button').click();
+  }
   await settings.waitFor();
   await action(settings);
   await closeDialog(page, settings);
@@ -61,6 +64,13 @@ async function inSettings(page, action) {
 
 async function verifySettings(page) {
   await page.getByTestId('settings-modal-content').waitFor();
+  await page.getByTestId('window-close').click({ trial: true });
+  assert.ok(
+    await page.evaluate(() =>
+      document.elementFromPoint(36, 22)?.hasAttribute('data-tauri-drag-region')
+    ),
+    'The title bar must remain draggable over a modal mask'
+  );
   await inSettings(page, async (settings) => {
     const csp = await page.evaluate(async () =>
       (await fetch(location.href)).headers.get('content-security-policy')
@@ -85,7 +95,8 @@ async function verifySettings(page) {
         box.x >= 0 &&
         box.y >= 0 &&
         box.x + box.width <= sizing.width &&
-        box.y < sizing.height
+        box.y >= 48 &&
+        box.y + box.height <= sizing.height
     );
     const tabs = await settings.getByRole('tab').all();
     assert.equal(tabs.length, 5);
@@ -107,6 +118,8 @@ async function verifySettings(page) {
 
 async function verifyThemes(page) {
   for (let turn = 0; turn < 4; turn++) {
+    await page.getByTestId('menu-more').click();
+    await page.getByTestId('menu-theme-toggle').waitFor();
     const { target, frames } = await page.evaluate(() => {
       const target = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.querySelector('[data-testid="menu-theme-toggle"]').click();
@@ -120,11 +133,9 @@ async function verifyThemes(page) {
             colors: [
               shell.color,
               shell.backgroundColor,
-              ...[
-                '[data-testid="menu-settings-button"]',
-                'h2',
-                '[data-testid="menu-theme-toggle"]',
-              ].map((selector) => getComputedStyle(document.querySelector(selector)).color),
+              ...['[data-testid="menu-more"]', 'h2', '[data-testid="window-titlebar"] button'].map(
+                (selector) => getComputedStyle(document.querySelector(selector)).color
+              ),
             ],
           });
           if (frames.length < 20) requestAnimationFrame(sample);
@@ -199,9 +210,8 @@ async function verifyDevTools(ui) {
     await page.locator('.ant-select-item-option[title="English"]:visible').click();
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid="menu-settings-button"]')
-          ?.getAttribute('aria-label') === 'Settings'
+        document.querySelector('[data-testid="menu-more"]')?.getAttribute('aria-label') ===
+        'More actions'
     );
   });
   const theme = await page.locator('html[data-theme]').getAttribute('data-theme');
@@ -220,9 +230,11 @@ async function verifyDevTools(ui) {
   await child.getByRole('tab').nth(1).click();
   await child.getByRole('tabpanel').getByText('(updates every 2s)', { exact: false }).waitFor();
 
+  await page.getByTestId('menu-more').click();
   await page.getByTestId('menu-theme-toggle').click();
   const next = theme === 'dark' ? 'light' : 'dark';
   await child.locator('html[data-theme="' + next + '"]').waitFor({ state: 'attached' });
+  await page.getByTestId('menu-more').click();
   await page.getByTestId('menu-devtools-button').click();
   assert.equal(page.context().pages().length, 2, 'Reopening must reuse the developer tools window');
 }
@@ -236,6 +248,13 @@ test(
         await setDesktopViewport(ui.page);
         await verifySettings(ui.page);
         const file = await ui.drop('workflow.po');
+        const title = ui.page.getByTestId('window-titlebar');
+        await title.getByText('workflow.po', { exact: true }).waitFor();
+        await title.getByRole('button', { name: '全局命令' }).click();
+        const palette = ui.page.getByRole('dialog', { name: '全局命令' });
+        await palette.waitFor();
+        await ui.page.keyboard.press('Escape');
+        await palette.waitFor({ state: 'hidden' });
         await verifyThemes(ui.page);
         await verifyLibraries(ui);
         await verifyFocusedSaves(ui, file);

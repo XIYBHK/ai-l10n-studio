@@ -4,6 +4,7 @@ import { useTranslationFlow } from '../../hooks/useTranslationFlow';
 import { useTranslationStore, selectDocumentDirty } from '../../store/useTranslationStore';
 import { confirmDocumentEntries } from '../../services/documentActions';
 import { EditorPane } from '../../components/EditorPane';
+import { EntryList } from '../../components/EntryList';
 import { renderWithProviders, TestProviders } from '../../test/renderWithProviders';
 import type { PODocument, TranslationStats } from '../../types/tauri';
 import type { TranslationCallbacks } from '../../hooks/useChannelTranslation';
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   unsaved: vi.fn(),
   target: vi.fn(),
+  csvLanguage: vi.fn(),
   destroy: vi.fn(),
   closeHandler: null as null | ((event: { preventDefault: () => void }) => void),
 }));
@@ -49,6 +51,7 @@ vi.mock('../../hooks/useChannelTranslation', () => ({
 vi.mock('../../components/UnsavedDocumentDialog', () => ({
   askUnsavedDocument: mocks.unsaved,
   askTargetDocument: mocks.target,
+  askCsvLanguage: mocks.csvLanguage,
 }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({
@@ -140,6 +143,66 @@ describe('document lifecycle regressions', () => {
     mocks.destroy.mockReset().mockResolvedValue(undefined);
   });
 
+  it('keeps CSV translations under the explicitly chosen language and respects cancel', async () => {
+    const csv = document();
+    csv.metadata = {};
+    csv.entries[0].msgstr = 'Fichier';
+    mocks.parse.mockResolvedValue({ ...csv, format: 'csv' });
+    mocks.open.mockResolvedValue('data.csv');
+    mocks.csvLanguage.mockResolvedValueOnce(null).mockResolvedValueOnce('fr');
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(async () => result.current.openFile());
+    expect(result.current.currentFilePath).toBe('current.po');
+    await act(async () => result.current.openFile());
+    expect(result.current.entries[0].msgstr).toBe('Fichier');
+    expect(result.current.targetLanguage).toBe('fr');
+    act(() => useTranslationStore.getState().setDraft(0, null, 'Le fichier'));
+    await act(async () => result.current.saveFile());
+    expect(mocks.confirm).toHaveBeenCalledWith([
+      expect.objectContaining({ language: 'fr', translation: 'Le fichier' }),
+    ]);
+  });
+
+  it('saves plural drafts under review, fills gaps and only learns on explicit approval', async () => {
+    const po = document();
+    po.metadata['Plural-Forms'] = 'nplurals=4; plural=n%4;';
+    Object.assign(po.entries[0], {
+      msgid_plural: 'Files',
+      msgstr_plural: ['one', 'unreviewed'],
+      flags: ['fuzzy'],
+    });
+    const store = useTranslationStore.getState;
+    store().setDocument(po, 'partial.po');
+    store().setDraft(0, 3, 'four');
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(async () => result.current.saveFile());
+    expect(mocks.save.mock.calls[0][1].entries[0]).toMatchObject({
+      msgstr_plural: ['one', 'unreviewed', '', 'four'],
+      flags: ['fuzzy'],
+    });
+    act(() => store().setDraft(0, 2, 'three'));
+    await act(async () => result.current.saveFile());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(store().entries[0].needsReview).toBe(true);
+    await act(async () => result.current.confirmEntries([0]));
+    expect(mocks.confirm.mock.calls[0][0]).toHaveLength(4);
+    expect(store().entries[0].needsReview).toBe(false);
+  });
+
+  it('only advances the disk base on a successful write', async () => {
+    const store = useTranslationStore.getState;
+    const base = { path: 'copy.po', digest: 'saved' };
+    mocks.save.mockResolvedValueOnce(base).mockRejectedValueOnce('DOCUMENT_DISK_CONFLICT');
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(async () => result.current.saveAsFile());
+    act(() => store().setDraft(0, null, 'new edit'));
+    await act(async () => result.current.saveFile());
+    expect(mocks.save.mock.calls[1][1].disk_base).toEqual(base);
+    expect(selectDocumentDirty(store())).toBe(true);
+    expect(store().entries[0].msgstr).toBe('new edit');
+    expect(store().document?.disk_base).toEqual(base);
+  });
+
   it('saves text still focused in the real editor and retains drafts across entry navigation', async () => {
     const user = userEvent.setup();
     const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
@@ -165,6 +228,97 @@ describe('document lifecycle regressions', () => {
       { source: 'Open 0', translation: 'Human draft', context: 'menu', language: 'fr' },
     ]);
     expect(selectDocumentDirty(useTranslationStore.getState())).toBe(false);
+  });
+
+  it('reports a blocked memory confirmation, saves the draft to disk and confirms the repaired tags', async () => {
+    const user = userEvent.setup();
+    const source = '<b>Sign in to audit</b>';
+    const reason = '第 1 项「<b>Sign in to audit</b>」：译文缺少标签 <b>';
+    const po = document();
+    po.entries[0].msgid = source;
+    useTranslationStore.getState().setDocument(po, 'current.po');
+    mocks.confirm.mockRejectedValueOnce(reason).mockRejectedValueOnce(reason);
+
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    function ConnectedEditor() {
+      const entry = useTranslationStore((state) => state.entries[0]);
+      return <EditorPane entry={entry} onConfirmEntries={result.current.confirmEntries} />;
+    }
+    renderWithProviders(<ConnectedEditor />);
+    const input = screen.getByRole('textbox', { name: '译文编辑' });
+    const confirm = screen.getByRole('button', { name: '确认译文 (Ctrl+Enter)' });
+    await user.type(input, 'Audit');
+    await user.click(confirm);
+    expect(await screen.findByText('翻译记忆库确认失败：' + reason)).toBeInTheDocument();
+    expect(useTranslationStore.getState().entries[0]).toMatchObject({
+      msgstr: 'Audit',
+      needsReview: true,
+    });
+    expect(mocks.mutate).not.toHaveBeenCalled();
+
+    await user.type(input, ' sans balise');
+    await act(async () => {
+      expect(await result.current.saveFile()).toBe(true);
+    });
+    expect(
+      await screen.findByText('文件将继续保存。记忆库确认失败：' + reason)
+    ).toBeInTheDocument();
+    expect(mocks.save.mock.calls[0][1].entries[0].msgstr).toBe('Audit sans balise');
+    expect(selectDocumentDirty(useTranslationStore.getState())).toBe(false);
+    expect(useTranslationStore.getState().entries[0].needsReview).toBe(true);
+    expect(mocks.mutate).not.toHaveBeenCalled();
+
+    await user.clear(input);
+    await user.type(input, '<b>Audit</b>');
+    await user.click(confirm);
+    expect(mocks.confirm).toHaveBeenCalledTimes(3);
+    expect(mocks.confirm).toHaveBeenLastCalledWith([
+      { source, translation: '<b>Audit</b>', context: 'menu', language: 'fr' },
+    ]);
+    expect(useTranslationStore.getState().entries[0].needsReview).toBe(false);
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps every selected entry under review and displays the rejected batch items', async () => {
+    const user = userEvent.setup();
+    const po = document();
+    po.entries = [
+      { ...po.entries[0], msgid: 'Allowed', msgstr: 'Valide' },
+      { ...po.entries[0], msgid: '<b>Sign in to audit</b>', msgstr: 'Audit' },
+      { ...po.entries[0], msgid: 'Save {0}', msgstr: 'Enregistrer' },
+    ].map((entry) => ({ ...entry, flags: ['fuzzy'] }));
+    useTranslationStore.getState().setDocument(po, 'review.po');
+    const { entries } = useTranslationStore.getState();
+    const reason = '本次确认未写入翻译记忆库。第 2 项缺少标签 <b>；第 3 项缺少 {0}';
+    mocks.confirm.mockRejectedValueOnce(reason);
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    renderWithProviders(
+      <EntryList
+        entries={entries}
+        currentEntry={entries[0]}
+        isTranslating={false}
+        progress={0}
+        onEntrySelect={vi.fn()}
+        onConfirmEntries={result.current.confirmEntries}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: /确认所有/ }));
+    expect(await screen.findByText('翻译记忆库确认失败：' + reason)).toBeInTheDocument();
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith(
+      po.entries.map((entry) => ({
+        source: entry.msgid,
+        translation: entry.msgstr,
+        language: 'fr',
+        context: 'menu',
+      }))
+    );
+    expect(useTranslationStore.getState().entries.map((entry) => entry.needsReview)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(useTranslationStore.getState().entries).toBe(entries);
+    expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
   it('keeps the original dirty document on cancel or failed save, and switches on discard', async () => {
@@ -195,7 +349,8 @@ describe('document lifecycle regressions', () => {
       await act(() => result.current.saveFile());
       expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
         'current.po',
-        expect.objectContaining({ metadata: po.metadata })
+        expect.objectContaining({ metadata: po.metadata }),
+        false
       );
     }
   );
@@ -211,7 +366,8 @@ describe('document lifecycle regressions', () => {
       'output.po',
       expect.objectContaining({
         metadata: { Language: 'ja', 'Plural-Forms': 'nplurals=1; plural=0;' },
-      })
+      }),
+      true
     );
   });
 
@@ -320,7 +476,8 @@ describe('document lifecycle regressions', () => {
           'current.po',
           expect.objectContaining({
             entries: expect.arrayContaining([expect.objectContaining({ msgstr: 'During parse' })]),
-          })
+          }),
+          false
         );
       } else {
         expect(mocks.save).not.toHaveBeenCalled();
@@ -425,7 +582,8 @@ describe('document lifecycle regressions', () => {
           entries: expect.arrayContaining([
             expect.objectContaining({ msgstr: 'New document edit' }),
           ]),
-        })
+        }),
+        false
       );
       let newRun!: Promise<void>;
       act(() => {
@@ -480,7 +638,7 @@ describe('document lifecycle regressions', () => {
     expect(result.current.entries[0].msgstr).toBe('');
     expect(result.current.isTranslating).toBe(false);
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything());
+    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything(), false);
     await act(() => result.current.translateAll());
     expect(mocks.translate).toHaveBeenCalledTimes(2);
   });

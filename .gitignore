@@ -26,7 +26,6 @@ htmlcov/
 # Rust / Tauri
 target/
 src-tauri/target/
-src-tauri/Cargo.lock
 src-tauri/gen/schemas/
 
 # Package managers (keep package-lock.json for reproducible builds)

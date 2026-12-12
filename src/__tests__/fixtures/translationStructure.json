@@ -1,0 +1,16 @@
+[
+  ["Press <Enter>", "按下 <Enter>", "ok"],
+  ["<li>One<li>Two", "<li>一<li>二", "ok"],
+  ["%s %ld", "%2$ld %1$s", "ok"],
+  ["a < b", "甲 < 乙", "ok"],
+  ["100%%", "100%", "placeholder"],
+  ["Temperature: %        8.2f", "温度", "placeholder"],
+  ["Hello", "你好<input disabled", "html_tag"],
+  ["<b>bad", "<b>bad", "html_tag"],
+  ["<a href=\"a\">X</a>", "<a href=\"b\">Y</a>", "html_tag"],
+  ["<b>Bold</b> and <i>italic</i>", "<i>斜体</i>和<b>粗体</b>", "html_tag"],
+  ["Hello", "你好<b", "html_tag"],
+  ["<br>", "<br/>", "html_tag"],
+  ["Press <Enter>", "按下", "html_tag"],
+  ["<!-- <b> --> <![CDATA[<a>]]> 2 < 3", "二小于三", "html_tag"]
+]

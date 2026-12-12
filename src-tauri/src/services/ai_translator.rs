@@ -10,6 +10,7 @@ use crate::services::batch_progress_channel::{
 };
 use crate::services::config_draft::ConfigDraft;
 use crate::services::prompt_builder;
+use crate::services::structural_validator::validate_input_structure;
 use crate::services::term_library::{TermGuidance, TermIndex, TermLibrary};
 use crate::services::translation_memory::{TranslationMemory, canonical_target_language};
 use crate::services::translation_stats::{BatchStats, TokenStats};
@@ -21,6 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use super::model_config::AIConfig;
+#[cfg(test)]
 pub(crate) use super::response_validator::parse_translations;
 
 #[cfg(feature = "ts-rs")]
@@ -231,12 +233,10 @@ impl AITranslator {
             })
             .collect();
         let guidance = TermGuidance::default();
-        let prompt = prompt_builder::build_inputs_prompt(
-            inputs.iter().map(|input| (input, &guidance)),
-            target,
-        );
+        let entries = inputs.iter().map(|input| (input, &guidance));
+        let prompt = prompt_builder::build_inputs_prompt(entries.clone(), target);
         let response = self.request(prompt, "翻译请求").await?;
-        parse_translations(&response, inputs.len())
+        validate_batch_response(&response, entries)
     }
 
     pub async fn translate_with_custom_user_prompt(
@@ -262,6 +262,7 @@ impl AITranslator {
             prompt_builder::build_refinement_prompt(&input, &target, &user_prompt, &guidance);
         let translation = self.request(prompt, "重新翻译").await?;
         validate_phrase_rules(&input, &translation, &guidance)?;
+        validate_input_structure(&input.text, input.context.as_deref(), &translation)?;
         Ok(translation)
     }
 

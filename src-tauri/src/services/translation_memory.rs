@@ -1,3 +1,4 @@
+use super::structural_validator::validate_input_structure;
 use crate::error::AppError;
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
@@ -146,7 +147,7 @@ fn revision_conflict() -> AppError {
 }
 
 // Lock a stable sibling: replacing the JSON file must not replace the object writers lock.
-fn lock_memory_writer(path: &Path) -> Result<fs::File, AppError> {
+pub(crate) fn lock_file_writer(path: &Path) -> Result<fs::File, AppError> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -170,7 +171,7 @@ impl ValidatedMemory {
         let data = match &contents {
             Some(json) => {
                 let mut memory: TranslationMemory = serde_json::from_str(json)?;
-                memory.validate_keys()?;
+                memory.validate_entries(None)?;
                 memory.stats.total_entries = memory.memory.len();
                 memory
             }
@@ -262,7 +263,7 @@ impl LibraryState {
         expected: Option<(u32, &str)>,
         mutate: impl FnOnce(&mut TranslationMemory) -> Result<R, AppError>,
     ) -> Result<(&ValidatedMemory, R), AppError> {
-        let _writer = lock_memory_writer(path)?;
+        let _writer = lock_file_writer(path)?;
         // The draft is private until replacement succeeds, including on cache hits.
         let mut snapshot = self.take_current(path, read_memory_file(path)?)?;
         if expected.is_some_and(|(revision, token)| {
@@ -305,7 +306,7 @@ impl LibraryState {
             path,
             Some((draft.data.revision, &draft.content_base)),
             |data| {
-                draft.data.validate_keys()?;
+                draft.data.validate_entries(Some(data))?;
                 *data = draft.data;
                 Ok(())
             },
@@ -359,7 +360,7 @@ impl TranslationMemory {
         let mut state = LIBRARY_FILE_LOCK.write();
         let (memory, result) = state.commit(path.as_ref(), None, |memory| {
             let result = mutate(memory)?;
-            memory.validate_keys()?;
+            memory.validate_entries(None)?;
             Ok(result)
         })?;
         Ok((memory.data.clone(), result))
@@ -382,24 +383,47 @@ impl TranslationMemory {
             return Ok(0);
         }
         let mut unique = IndexMap::new();
-        for pair in pairs {
+        let mut rejected = Vec::new();
+        for (index, pair) in pairs.into_iter().enumerate() {
             if pair.source.trim().is_empty()
                 || pair.translation.trim().is_empty()
                 || pair.language.trim().is_empty()
             {
-                return Err(AppError::validation("确认译文必须包含原文、译文和目标语言"));
+                rejected.push(format!(
+                    "第 {} 项：确认译文必须包含原文、译文和目标语言",
+                    index + 1
+                ));
+                continue;
+            }
+            if let Err(error) =
+                validate_input_structure(&pair.source, pair.context.as_deref(), &pair.translation)
+            {
+                rejected.push(format!("第 {} 项「{}」：{error}", index + 1, pair.source));
+                continue;
             }
             let key = memory_key(&pair.source, pair.context.as_deref(), &pair.language);
             if let Some(previous) = unique.insert(key, pair.translation.clone()) {
                 if previous != pair.translation {
-                    return Err(AppError::validation("同一记忆键存在不同的确认译文"));
+                    rejected.push(format!(
+                        "第 {} 项「{}」：同一记忆键存在不同的确认译文",
+                        index + 1,
+                        pair.source
+                    ));
                 }
             }
+        }
+        if !rejected.is_empty() {
+            return Err(AppError::validation(format!(
+                "本次确认未写入翻译记忆库。{}",
+                rejected.join("\n")
+            )));
         }
         LIBRARY_FILE_LOCK.write().confirm(path.as_ref(), unique)
     }
 
-    fn validate_keys(&self) -> Result<(), AppError> {
+    // Disk reads must allow a manager to open and repair legacy translations. A
+    // replacement additionally checks the structure of each new or changed value.
+    fn validate_entries(&self, replaced: Option<&Self>) -> Result<(), AppError> {
         #[cfg(test)]
         FULL_VALIDATIONS.set(FULL_VALIDATIONS.get() + 1);
         for (key, translation) in &self.memory {
@@ -413,6 +437,11 @@ impl TranslationMemory {
                 || *key != memory_key(&source, context.as_deref(), &target)
             {
                 return Err(AppError::validation("翻译记忆目标语言或键格式无效"));
+            }
+            if replaced.is_some_and(|previous| previous.memory.get(key) != Some(translation)) {
+                validate_input_structure(&source, context.as_deref(), translation).map_err(
+                    |error| AppError::validation(format!("记忆条目「{source}」：{error}")),
+                )?;
             }
         }
         Ok(())
@@ -429,6 +458,9 @@ impl TranslationMemory {
         } else {
             self.memory
                 .get(&memory_key(source, context, target))
+                .filter(|translation| {
+                    validate_input_structure(source, context, translation).is_ok()
+                })
                 .cloned()
         };
         if translation.is_some() {

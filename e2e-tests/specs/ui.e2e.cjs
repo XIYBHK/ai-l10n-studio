@@ -71,6 +71,7 @@ async function closeModal() {
 }
 
 async function openSettings() {
+  await browser.$('[data-testid="menu-more"]').click();
   await browser.$('[data-testid="menu-settings-button"]').click();
   await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
   await browser.waitUntil(
@@ -136,7 +137,7 @@ describe('Production desktop UI', () => {
       async () => {
         for (const handle of await browser.getWindowHandles()) {
           await browser.switchToWindow(handle);
-          if (await browser.$('[data-testid="menu-settings-button"]').isExisting()) {
+          if (await browser.$('[data-testid="menu-more"]').isExisting()) {
             mainHandle = handle;
             return true;
           }
@@ -227,6 +228,8 @@ describe('Production desktop UI', () => {
 
   it('changes text and background together on every painted frame in both themes', async () => {
     for (let turn = 0; turn < 4; turn++) {
+      await browser.$('[data-testid="menu-more"]').click();
+      await browser.$('[data-testid="menu-theme-toggle"]').waitForDisplayed();
       const samples = await browser.executeAsync((done) => {
         const previous = document.documentElement.dataset.theme;
         const target = previous === 'dark' ? 'light' : 'dark';
@@ -240,9 +243,9 @@ describe('Production desktop UI', () => {
             color: css.color,
             background: css.backgroundColor,
             textColors: [
-              '[data-testid="menu-settings-button"]',
+              '[data-testid="menu-more"]',
               'h2',
-              '[data-testid="menu-theme-toggle"]',
+              '[data-testid="window-titlebar"] button',
             ].map((selector) => getComputedStyle(document.querySelector(selector)).color),
           });
           if (frames.length < 20) requestAnimationFrame(sample);
@@ -364,11 +367,11 @@ describe('Production desktop UI', () => {
     await browser.$('.ant-select-item-option[title="English"]').click();
     await browser.waitUntil(
       async () =>
-        (await browser.$('[data-testid="menu-settings-button"]').getAttribute('aria-label')) ===
-        'Settings'
+        (await browser.$('[data-testid="menu-more"]').getAttribute('aria-label')) === 'More actions'
     );
     await closeModal();
     const mainTheme = await browser.execute(() => document.documentElement.dataset.theme);
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-devtools-button"]').click();
     let devtoolsHandle;
     await browser.waitUntil(async () => {
@@ -399,6 +402,7 @@ describe('Production desktop UI', () => {
       'prompt monitoring must be independent'
     );
     await browser.switchToWindow(mainHandle);
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-theme-toggle"]').click();
     const nextTheme = await browser.execute(() => document.documentElement.dataset.theme);
     await browser.switchToWindow(devtoolsHandle);
@@ -407,6 +411,7 @@ describe('Production desktop UI', () => {
         (await browser.execute(() => document.documentElement.dataset.theme)) === nextTheme
     );
     await browser.switchToWindow(mainHandle);
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-devtools-button"]').click();
     assert.equal(
       (await browser.getWindowHandles()).length,

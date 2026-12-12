@@ -36,7 +36,9 @@
 
 `configCommands.getSettingsPath()` 调用 `get_app_settings_path`，返回当前普通/便携模式下的偏好文件绝对路径；Tauri store 使用该路径，不再依赖插件默认的普通 AppData 根目录。开发工具仅拥有 store load/get 权限。
 
-原生文件选择/保存使用 dialog 插件。`parse_localization_file({ filePath })` 按扩展名返回 `UnifiedDocument`，`save_localization_file({ filePath, document })` 要求输出扩展名匹配其格式。`parse_po_file` 与 `save_po_file` 保留既有 `PODocument` 契约。工作区继续允许通过“所有文件”选择 `.txt` 中的 PO 内容。读取路径必须存在，输出路径允许新文件名但要求已有合法父目录。
+原生文件选择和保存使用 dialog 插件。`parse_localization_file({ filePath })` 按扩展名返回 `UnifiedDocument`，`parse_po_file` 返回 `PODocument`。工作区允许通过“所有文件”选择 `.txt` 中的 PO 内容。读取路径必须存在，输出路径允许新文件名但要求已有合法父目录。
+
+`save_localization_file` 和 `save_po_file` 都接收 `{ filePath, document, saveAs }`，文档类型与各自解析接口对应。通用接口要求扩展名匹配格式。只有用户选择新目标时传 `saveAs: true`。原址保存必须带上读取或上次保存得到的 `PODocument.disk_base`，冲突返回 `DOCUMENT_DISK_CONFLICT`。成功返回新的 `DiskBase`，调用方应保存到当前文档供下次使用。
 
 ## 模型配置
 
@@ -106,7 +108,7 @@ AI 输出不自动学习。保存 PO 与确认入库的结果分别处理；入�
 
 ## 格式、日志与错误
 
-`FileFormat` 为 PO/JSON/CSV/XLIFF/YAML，编辑器通过 PO、JSON 与 CSV 适配器读写。XLIFF/YAML 元数据返回不支持。`FileMetadata` 使用 `total_entries` 等生成字段，CSV 按数据行计数。
+`FileFormat` 为 PO/JSON/CSV/XLIFF/YAML，编辑器通过 PO、JSON 与 CSV 适配器读写。XLIFF/YAML 元数据返回不支持。`FileMetadata.total_entries` 对 CSV 按数据行计数，对 JSON 按适配器提取的可编辑字符串计数。JSON 检测和元数据均拒绝重复键或非对象根节点。
 
 logCommands.clear 截断日志文件内容并清内存缓冲区，枚举或写入失败返回错误。没有前端日志文件时返回空列表，由 UI 显示空状态。
 

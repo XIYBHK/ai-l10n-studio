@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};
 
 use crate::error::AppError;
-use crate::formats::{po::PoFormat, read_utf8, write_atomic};
+use crate::formats::{DiskBase, po::PoFormat, read_utf8, write_atomic};
 
 #[cfg(feature = "ts-rs")]
 use ts_rs::TS;
@@ -16,6 +16,9 @@ use ts_rs::TS;
     ts(export, export_to = crate::ts_export_dir())
 )]
 pub struct PODocument {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub disk_base: Option<DiskBase>,
     pub header: Option<String>,
     pub metadata: BTreeMap<String, String>,
     pub metadata_is_fuzzy: bool,
@@ -80,14 +83,22 @@ impl POParser {
     }
 
     pub fn parse_file<P: AsRef<Path>>(&self, path: P) -> Result<PODocument, AppError> {
-        PoFormat::parse_document(&read_utf8(path.as_ref(), "PO")?)
+        let path = path.as_ref();
+        let content = read_utf8(path, "PO")?;
+        let mut document = PoFormat::parse_document(&content)?;
+        document.disk_base = Some(DiskBase::new(path, content.as_bytes()));
+        Ok(document)
     }
 
     pub fn write_file<P: AsRef<Path>>(
         &self,
         path: P,
         document: &PODocument,
-    ) -> Result<(), AppError> {
-        write_atomic(path.as_ref(), &PoFormat::serialize_document(document)?)
+    ) -> Result<DiskBase, AppError> {
+        write_atomic(
+            path.as_ref(),
+            &PoFormat::serialize_document(document)?,
+            document.disk_base.as_ref(),
+        )
     }
 }

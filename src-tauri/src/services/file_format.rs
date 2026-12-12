@@ -1,6 +1,6 @@
 // ========== Phase 4: 文件格式检测与元数据 ==========
 
-use crate::formats::{self, LocalizationFormat, csv::CsvFormat};
+use crate::formats::{self, LocalizationFormat, csv::CsvFormat, json::JsonFormat};
 use crate::utils::path_validator::SafePathValidator;
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
@@ -99,10 +99,10 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
         .ok_or_else(|| anyhow!("无效的文件名"))?;
 
     let format_from_ext = FileFormat::from_extension(filename);
-    let csv_path;
-    let path = if format_from_ext == FileFormat::CSV {
-        csv_path = validated_csv_path(file_path)?;
-        &csv_path
+    let validated;
+    let path = if matches!(format_from_ext, FileFormat::CSV | FileFormat::JSON) {
+        validated = validated_adapter_path(file_path, &format_from_ext)?;
+        &validated
     } else {
         path
     };
@@ -120,12 +120,8 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
             }
         }
         FileFormat::JSON => {
-            // 简单 JSON 验证
-            if content.trim_start().starts_with('{') || content.trim_start().starts_with('[') {
-                FileFormat::JSON
-            } else {
-                return Err(anyhow!("文件内容不符合 JSON 格式"));
-            }
+            JsonFormat.parse(&content)?;
+            FileFormat::JSON
         }
         FileFormat::CSV => {
             CsvFormat.parse(&content)?;
@@ -154,25 +150,23 @@ pub fn detect_file_format(file_path: &str) -> Result<FileFormat> {
 
 /// 获取文件元数据
 pub fn get_file_metadata(file_path: &str) -> Result<FileMetadata> {
-    let format = if FileFormat::from_extension(file_path) == FileFormat::CSV {
-        FileFormat::CSV
-    } else {
-        detect_file_format(file_path)?
+    let format = match FileFormat::from_extension(file_path) {
+        format @ (FileFormat::CSV | FileFormat::JSON) => format,
+        _ => detect_file_format(file_path)?,
     };
     // 注意：不再记录日志，避免与 detect_file_format 重复
 
     // 根据格式提取元数据
     let metadata = match format {
         FileFormat::PO => extract_po_metadata(file_path)?,
-        FileFormat::JSON => extract_json_metadata(file_path)?,
-        FileFormat::CSV => FileMetadata {
-            format,
+        FileFormat::JSON | FileFormat::CSV => FileMetadata {
             source_language: None,
             target_language: None,
-            total_entries: formats::read_file(&validated_csv_path(file_path)?)?
+            total_entries: formats::read_file(&validated_adapter_path(file_path, &format)?)?
                 .document
                 .entries
                 .len(),
+            format,
             file_path: Some(file_path.into()),
         },
         FileFormat::XLIFF | FileFormat::YAML => {
@@ -183,10 +177,13 @@ pub fn get_file_metadata(file_path: &str) -> Result<FileMetadata> {
     Ok(metadata)
 }
 
-fn validated_csv_path(file_path: &str) -> Result<PathBuf> {
+fn validated_adapter_path(file_path: &str, format: &FileFormat) -> Result<PathBuf> {
     let path = SafePathValidator::for_localization_files().validate_file_path(file_path)?;
-    if FileFormat::from_extension(&path.to_string_lossy()) != FileFormat::CSV {
-        return Err(anyhow!("CSV 路径的实际文件扩展名不匹配"));
+    if &FileFormat::from_extension(&path.to_string_lossy()) != format {
+        return Err(anyhow!(
+            "{} 路径的实际文件扩展名不匹配",
+            format.display_name()
+        ));
     }
     Ok(path)
 }
@@ -213,34 +210,29 @@ fn extract_po_metadata(file_path: &str) -> Result<FileMetadata> {
     })
 }
 
-/// 提取 JSON 文件元数据（Phase 4 简化实现）
-fn extract_json_metadata(file_path: &str) -> Result<FileMetadata> {
-    let content = fs::read_to_string(file_path)?;
-    let json: serde_json::Value =
-        serde_json::from_str(&content).map_err(|e| anyhow!("JSON 解析失败: {}", e))?;
-
-    // 计算条目数（简化：假设是 key-value 对象）
-    let total_entries = if json.is_object() {
-        json.as_object().map(|obj| obj.len()).unwrap_or(0)
-    } else if json.is_array() {
-        json.as_array().map(|arr| arr.len()).unwrap_or(0)
-    } else {
-        0
-    };
-
-    Ok(FileMetadata {
-        format: FileFormat::JSON,
-        source_language: None, // JSON 格式暂不提取
-        target_language: None,
-        total_entries,
-        file_path: Some(file_path.to_string()),
-    })
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_metadata_counts_only_editable_strings_and_rejects_invalid_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("nested.json");
+        let path = file.to_str().unwrap();
+        fs::write(
+            path,
+            "\u{feff}{\"nav\":{\"a\":\"A\",\"b\":[\"B\",\"C\"]},\"other\":[1,\"ignore\"]}",
+        )
+        .unwrap();
+        assert_eq!(get_file_metadata(path).unwrap().total_entries, 3);
+        assert_eq!(detect_file_format(path).unwrap(), FileFormat::JSON);
+        for invalid in ["[]", r#"{"a":"X","a":"Y"}"#] {
+            fs::write(path, invalid).unwrap();
+            assert!(get_file_metadata(path).is_err());
+            assert!(detect_file_format(path).is_err());
+        }
+    }
 
     #[test]
     fn test_format_from_extension() {

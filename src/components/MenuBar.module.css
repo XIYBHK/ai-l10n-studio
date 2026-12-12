@@ -3,11 +3,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--workspace-gap);
+  padding: 0 var(--workspace-gap) var(--workspace-gap);
+  justify-content: space-between;
   z-index: 10;
 }
-.capsule,
-.fileProgress {
+.capsule {
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -15,37 +15,19 @@
   padding: 3px var(--space-2);
   border-radius: var(--radius-full);
 }
-.capsule {
+.capsule:last-child {
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 .context {
   gap: var(--space-2);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  color: var(--color-textPrimary);
-}
-.brandMark {
-  display: block;
-  width: 24px;
-  height: 24px;
-}
-.brandName {
-  white-space: nowrap;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.02em;
 }
 .language {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--color-borderSecondary);
+  padding-left: var(--space-1);
 }
 .language :global(.ant-select.ant-select-single) {
   height: var(--control-height-sm);
@@ -62,19 +44,12 @@
   color: var(--color-textMuted);
   font-size: var(--font-size-xs);
 }
-.progressSlot {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  justify-items: center;
-}
-.centerCapsule {
-  min-width: 0;
-  max-width: 100%;
-}
 .fileProgress {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
-  padding-inline: var(--space-1);
+  padding-inline: var(--space-3) var(--space-1);
+  border-left: 1px solid var(--color-borderSecondary);
   color: var(--color-textSecondary);
   white-space: nowrap;
   font-size: var(--font-size-xs);
@@ -101,7 +76,44 @@
 .warning {
   color: var(--color-warning);
 }
+.more,
+.commandTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-textPrimary);
+}
+.more {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-full);
+  font-size: 20px;
+}
+.commandTrigger {
+  width: 100%;
+  height: var(--control-height-sm);
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  background: var(--glass-bg);
+  color: var(--color-textSecondary);
+  border: 1px solid var(--color-borderPrimary);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+.commandTrigger:hover,
+.more:hover,
+.more:global(.ant-dropdown-open) {
+  background: var(--bezel-bg-hover);
+  color: var(--color-textPrimary);
+}
 .commandTrigger kbd {
+  margin-left: auto;
   font:
     var(--font-size-xs) ui-monospace,
     Consolas,
@@ -135,19 +147,18 @@
   margin-left: var(--space-1);
   border-left: 1px solid var(--color-borderSecondary);
 }
-@media (max-width: 1099px) {
-  .toolbar {
-    gap: var(--space-1);
-  }
-}
-@media (max-width: 760px) {
-  .brandName {
-    display: none;
-  }
+@media (max-width: 1150px) {
   .source {
-    max-width: 80px;
+    max-width: 82px;
   }
   .progressLabel {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .commandTrigger kbd,
+  .source,
+  .arrow {
     display: none;
   }
 }

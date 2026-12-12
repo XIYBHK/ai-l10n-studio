@@ -107,6 +107,22 @@ for (const scenario of ['clean', 'discard', 'save', 'devtools']) {
         return;
       }
       if (scenario === 'clean') {
+        const maximize = page.getByTestId('window-maximize');
+        await maximize.waitFor();
+        const snap = async () => {
+          const point = await maximize.evaluate((button) => {
+            const bounds = button.getBoundingClientRect();
+            return {
+              x: Math.round((bounds.x + bounds.width / 2) * devicePixelRatio),
+              y: Math.round((bounds.y + bounds.height / 2) * devicePixelRatio),
+            };
+          });
+          nativeWindow('snap', undefined, runtime.fixture, point);
+        };
+        await snap();
+        await page.getByRole('button', { name: '还原', exact: true }).waitFor();
+        await snap();
+        await page.getByRole('button', { name: '最大化', exact: true }).waitFor();
         close();
         await runtime.waitForExit();
         return;
@@ -115,11 +131,12 @@ for (const scenario of ['clean', 'discard', 'save', 'devtools']) {
       const file = await ui.drop('workflow.po');
       const original = fs.readFileSync(file, 'utf8');
       await ui.target.fill('退出检查');
-      close();
+      if (scenario === 'discard') await page.getByTestId('window-close').click();
+      else close();
       const prompt = page.locator('.ant-modal-confirm:visible');
       await prompt.waitFor();
       if (scenario === 'discard') {
-        close();
+        await page.getByTestId('window-close').click();
         await page.evaluate(
           () =>
             new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

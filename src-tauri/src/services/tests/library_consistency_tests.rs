@@ -19,6 +19,34 @@ fn pair(
     }
 }
 
+#[tokio::test]
+async fn invalid_legacy_memory_falls_back_to_ai_before_reuse() {
+    use crate::services::{
+        AITranslator,
+        batch_progress_channel::{TranslationInput, TranslationSource},
+        tests::ai_translator_tests::serve_once,
+    };
+    let source = "<b>Sign in to audit</b>";
+    let fixed = "<b>登录审查</b>";
+    let mut memory = TranslationMemory::new();
+    memory.add_translation(source.into(), "登录审查".into(), None, "zh-CN");
+    let (url, server) = serve_once(&serde_json::json!([{"id":1,"translation":fixed}]).to_string());
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), Some(memory));
+    let inputs = [TranslationInput {
+        text: source.into(),
+        context: None,
+    }];
+    let first = translator.translate_inputs(&inputs).await.unwrap();
+    assert_eq!(first[0].translation, fixed);
+    assert_eq!(first[0].source, TranslationSource::Ai);
+    assert_eq!(translator.batch_stats.tm_hits, 0);
+    server.join().unwrap();
+    let reused = translator.translate_inputs(&inputs).await.unwrap();
+    assert_eq!(reused[0].translation, fixed);
+    assert_eq!(reused[0].source, TranslationSource::Dedup);
+    assert_eq!(translator.get_token_stats().total_tokens, 6);
+}
+
 #[test]
 fn manual_confirmation_updates_exact_key_and_rejects_conflicting_batch() {
     let temp = tempfile::tempdir().unwrap();
@@ -51,6 +79,102 @@ fn manual_confirmation_updates_exact_key_and_rejects_conflicting_batch() {
         .is_err()
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn structural_rejection_keeps_the_entire_confirmation_and_its_base_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    TranslationMemory::confirm(&path, vec![pair("Saved", "已保存", None, "zh-CN")]).unwrap();
+    let mut manager = super::LibraryState::default();
+    let before = manager.read_manager(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let source = "<b>Sign in to audit</b>";
+    let bad = || pair(source, "登录审计", None, "zh-CN");
+
+    for (pairs, position) in [
+        (vec![bad()], 1),
+        (
+            vec![
+                pair("Allowed", "合法", None, "zh-CN"),
+                bad(),
+                pair("Save {0}", "保存", None, "zh-CN"),
+            ],
+            2,
+        ),
+    ] {
+        let message = TranslationMemory::confirm(&path, pairs)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains(&format!("第 {position} 项「{source}」")));
+        assert!(message.contains("标签") && message.contains("未写入翻译记忆库"));
+        if position == 2 {
+            assert!(message.contains("第 3 项「Save {0}」") && message.contains("缺少 {0}"));
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let current = manager.read_manager(&path).unwrap();
+        assert_eq!(current.content_base, before.content_base);
+        assert_eq!(current.data.revision, before.data.revision);
+        assert_eq!(current.data.memory, before.data.memory);
+    }
+
+    let fixed = "<b>登录审计</b>";
+    assert_eq!(
+        TranslationMemory::confirm(&path, vec![pair(source, fixed, None, "zh-CN")]).unwrap(),
+        1
+    );
+    let after = manager.read_manager(&path).unwrap();
+    assert_ne!(after.content_base, before.content_base);
+    assert_eq!(after.data.revision, before.data.revision + 1);
+    assert_eq!(after.data.memory.len(), before.data.memory.len() + 1);
+    assert_eq!(after.data.memory[&memory_key(source, None, "zh-CN")], fixed);
+}
+
+#[test]
+fn legacy_bad_translations_can_be_repaired_but_not_reused_or_reintroduced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.json");
+    let source = "<b>Sign in to audit</b>";
+    let key = memory_key(source, None, "fr");
+    let mut fixture = TranslationMemory::new();
+    fixture.clear();
+    fixture.memory.insert(key.clone(), "Ancienne".into());
+    std::fs::write(&path, serde_json::to_vec(&fixture).unwrap()).unwrap();
+
+    let mut state = super::LibraryState::default();
+    let mut draft = state.read_manager(&path).unwrap();
+    assert_eq!(draft.data.memory[&key], "Ancienne");
+    let mut lookup = TranslationMemory::new_from_file(&path).unwrap();
+    assert!(lookup.get_translation(source, None, "fr").is_none());
+    assert_eq!((lookup.stats.hits, lookup.stats.misses), (0, 1));
+
+    draft
+        .data
+        .memory
+        .insert(memory_key("Other", None, "fr"), "Autre".into());
+    let saved = state.replace(&path, draft).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    // Both editing the old bad key and adding a new bad key must pass the same check.
+    for candidate in [key.clone(), memory_key("<b>New</b>", None, "fr")] {
+        let mut invalid = saved.clone();
+        invalid.data.memory.insert(candidate, "Invalide".into());
+        assert!(
+            state
+                .replace(&path, invalid)
+                .unwrap_err()
+                .to_string()
+                .contains("标签")
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    let mut fixed = saved;
+    fixed.data.memory.insert(key, "<b>Corrigée</b>".into());
+    let mut latest = state.replace(&path, fixed).unwrap().data;
+    assert_eq!(
+        latest.get_translation(source, None, "fr").as_deref(),
+        Some("<b>Corrigée</b>")
+    );
+    assert_eq!(latest.stats.hits, 1);
 }
 
 #[test]
@@ -495,6 +619,58 @@ fn term_identity_update_and_delete_use_language_and_context() {
     assert_eq!(library.terms.len(), 2);
     assert!(library.terms.iter().any(|term| term.language == "ja"));
     assert!(library.remove_term("Open", None, "zh-CN").is_err());
+}
+
+#[test]
+fn term_writer_serializes_across_processes() {
+    use std::process::Command;
+    const CHILD: &str = "L10N_TEST_TERM_WRITER";
+    if let Some(directory) = std::env::var_os(CHILD) {
+        let directory = std::path::PathBuf::from(directory);
+        std::fs::write(directory.join("started"), "").unwrap();
+        TermLibrary::transaction(directory.join("terms.json"), None, |library| {
+            library.add_term("child".into(), "B".into(), String::new(), None, "en".into())
+        })
+        .unwrap();
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("terms.json");
+    let (library, mut child) = TermLibrary::transaction(&path, None, |library| {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                concat!(module_path!(), "::term_writer_serializes_across_processes")
+                    .split_once("::")
+                    .unwrap()
+                    .1,
+            ])
+            .env(CHILD, dir.path())
+            .spawn()
+            .unwrap();
+        for _ in 0..500 {
+            if dir.path().join("started").exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(dir.path().join("started").exists());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(child.try_wait().unwrap().is_none());
+        library.add_term(
+            "parent".into(),
+            "A".into(),
+            String::new(),
+            None,
+            "en".into(),
+        )?;
+        Ok(child)
+    })
+    .unwrap();
+    assert_eq!(library.revision, 1);
+    assert!(child.wait().unwrap().success());
+    let loaded = TermLibrary::load_from_file(path).unwrap();
+    assert_eq!((loaded.revision, loaded.terms.len()), (2, 2));
 }
 
 #[test]

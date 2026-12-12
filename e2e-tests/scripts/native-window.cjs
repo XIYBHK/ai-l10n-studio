@@ -2,7 +2,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const appTitle = require('../../src-tauri/tauri.conf.json').app.windows[0].title;
 
-function nativeWindow(action, title = appTitle, fixture) {
+function nativeWindow(action, title = appTitle, fixture, point) {
   const result = spawnSync(
     'pwsh.exe',
     [
@@ -18,6 +18,7 @@ function nativeWindow(action, title = appTitle, fixture) {
       action,
       '-WindowTitle',
       title,
+      ...(point ? ['-X', String(point.x), '-Y', String(point.y)] : []),
       ...(fixture ? ['-TemporaryFixture'] : []),
     ],
     { encoding: 'utf8', shell: false, windowsHide: true }

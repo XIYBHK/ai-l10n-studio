@@ -19,6 +19,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { POEntry, WorkspaceDocument } from '../types/tauri';
 import { createModuleLogger } from '../utils/logger';
+import { withPluralTranslation } from '../utils/poDocument';
 
 const log = createModuleLogger('useTranslationStore');
 
@@ -58,7 +59,12 @@ interface TranslationState {
   discardDraft: (index: number, pluralIndex: number | null) => void;
   clearTranslations: (indices: number[]) => void;
   commitDrafts: (indices?: number[]) => number[];
-  markSaved: (documentRevision: number, contentRevision: number, path: string) => void;
+  markSaved: (
+    documentRevision: number,
+    contentRevision: number,
+    path: string,
+    base: WorkspaceDocument['disk_base']
+  ) => void;
   updateEntries: (
     updates: { index: number; updates: Partial<POEntry> }[],
     revision?: number
@@ -233,8 +239,11 @@ export const useTranslationStore = create<TranslationState>()(
           };
           if (draft.pluralIndex === null) patch.msgstr = draft.value;
           else {
-            patch.msgstr_plural = [...(patch.msgstr_plural ?? entry.msgstr_plural)];
-            patch.msgstr_plural[draft.pluralIndex] = draft.value;
+            patch.msgstr_plural = withPluralTranslation(
+              patch.msgstr_plural ?? entry.msgstr_plural,
+              draft.pluralIndex,
+              draft.value
+            );
           }
           patches.set(draft.entryIndex, patch);
           drafts ??= { ...state.drafts };
@@ -282,10 +291,12 @@ export const useTranslationStore = create<TranslationState>()(
         );
       },
 
-      markSaved: (revision, contentRevision, path) => {
-        if (get().documentRevision === revision)
+      markSaved: (revision, contentRevision, path, base) => {
+        const { document, documentRevision } = get();
+        if (documentRevision === revision)
           set({
             savedContentRevision: contentRevision,
+            document: document && base ? { ...document, disk_base: base } : document,
             currentFilePath: path,
           });
       },

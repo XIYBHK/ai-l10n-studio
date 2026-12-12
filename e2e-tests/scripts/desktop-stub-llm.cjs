@@ -30,9 +30,10 @@ async function complete(request, requests) {
   const payload = JSON.parse(body.messages.at(-1).content.split('\n').at(-1));
   if (Array.isArray(payload.entries)) {
     const sources = payload.entries.map((entry) => entry.text);
-    const translations = sources.map((source) => {
+    const translations = payload.entries.map((entry) => {
+      const source = entry.text;
       assert.ok(batchTranslations.has(source), 'Unexpected batch source: ' + source);
-      return batchTranslations.get(source);
+      return { id: entry.id, translation: batchTranslations.get(source) };
     });
     requests.push({ kind: 'batch', sources });
     return JSON.stringify(translations);

@@ -48,7 +48,23 @@ pub fn run() {
         ::log::info!("Tokio console 监控已启用");
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let (builder, context) = {
+        let mut context = context;
+        for window in &mut context.config_mut().app.windows {
+            if window.label == "main" {
+                window.decorations = false;
+                window.transparent = true;
+            }
+        }
+        (
+            builder.plugin(tauri_plugin_window_integration::init()),
+            context,
+        )
+    };
+    builder
         .setup(|_| {
             tauri::async_runtime::block_on(utils::init::init_app())?;
             Ok(())
@@ -114,7 +130,7 @@ pub fn run() {
             // 翻译任务取消
             cancel_translation,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

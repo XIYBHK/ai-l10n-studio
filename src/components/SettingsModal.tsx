@@ -97,6 +97,7 @@ export function SettingsModal({ visible, onClose }: SettingsModalProps) {
       open={visible}
       onCancel={onClose}
       footer={null}
+      centered
       width={960}
       destroyOnHidden
       styles={{

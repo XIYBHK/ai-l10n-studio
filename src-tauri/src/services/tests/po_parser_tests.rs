@@ -98,7 +98,7 @@ fn parses_and_roundtrips_rich_po() {
     assert_eq!(document.entries[0].msgstr_plural, vec!["你好", "你好们"]);
     assert!(document.entries[0].flags.contains(&"fuzzy".to_string()));
     assert!(document.entries[1].obsolete);
-    parser.write_file(&output, &document).unwrap();
+    document.disk_base = Some(parser.write_file(&output, &document).unwrap());
     let mut reparsed = parser.parse_file(&output).unwrap();
     // Serialization may change physical layout, but not entry semantics.
     for entry in document

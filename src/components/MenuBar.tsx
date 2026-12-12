@@ -9,11 +9,12 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { Tooltip, Typography } from 'antd';
+import { Dropdown, Tooltip, Typography } from 'antd';
 import {
   ArrowRightOutlined,
   BugOutlined,
   ApiOutlined,
+  EllipsisOutlined,
   FileAddOutlined,
   MoonOutlined,
   SearchOutlined,
@@ -48,7 +49,7 @@ import {
 } from './CommandPalette';
 import { LazyModalFallback } from './ui/LazyModalFallback';
 import styles from './MenuBar.module.css';
-import studioMark from '../../assets/icon/studio.svg';
+import { WindowTitleBar } from './WindowTitleBar';
 const { Text } = Typography;
 const log = createModuleLogger('MenuBar');
 const WorkspaceLibraryDialog = lazy(() =>
@@ -135,7 +136,7 @@ export const MenuBar = memo(function MenuBar({
   const { languages } = useSupportedLanguages();
   const sourceLanguage = useSourceLanguage();
   const targetLanguage = useTargetLanguage();
-  const hasFile = useTranslationStore((state) => !!state.currentFilePath);
+  const filePath = useTranslationStore((state) => state.currentFilePath);
   const documentRevision = useTranslationStore((state) => state.documentRevision);
   const workspaceCommands = useContext(WorkspaceCommandContext);
   const revealCurrentEntry = workspaceCommands?.revealCurrentEntry;
@@ -158,7 +159,7 @@ export const MenuBar = memo(function MenuBar({
     [documentRevision, revealCurrentEntry]
   );
 
-  const isCompact = useWindowWidth() < 1100;
+  const isCompact = useWindowWidth() < 960;
   const sourceName = languages.find((language) => language.code === sourceLanguage)?.display_name;
   const handleTargetLanguageChange = useCallback(
     (langCode: string, langInfo: LanguageInfo | undefined) => {
@@ -197,7 +198,7 @@ export const MenuBar = memo(function MenuBar({
       execute: onTranslateAll,
     });
   }
-  if (workspaceCommands && (hasEntries || hasFile)) {
+  if (workspaceCommands && (hasEntries || filePath)) {
     paletteCommands.push({
       id: 'assistant',
       label: t('commandPalette.assistant'),
@@ -206,137 +207,141 @@ export const MenuBar = memo(function MenuBar({
   }
 
   return (
-    <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
-      <div className={`glass-surface ${styles.capsule} ${styles.context}`}>
-        <div className={styles.brand}>
-          <img className={styles.brandMark} src={studioMark} alt="" />
-          <strong className={styles.brandName}>
-            {isCompact ? t('app.nameShort') : t('app.name')}
-          </strong>
-        </div>
+    <>
+      <WindowTitleBar filePath={filePath}>
+        <button
+          type="button"
+          className={styles.commandTrigger}
+          aria-label={t('commandPalette.title')}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          onClick={openPalette}
+        >
+          <SearchOutlined aria-hidden="true" />
+          <span>{t('commandPalette.search')}</span>
+          <kbd>{modifier}K</kbd>
+        </button>
+      </WindowTitleBar>
+      <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
         {hasEntries && (
-          <div className={styles.language}>
-            <Text className={styles.source}>
-              {sourceName || sourceLanguage || t('menu.autoDetect')}
-            </Text>
-            <ArrowRightOutlined className={styles.arrow} aria-hidden="true" />
-            <LanguageSelector
-              value={targetLanguage}
-              onChange={handleTargetLanguageChange}
-              placeholder={t('menu.targetLanguage')}
-              disabled={isTranslating || isLoadingFile}
-              style={{ width: isCompact ? 150 : 192 }}
-            />
+          <div className={`glass-surface ${styles.capsule} ${styles.context}`}>
+            <div className={styles.language}>
+              <Text className={styles.source}>
+                {sourceName || sourceLanguage || t('menu.autoDetect')}
+              </Text>
+              <ArrowRightOutlined className={styles.arrow} aria-hidden="true" />
+              <LanguageSelector
+                shortLabel
+                value={targetLanguage}
+                onChange={handleTargetLanguageChange}
+                placeholder={t('menu.targetLanguage')}
+                disabled={isTranslating || isLoadingFile}
+                style={{ width: isCompact ? 150 : 192 }}
+              />
+            </div>
+            <FileProgress isTranslating={isTranslating} />
           </div>
         )}
-      </div>
-      <div className={styles.progressSlot}>
-        <div className={`glass-surface ${styles.capsule} ${styles.centerCapsule}`}>
-          {hasEntries && <FileProgress isTranslating={isTranslating} />}
-          <Tooltip title={t('commandPalette.title')}>
-            <ActionButton
-              size="small"
-              variant="text"
-              className={styles.commandTrigger}
-              icon={<SearchOutlined aria-hidden="true" />}
-              aria-label={t('commandPalette.title')}
-              aria-haspopup="dialog"
-              aria-keyshortcuts="Meta+K Control+K"
-              onClick={openPalette}
-            >
-              <kbd>{modifier}K</kbd>
-            </ActionButton>
-          </Tooltip>
-        </div>
-      </div>
-      <div className={`glass-surface ${styles.capsule}`}>
-        {!activeAIConfig && (
-          <Tooltip title={t('menu.configureAI')}>
-            <ActionButton
-              variant="text"
-              size="small"
-              icon={<ApiOutlined />}
-              className={styles.warning}
-              onClick={onSettings}
-              aria-label={t('menu.configureAI')}
-            />
-          </Tooltip>
-        )}
-        <Tooltip title={t('menu.import')}>
-          <ActionButton
-            variant="secondary"
-            className={styles.bezel}
-            size="small"
-            icon={<FileAddOutlined />}
-            onClick={onOpenFile}
-            aria-label={t('menu.import')}
-          >
-            {isCompact ? null : t('menu.import')}
-          </ActionButton>
-        </Tooltip>
-        <Tooltip title={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}>
-          <ActionButton
-            className={isTranslating ? styles.stop : undefined}
-            variant={isTranslating ? 'danger' : 'primary'}
-            size="small"
-            icon={isTranslating ? <StopOutlined /> : <TranslationOutlined />}
-            onClick={isTranslating ? onCancelTranslation : onTranslateAll}
-            disabled={!activeAIConfig || !hasEntries || (isLoadingFile && !isTranslating)}
-            aria-busy={isTranslating}
-            aria-label={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}
-          >
-            {isCompact ? null : isTranslating ? t('menu.translating') : t('menu.batchTranslate')}
-          </ActionButton>
-        </Tooltip>
-        <Tooltip title={t('menu.saveHint')}>
-          <ActionButton
-            variant="secondary"
-            className={styles.bezel}
-            size="small"
-            icon={<SaveOutlined />}
-            onClick={(event) => (event.shiftKey ? onSaveAsFile() : onSaveFile())}
-            disabled={!hasEntries || isLoadingFile}
-            data-testid="menu-save-button"
-            aria-label={t('menu.save')}
-          >
-            {isCompact ? null : t('menu.save')}
-          </ActionButton>
-        </Tooltip>
-        <div className={styles.actions}>
-          <Tooltip title={themeLabel}>
-            <ActionButton
-              variant="text"
-              size="small"
-              icon={isDarkMode ? <SunOutlined /> : <MoonOutlined />}
-              onClick={toggleTheme}
-              data-testid="menu-theme-toggle"
-              aria-label={themeLabel}
-            />
-          </Tooltip>
-          <Tooltip title={t('menu.settings')}>
-            <ActionButton
-              variant="text"
-              size="small"
-              icon={<SettingOutlined />}
-              onClick={onSettings}
-              data-testid="menu-settings-button"
-              aria-label={t('menu.settings')}
-            />
-          </Tooltip>
-          {onDevTools && (
-            <Tooltip title={t('menu.devTools')}>
+        <div className={`glass-surface ${styles.capsule}`}>
+          {!activeAIConfig && (
+            <Tooltip title={t('menu.configureAI')}>
               <ActionButton
                 variant="text"
                 size="small"
-                icon={<BugOutlined />}
-                onClick={onDevTools}
-                data-testid="menu-devtools-button"
-                aria-label={t('menu.devTools')}
+                icon={<ApiOutlined />}
+                className={styles.warning}
+                onClick={onSettings}
+                aria-label={t('menu.configureAI')}
               />
             </Tooltip>
           )}
+          <Tooltip title={t('menu.import')}>
+            <ActionButton
+              variant="secondary"
+              className={styles.bezel}
+              size="small"
+              icon={<FileAddOutlined />}
+              onClick={onOpenFile}
+              aria-label={t('menu.import')}
+            >
+              {isCompact ? null : t('menu.import')}
+            </ActionButton>
+          </Tooltip>
+          <Tooltip title={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}>
+            <ActionButton
+              className={isTranslating ? styles.stop : undefined}
+              variant={isTranslating ? 'danger' : 'primary'}
+              size="small"
+              icon={isTranslating ? <StopOutlined /> : <TranslationOutlined />}
+              onClick={isTranslating ? onCancelTranslation : onTranslateAll}
+              disabled={!activeAIConfig || !hasEntries || (isLoadingFile && !isTranslating)}
+              aria-busy={isTranslating}
+              aria-label={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}
+            >
+              {isCompact ? null : isTranslating ? t('menu.translating') : t('menu.batchTranslate')}
+            </ActionButton>
+          </Tooltip>
+          <Tooltip title={t('menu.saveHint')}>
+            <ActionButton
+              variant="secondary"
+              className={styles.bezel}
+              size="small"
+              icon={<SaveOutlined />}
+              onClick={(event) => (event.shiftKey ? onSaveAsFile() : onSaveFile())}
+              disabled={!hasEntries || isLoadingFile}
+              data-testid="menu-save-button"
+              aria-label={t('menu.save')}
+            >
+              {isCompact ? null : t('menu.save')}
+            </ActionButton>
+          </Tooltip>
+          <div className={styles.actions}>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              autoFocus
+              menu={{
+                items: [
+                  {
+                    key: 'settings',
+                    icon: <SettingOutlined />,
+                    label: <span data-testid="menu-settings-button">{t('menu.settings')}</span>,
+                    onClick: onSettings,
+                  },
+                  {
+                    key: 'theme',
+                    icon: isDarkMode ? <SunOutlined /> : <MoonOutlined />,
+                    label: <span data-testid="menu-theme-toggle">{themeLabel}</span>,
+                    onClick: toggleTheme,
+                  },
+                  ...(onDevTools
+                    ? [
+                        {
+                          key: 'devtools',
+                          icon: <BugOutlined />,
+                          label: (
+                            <span data-testid="menu-devtools-button">{t('menu.devTools')}</span>
+                          ),
+                          onClick: onDevTools,
+                        },
+                      ]
+                    : []),
+                ],
+              }}
+            >
+              <button
+                className={styles.more}
+                type="button"
+                aria-label={t('menu.more')}
+                aria-haspopup="menu"
+                data-testid="menu-more"
+              >
+                <EllipsisOutlined />
+              </button>
+            </Dropdown>
+          </div>
         </div>
-      </div>
+      </nav>
       <CommandPalette
         open={paletteOpen}
         onClose={closePalette}
@@ -354,7 +359,7 @@ export const MenuBar = memo(function MenuBar({
           />
         </Suspense>
       )}
-    </nav>
+    </>
   );
 });
 export default MenuBar;

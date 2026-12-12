@@ -42,6 +42,13 @@ export function createTargetDocument(
   };
 }
 
+export function withPluralTranslation(values: string[], index: number, value: string): string[] {
+  const next = [...values];
+  while (next.length < index) next.push('');
+  next[index] = value;
+  return next;
+}
+
 export function pluralCount(entry: POEntry, metadata: PODocument['metadata']): number {
   if (!entry.msgid_plural) return 1;
   const match = /nplurals\s*=\s*(\d+)/.exec(metadata['Plural-Forms'] ?? '');

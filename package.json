@@ -1,7 +1,10 @@
 {
   "name": "po-translator-gui",
   "version": "1.0.0",
-  "description": "PO鏂囦欢AI缈昏瘧宸ュ叿 - Tauri鐗堟湰",
+  "description": "AI L10n Studio — review and translate PO, JSON and CSV localization files",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:XIYBHK/ai-l10n-studio",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -26,7 +29,7 @@
     "test:e2e:close": "node e2e-tests/scripts/window-close-suite.cjs",
     "test:e2e:desktop": "node --test --test-concurrency=1 e2e-tests/specs/desktop-workflow.cjs e2e-tests/specs/desktop-shell.cjs e2e-tests/specs/desktop-close.cjs",
     "test:e2e:visual": "node --test e2e-tests/specs/desktop-visual.cjs",
-    "verify:all": "node -e \"for (const flag of ['UPDATE_VISUAL_BASELINES', 'E2E_VISUAL_GEOMETRY_ONLY']) if (process.env[flag] === '1') throw Error('Unset ' + flag + ' before verify:all')\" && tsc --noEmit --incremental false && prettier --check src docs e2e-tests && npm run test:run && cargo test --manifest-path src-tauri/Cargo.toml && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets && npm run test:e2e:desktop && npm run test:e2e:visual",
+    "verify:all": "node -e \"for (const flag of ['UPDATE_VISUAL_BASELINES', 'E2E_VISUAL_GEOMETRY_ONLY']) if (process.env[flag] === '1') throw Error('Unset ' + flag + ' before verify:all')\" && tsc --noEmit --incremental false && prettier --check src docs e2e-tests && npm run test:run -- --maxWorkers=4 && cargo test --manifest-path src-tauri/Cargo.toml && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets && npm run test:e2e:build && npm run test:e2e:desktop && npm run test:e2e:visual",
     "test:e2e": "npm run test:e2e:build && npm --prefix e2e-tests run test && npm run test:e2e:close"
   },
   "dependencies": {
@@ -58,7 +61,7 @@
     "@vitejs/plugin-react": "^5.1.2",
     "@vitest/coverage-v8": "^4.0.18",
     "@vitest/ui": "^4.0.18",
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "jsdom": "^28.1.0",
     "prettier": "^3.8.3",
     "typescript": "^5.9.3",

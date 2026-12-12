@@ -1,7 +1,6 @@
 {
   "app": {
     "name": "AI L10n Studio",
-    "nameShort": "AI L10n",
     "title": "PO Translator"
   },
   "editorTerms": {
@@ -23,6 +22,7 @@
     "extra": "Extra {{tokens}}",
     "placeholderOrder": "Unnumbered placeholder out of order: expected {{source}}, found {{target}}",
     "unpairedTag": "Unpaired tag: {{token}}",
+    "tagOrder": "Keep the tags in their original order.",
     "issueCount": "{{count}} translation quality issues",
     "issueCount_one": "{{count}} translation quality issue",
     "issueCount_other": "{{count}} translation quality issues",
@@ -32,7 +32,14 @@
       "total": "Total line breaks {{source}} → {{target}}"
     }
   },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close window"
+  },
   "menu": {
+    "more": "More actions",
     "mainMenu": "Main menu",
     "saveAs": "Save as…",
     "targetLanguage": "Target language",
@@ -73,6 +80,9 @@
   },
   "document": {
     "unsaved": "File not saved",
+    "diskConflict": "The file changed or was deleted on disk. No file was overwritten. Save as a new file or reopen the disk version.",
+    "csvLanguage": "Which language are the existing CSV translations in?",
+    "csvKeep": "Keep translations and open",
     "unsavedTitle": "Save changes to the current file?",
     "unsavedDescription": "This file contains unsaved translations or editor drafts.",
     "discard": "Discard changes",
@@ -80,8 +90,8 @@
     "newLanguageDescription": "Keep source text and context, clear old translations and set plural rules for the new language. Changes to the current file are handled first; the new file must be saved separately.",
     "createTarget": "Create target language file",
     "unsupportedPlural": "Plural rules for {{language}} are unavailable. Open a PO file with the required language metadata.",
-    "memorySaveFailed": "Translations are preserved, but memory could not be updated. These entries still need confirmation.",
-    "confirmFailed": "Could not confirm translations: {{error}}"
+    "memorySaveFailed": "File saving will continue. Translation memory confirmation failed: {{error}}",
+    "confirmFailed": "Translation memory confirmation failed: {{error}}"
   },
   "libraryDraft": {
     "discardTitle": "Discard unsaved library changes?",
@@ -460,9 +470,7 @@
       "detectLanguage": "Language detection failed",
       "targetLanguage": "Failed to choose target language",
       "parsePo": "Failed to parse PO file",
-      "savePo": "Failed to save PO file",
       "parseLocalization": "Failed to parse localization file",
-      "saveLocalization": "Failed to save localization file",
       "detectFormat": "Failed to detect file format",
       "fileMetadata": "Failed to read file metadata",
       "loadLogs": "Failed to load backend logs",

@@ -18,11 +18,21 @@ const {
   startVisualRun,
 } = require('../scripts/visual-baseline.cjs');
 
-const visualPo = po.replace('msgid "Open vault"', 'msgid "' + visualVaultSource + '"');
+// Existing fuzzy translations can have QA issues. Invalid model replies are rejected before rendering.
+const visualPo = po
+  .replace('msgctxt "qa"', '#, fuzzy\nmsgctxt "qa"')
+  .replace('after editing."\nmsgstr ""', 'after editing."\nmsgstr "编辑后请保存。"')
+  .replace(
+    'msgctxt "vault"\nmsgid "Open vault"\nmsgstr ""',
+    '#, fuzzy\nmsgctxt "vault"\nmsgid "' + visualVaultSource + '"\nmsgstr "打开保险箱"'
+  );
 
 async function setTheme(page, theme) {
   const current = await page.locator('html[data-theme]').getAttribute('data-theme');
-  if (current !== theme) await page.getByTestId('menu-theme-toggle').click();
+  if (current !== theme) {
+    await page.getByTestId('menu-more').click();
+    await page.getByTestId('menu-theme-toggle').click();
+  }
   await page.locator('html[data-theme="' + theme + '"]').waitFor({ state: 'attached' });
 }
 

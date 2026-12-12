@@ -29,7 +29,7 @@ import { i18nCommands } from '../services/translationCommands';
 import { createModuleLogger } from '../utils/logger';
 import { createTargetDocument, translationSlots } from '../utils/poDocument';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
-import { askTargetDocument } from '../components/UnsavedDocumentDialog';
+import { askCsvLanguage, askTargetDocument } from '../components/UnsavedDocumentDialog';
 import { notificationManager } from '../utils/notificationManager';
 
 const log = createModuleLogger('useTranslationFlow');
@@ -136,7 +136,22 @@ export function useTranslationFlow() {
         if (!path || !isCurrent()) return;
         let approval = await prepareLeave.current();
         if (approval === null || !isCurrent()) return;
-        let document = await localizationFileCommands.parse(path);
+        const readDocument = async () => {
+          const parsed = await localizationFileCommands.parse(path);
+          if (!isCurrent()) return null;
+          if (
+            parsed.format === 'csv' &&
+            !parsed.metadata.Language &&
+            parsed.entries.some((entry) => entry.msgstr.trim())
+          ) {
+            const language = await askCsvLanguage(modal);
+            if (!language || !isCurrent()) return null;
+            return { ...parsed, metadata: { ...parsed.metadata, Language: language } };
+          }
+          return parsed;
+        };
+        let document = await readDocument();
+        if (!document) return;
         while (
           isCurrent() &&
           approval.editRevision !== useTranslationStore.getState().editRevision
@@ -144,10 +159,14 @@ export function useTranslationFlow() {
           approval = await prepareLeave.current(true);
           if (approval === null || !isCurrent()) return;
           // The save destination can be the file being opened, including via a path alias.
-          if (approval.saved) document = await localizationFileCommands.parse(path);
+          if (approval.saved) {
+            document = await readDocument();
+            if (!document) return;
+          }
         }
         if (!isCurrent()) return;
-        startTransition(() => useTranslationStore.getState().setDocument(document, path));
+        const loaded = document;
+        startTransition(() => useTranslationStore.getState().setDocument(loaded, path));
         loadedRevision = useTranslationStore.getState().documentRevision;
         setProgress(0);
         resetSessionStats();
@@ -176,7 +195,7 @@ export function useTranslationFlow() {
         log.logError(error, 'Language detection failed');
       }
     },
-    [prepareLeave, resetSessionStats, setProgress]
+    [modal, prepareLeave, resetSessionStats, setProgress]
   );
 
   useEffect(() => {

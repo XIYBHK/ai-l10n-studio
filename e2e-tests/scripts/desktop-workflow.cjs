@@ -88,6 +88,7 @@ function desktop(page, directory) {
   }
 
   async function openDevTools() {
+    await page.getByTestId('menu-more').click();
     const [child] = await Promise.all([
       page.context().waitForEvent('page'),
       page.getByTestId('menu-devtools-button').click(),

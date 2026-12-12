@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$ExecutablePath,
   [Parameter(Mandatory = $true)][string]$ExpectedOwner,
-  [ValidateSet('close', 'probe', 'place')][string]$Action = 'probe',
+  [ValidateSet('close', 'probe', 'place', 'snap')][string]$Action = 'probe',
   [string]$WindowTitle,
   [switch]$TemporaryFixture,
   [int]$X,
@@ -36,6 +36,25 @@ public static class IsolatedWindowActions {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
   [DllImport("user32.dll", SetLastError = true)] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr previous, string className, string title);
+  [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+  [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr window, ref Point point);
+  public static bool ActivateSnapButton(IntPtr parent, int x, int y) {
+    var previous = SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try {
+      return CheckAndPress(parent, new Point { X = x, Y = y });
+    } finally { SetThreadDpiAwarenessContext(previous); }
+  }
+  private static bool CheckAndPress(IntPtr parent, Point expected) {
+    var button = FindWindowEx(parent, IntPtr.Zero, "TauriPluginWindowIntegrationSnapOverlay", null);
+    if (button == IntPtr.Zero || !IsWindowVisible(button) || !GetWindowRect(button, out Rect r)) return false;
+    if (!ClientToScreen(parent, ref expected) || Math.Abs(expected.X - (r.Left + r.Right) / 2) > 2 || Math.Abs(expected.Y - (r.Top + r.Bottom) / 2) > 2) return false;
+    var point = new IntPtr((expected.Y << 16) | (expected.X & 0xffff));
+    // WM_NCHITTEST must return HTMAXBUTTON before simulating a native press and release.
+    if (SendMessageTimeout(button, 0x84, IntPtr.Zero, point, 2, 2000, out IntPtr hit) == IntPtr.Zero || hit.ToInt32() != 9) return false;
+    return PostMessage(button, 0xA1, hit, point) && PostMessage(button, 0xA2, hit, point);
+  }
   [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
   [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
@@ -98,6 +117,11 @@ if ($Action -eq 'place') {
 }
 $handle = [IsolatedWindowActions]::Find([uint32]$ownedProcess.Id, $WindowTitle)
 if ($handle -eq [IntPtr]::Zero) { throw "Owned window not found: $WindowTitle" }
+if ($Action -eq 'snap') {
+  if (-not [IsolatedWindowActions]::ActivateSnapButton($handle, $X, $Y)) { throw 'Native maximize hit test failed or misaligned' }
+  @{ command = 'HTMAXBUTTON' } | ConvertTo-Json -Compress
+  exit 0
+}
 # SC_CLOSE follows the same native command as the title-bar close button.
 if (-not [IsolatedWindowActions]::PostMessage($handle, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero)) {
   throw 'Failed to post the native close command'

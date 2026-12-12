@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "windows-titlebar",
+  "description": "Windows main window drag, maximize and native Snap Layout hit testing",
+  "windows": ["main"],
+  "platforms": ["windows"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize",
+    "window-integration:allow-update-snap-geometry",
+    "window-integration:allow-clear-snap-geometry"
+  ]
+}

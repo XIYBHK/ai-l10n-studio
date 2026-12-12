@@ -13,7 +13,7 @@ import type { BatchResultWithTaskId } from '../types/generated/BatchResultWithTa
 import type { TranslationItem } from '../types/generated/TranslationItem';
 import type { POEntry, TranslationStats } from '../types/tauri';
 import { isMemoryCandidatePhrase, type MemoryCandidate } from '../utils/memoryAdmission';
-import { statsDelta, type TranslationSlot } from '../utils/poDocument';
+import { statsDelta, withPluralTranslation, type TranslationSlot } from '../utils/poDocument';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
 
 interface TranslationResultsOptions {
@@ -167,8 +167,11 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
         const patch = patches.get(slot.entryIndex) ?? {};
         if (slot.pluralIndex === null) patch.msgstr = item.translation;
         else {
-          patch.msgstr_plural = [...(patch.msgstr_plural ?? entry.msgstr_plural)];
-          patch.msgstr_plural[slot.pluralIndex] = item.translation;
+          patch.msgstr_plural = withPluralTranslation(
+            patch.msgstr_plural ?? entry.msgstr_plural,
+            slot.pluralIndex,
+            item.translation
+          );
         }
         patch.needsReview = true;
         patch.translationSource = item.source;

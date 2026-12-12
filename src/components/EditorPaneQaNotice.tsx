@@ -22,6 +22,9 @@ export function issueDetails(issue: QaIssue, t: TFunction): string[] {
   if (issue.type === 'html_tag' && issue.detail.unpaired) {
     details.push(t('qa.unpairedTag', { token: issue.detail.unpaired }));
   }
+  if (issue.type === 'html_tag' && issue.detail.reordered) {
+    details.push(t('qa.tagOrder'));
+  }
   if (issue.type === 'placeholder' && issue.detail.outOfOrder) {
     details.push(t('qa.placeholderOrder', issue.detail.outOfOrder));
   }

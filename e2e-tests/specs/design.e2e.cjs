@@ -131,8 +131,10 @@ async function closeModal() {
   await browser.executeAsync((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 }
 async function setTheme(theme) {
-  if ((await browser.execute(() => document.documentElement.dataset.theme)) !== theme)
+  if ((await browser.execute(() => document.documentElement.dataset.theme)) !== theme) {
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-theme-toggle"]').click();
+  }
   await browser.waitUntil(
     async () => (await browser.execute(() => document.documentElement.dataset.theme)) === theme
   );
@@ -279,6 +281,7 @@ describe('Frontend design release regressions', () => {
     await capture('editor-dark');
     await browser.setWindowSize(1000, 700);
     await capture('editor-narrow-dark');
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-settings-button"]').click();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     await (await browser.$$('.ant-tabs-tab-btn'))[2].click();
@@ -312,6 +315,7 @@ describe('Frontend design release regressions', () => {
     await capture('editor-narrow-en-dark');
     await setTheme('light');
     await capture('editor-narrow-en-light');
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-settings-button"]').click();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     await capture('settings-narrow-en-light');

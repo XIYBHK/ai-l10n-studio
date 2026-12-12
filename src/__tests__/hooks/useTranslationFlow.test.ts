@@ -143,7 +143,7 @@ describe('useTranslationFlow document boundaries', () => {
     expect(result.current.entries[0].msgid).toBe('New');
     expect(result.current.targetLanguage).toBe('fr');
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'));
+    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'), false);
   });
 
   it('maps plural slots in one update, counts cumulative stats once and isolates reopened files', async () => {
@@ -291,10 +291,14 @@ describe('useTranslationFlow document boundaries', () => {
 
     await act(async () => result.current.saveAsFile());
     expect(mocks.saveFile).toHaveBeenCalledWith('json', undefined);
-    expect(mocks.save).toHaveBeenCalledWith('new.json', {
-      ...doc,
-      metadata: { Language: 'ja' },
-    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      'new.json',
+      {
+        ...doc,
+        metadata: { Language: 'ja' },
+      },
+      true
+    );
   });
 
   it('exports JSON to a chosen path on first save and reuses it for later saves', async () => {
@@ -320,8 +324,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledTimes(2);
     expect(mocks.save.mock.calls).toEqual([
-      ['messages.fr.json', doc],
-      ['messages.fr.json', doc],
+      ['messages.fr.json', doc, true],
+      ['messages.fr.json', doc, false],
     ]);
   });
 
@@ -351,8 +355,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith('csv', 'story.fr.csv');
     expect(mocks.save.mock.calls).toEqual([
-      ['story.fr.csv', doc],
-      ['story.fr.csv', doc],
+      ['story.fr.csv', doc, true],
+      ['story.fr.csv', doc, false],
     ]);
 
     await act(async () => result.current.changeTargetLanguage('ja'));

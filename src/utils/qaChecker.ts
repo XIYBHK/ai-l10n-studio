@@ -17,7 +17,7 @@ export type QaIssue =
       type: 'html_tag';
       severity: 'error';
       message: 'qa.htmlTag';
-      detail: TokenDifference & { unpaired?: string };
+      detail: TokenDifference & { unpaired?: string; reordered?: boolean };
     }
   | {
       type: 'newline';
@@ -27,50 +27,56 @@ export type QaIssue =
     };
 
 const placeholders =
-  /%%|%(?:\d+\$|\([A-Za-z0-9_]+\))?[-+#0']{0,6}(?:\d+|\*(?:\d+\$)?)?(?:\.(?:\d+|\*(?:\d+\$)?))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn]|\{\{[A-Za-z0-9_]+\}\}|\{[A-Za-z0-9_]+\}/g;
+  /%%|%(?:\d+\$|\([A-Za-z0-9_]+\))?[-+ #0']*(?:[1-9]\d*|\*(?:\d+\$)?)?(?:\.(?:\d*|\*(?:\d+\$)?))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn]|\{\{[A-Za-z0-9_]+\}\}|\{[A-Za-z0-9_]+\}/g;
 const tags =
-  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\/?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/gu;
-const voidHtmlTags = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
+  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\/?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>|(<\/[\p{L}_:]|<!--|<!\[CDATA\[|<[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*(?:\s+[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*\s*=|(?:\s+[\w.:-]+)*\s*\/?$))/gu;
+const optionalEnd = new Set(
+  'area base br col embed hr img input link meta param source track wbr html head body li dt dd p rt rp option optgroup colgroup thead tbody tfoot tr td th'.split(
+    ' '
+  )
+);
+const keyLabels = new Set(
+  'Enter Esc Escape Space Tab Backspace Shift Ctrl Alt Delete Return'.split(' ')
+);
 const newlineParts = ['leading', 'trailing', 'total'] as const;
 
 function* placeholderTokens(text: string) {
   for (const { 0: token, index } of text.matchAll(placeholders)) {
     const before = text[index - 1] ?? '';
     const after = text[index + token.length] ?? '';
-    if (token === '%%') continue;
     if (token.startsWith('{') && (before === '{' || after === '}')) continue;
     // A percentage followed immediately by a word is usually literal, e.g. 50%off.
-    if (/^%[a-z]$/i.test(token) && /\d/.test(before) && /[a-z]/i.test(after)) continue;
+    if (
+      /^% *[a-z]$/i.test(token) &&
+      (token.includes(' ') || /\d/.test(before)) &&
+      /[a-z]/i.test(after)
+    )
+      continue;
     yield token;
   }
 }
 
-function* tagTokens(text: string) {
-  for (const [token, name] of text.matchAll(tags)) {
-    if (!name) continue; // Comments and CDATA are not tags to preserve by name.
+function markup(text: string) {
+  const tokens: string[] = [];
+  const open: string[] = [];
+  let unpaired: string | undefined;
+  const optional = (name: string) => optionalEnd.has(name.toLowerCase());
+  for (const [token, name, unfinished] of text.matchAll(tags)) {
+    tokens.push(token);
+    if (unfinished) unpaired ??= token;
+    if (!name || token.endsWith('/>')) continue;
     if (token.startsWith('</')) {
-      yield `</${name}>`;
-    } else if (token.endsWith('/>') || voidHtmlTags.has(name.toLowerCase())) {
-      yield `<${name}/>`;
-    } else {
-      yield `<${name}>`;
+      while (open.length && open[open.length - 1] !== name && optional(open[open.length - 1]))
+        open.pop();
+      if (open.pop() !== name) unpaired ??= token;
+    } else if (
+      !(keyLabels.has(name) && token === '<' + name + '>' && !text.includes('</' + name + '>'))
+    ) {
+      open.push(name);
     }
   }
+  const missing = open.reverse().find((name) => !optional(name));
+  return { tokens, unpaired: unpaired ?? (missing ? '<' + missing + '>' : undefined) };
 }
 
 function countTokens(tokens: Iterable<string>): Map<string, number> {
@@ -90,28 +96,54 @@ function tokenDifference(source: Iterable<string>, target: Iterable<string>): To
   return { missing: difference(expected, actual), extra: difference(actual, expected) };
 }
 
-function unpairedTag(tokens: string[]): string | undefined {
-  const open: string[] = [];
-  for (const token of tokens) {
-    if (token.endsWith('/>')) continue;
-    if (!token.startsWith('</')) {
-      open.push(token);
-    } else if (open.pop()?.slice(1) !== token.slice(2)) {
-      return token;
-    }
-  }
-  return open[open.length - 1];
-}
-
 function printfOrderDifference(
   source: string[],
   target: string[]
 ): PrintfOrderDifference | undefined {
-  const isSequential = (token: string) => /^%(?!\d+\$|\()/.test(token);
+  const isSequential = (token: string) => /^%(?!%|\d+\$|\()/.test(token);
   const expected = source.filter(isSequential);
   const actual = target.filter(isSequential);
   const index = expected.findIndex((token, i) => token !== actual[i]);
   return index < 0 ? undefined : { source: expected[index], target: actual[index] };
+}
+
+// Compare the arguments consumed by each directive when the translator switches
+// to numbered printf. Width and precision stars consume arguments before the value.
+function positionalSignature(tokens: string[]): string[] | undefined {
+  let next = 1;
+  let numbered: boolean | undefined;
+  let valid = true;
+  const argument = (position?: string) => {
+    const explicit = position !== undefined;
+    numbered ??= explicit;
+    if (numbered !== explicit) valid = false;
+    if (!explicit) return next++;
+    const index = Number(position);
+    if (!Number.isSafeInteger(index) || index < 1) valid = false;
+    return index;
+  };
+  const signature = tokens.map((token) => {
+    if (!token.startsWith('%') || token === '%%' || token.startsWith('%(')) return token;
+    const match = /^%(?:(\d+)\$)?(.*)$/.exec(token);
+    if (!match) return token;
+    const spec = match[2].replace(
+      /\*(?:(\d+)\$)?/g,
+      (_, position: string | undefined) => '*' + argument(position) + '$'
+    );
+    return '%' + argument(match[1]) + '$' + spec;
+  });
+  return valid ? signature.sort() : undefined;
+}
+
+function equivalentNumberedArguments(source: string[], target: string[]): boolean {
+  if (
+    source.length !== target.length ||
+    !(source.some((t) => t.includes('$')) || target.some((t) => t.includes('$')))
+  )
+    return false;
+  const expected = positionalSignature(source);
+  const actual = positionalSignature(target);
+  return !!expected && !!actual && expected.every((token, index) => token === actual[index]);
 }
 
 function countNewlines(text: string): Record<NewlinePart, number> {
@@ -132,7 +164,7 @@ function countNewlines(text: string): Record<NewlinePart, number> {
 }
 
 export function checkTranslationQa(source: string, target: string): QaIssue[] {
-  if (!target || source === target) return [];
+  if (!target || (source === target && !target.includes('<'))) return [];
   const issues: QaIssue[] = [];
 
   const sourcePlaceholders = Array.from(placeholderTokens(source));
@@ -142,7 +174,10 @@ export function checkTranslationQa(source: string, target: string): QaIssue[] {
   const outOfOrder = hasTokenDifference
     ? undefined
     : printfOrderDifference(sourcePlaceholders, targetPlaceholders);
-  if (hasTokenDifference || outOfOrder) {
+  if (
+    (hasTokenDifference && !equivalentNumberedArguments(sourcePlaceholders, targetPlaceholders)) ||
+    outOfOrder
+  ) {
     issues.push({
       type: 'placeholder',
       severity: 'error',
@@ -151,21 +186,23 @@ export function checkTranslationQa(source: string, target: string): QaIssue[] {
     });
   }
 
-  const sourceTags = Array.from(tagTokens(source));
-  const targetTags = Array.from(tagTokens(target));
-  const tagDetail = tokenDifference(sourceTags, targetTags);
+  const sourceTags = markup(source);
+  const targetTags = markup(target);
+  const tagDetail = tokenDifference(sourceTags.tokens, targetTags.tokens);
   if (tagDetail.missing.length || tagDetail.extra.length) {
     issues.push({ type: 'html_tag', severity: 'error', message: 'qa.htmlTag', detail: tagDetail });
-  } else if (!unpairedTag(sourceTags)) {
-    const unpaired = unpairedTag(targetTags);
-    if (unpaired) {
-      issues.push({
-        type: 'html_tag',
-        severity: 'error',
-        message: 'qa.htmlTag',
-        detail: { ...tagDetail, unpaired },
-      });
-    }
+  } else if (
+    targetTags.unpaired ||
+    sourceTags.tokens.some((tag, index) => tag !== targetTags.tokens[index])
+  ) {
+    issues.push({
+      type: 'html_tag',
+      severity: 'error',
+      message: 'qa.htmlTag',
+      detail: targetTags.unpaired
+        ? { ...tagDetail, unpaired: targetTags.unpaired }
+        : { ...tagDetail, reordered: true },
+    });
   }
 
   const sourceNewlines = countNewlines(source);

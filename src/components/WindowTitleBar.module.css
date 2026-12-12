@@ -1,0 +1,83 @@
+.titleBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(250px, 29%, 420px) minmax(0, 1fr);
+  align-items: center;
+  height: var(--window-title-height);
+  flex-shrink: 0;
+  user-select: none;
+}
+.identity > * {
+  pointer-events: none;
+}
+/* Ant portals mount under body. Reserve the OS control strip even for tall dialogs. */
+body:has(.titleBar[data-tauri-drag-region]) {
+  --window-inset: var(--window-title-height);
+}
+body:has(.titleBar[data-tauri-drag-region])
+  :global(.ant-modal-root)
+  > :is(:global(.ant-modal-wrap), :global(.ant-modal-mask)) {
+  top: var(--window-inset);
+}
+body:has(:global(.ant-modal-mask):not(:global(.ant-modal-mask-hidden)))
+  .titleBar[data-tauri-drag-region]
+  > button {
+  visibility: hidden;
+}
+.identity {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-4);
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  color: var(--color-textSecondary);
+}
+.identity img {
+  width: 21px;
+  height: 21px;
+}
+.file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-textPrimary);
+  font-weight: var(--font-weight-medium);
+}
+.controls {
+  display: flex;
+  align-self: stretch;
+  justify-content: flex-end;
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-textPrimary);
+  width: 46px;
+  height: 34px;
+}
+.controls svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+}
+.controls button:hover,
+.controls button[data-hover] {
+  background: var(--color-hoverBg);
+}
+.controls button:active,
+.controls button[data-pressed] {
+  background: var(--color-borderPrimary);
+}
+.controls .close:hover {
+  background: var(--color-error);
+  color: var(--color-onError);
+}
+@media (max-width: 800px) {
+  .file + span {
+    display: none;
+  }
+}

@@ -2,6 +2,7 @@ import i18n from '../i18n/config';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type { LocalizationFormatId, PODocument, WorkspaceDocument } from '../types/tauri';
 import type { UnifiedDocument } from '../types/generated/UnifiedDocument';
+import type { DiskBase } from '../types/generated/DiskBase';
 import type { FileFormat, FileMetadata } from '../types/fileFormat';
 import { invoke } from './apiClient';
 
@@ -38,31 +39,29 @@ export const localizationFileCommands = {
 
   async save(
     filePath: string,
-    { format, formatMetadata, ...document }: WorkspaceDocument
-  ): Promise<void> {
+    { format, formatMetadata, ...document }: WorkspaceDocument,
+    saveAs = false
+  ): Promise<DiskBase> {
     if (format && format !== 'po') {
-      return invoke<void>(
+      return invoke<DiskBase>(
         'save_localization_file',
         {
           filePath,
+          saveAs,
           document: {
             format,
             document,
             formatMetadata: formatMetadata ?? null,
           } satisfies UnifiedDocument,
         },
-        { errorMessage: i18n.t('errors.ipc.saveLocalization') }
+        { silent: true }
       );
     }
     const outputFormat = localizationFormatForPath(filePath);
     if (outputFormat && outputFormat !== 'po') {
       throw new Error(i18n.t('fileDialogs.poExtension'));
     }
-    return invoke<void>(
-      'save_po_file',
-      { filePath, document },
-      { errorMessage: i18n.t('errors.ipc.savePo') }
-    );
+    return invoke<DiskBase>('save_po_file', { filePath, document, saveAs }, { silent: true });
   },
 };
 

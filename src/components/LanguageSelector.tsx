@@ -14,6 +14,7 @@ export interface LanguageSelectorProps {
   placeholder?: string;
   style?: CSSProperties;
   disabled?: boolean;
+  shortLabel?: boolean;
 }
 
 export function LanguageSelector({
@@ -22,6 +23,7 @@ export function LanguageSelector({
   placeholder,
   style,
   disabled = false,
+  shortLabel = false,
 }: LanguageSelectorProps) {
   const { t } = useTranslation();
   const { languages, isLoading } = useSupportedLanguages();
@@ -38,7 +40,9 @@ export function LanguageSelector({
   return (
     <Select
       value={selectedLanguage?.code ?? value}
-      labelRender={({ label, value: selectedValue }) => label ?? selectedValue}
+      labelRender={({ label, value: selectedValue }) =>
+        shortLabel && selectedLanguage ? selectedLanguage.display_name : (label ?? selectedValue)
+      }
       onChange={handleChange}
       placeholder={placeholder ?? t('menu.targetLanguage')}
       style={{ minWidth: 150, ...style }}

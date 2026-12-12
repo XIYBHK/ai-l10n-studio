@@ -1,5 +1,29 @@
 import { Button, Modal, Space } from 'antd';
 import i18n from '../i18n/config';
+import { LanguageSelector } from './LanguageSelector';
+
+export function askCsvLanguage(dialog: Pick<typeof Modal, 'confirm'>): Promise<string | null> {
+  return new Promise((resolve) => {
+    let language: string | null = null;
+    const prompt = dialog.confirm({
+      title: i18n.t('document.csvLanguage'),
+      content: (
+        <LanguageSelector
+          style={{ width: '100%' }}
+          onChange={(value) => {
+            language = value;
+            prompt.update({ okButtonProps: { disabled: false } });
+          }}
+        />
+      ),
+      okText: i18n.t('document.csvKeep'),
+      okButtonProps: { disabled: true },
+      cancelText: i18n.t('common.cancel'),
+      onOk: () => resolve(language),
+      onCancel: () => resolve(null),
+    });
+  });
+}
 
 export function askUnsavedDocument(
   dialog: Pick<typeof Modal, 'confirm'> = Modal

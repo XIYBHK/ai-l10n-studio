@@ -25,7 +25,7 @@
   margin-bottom: var(--space-3);
 }
 .body {
-  max-height: calc(100dvh - 176px);
+  max-height: calc(100dvh - var(--window-inset, 0px) - 176px);
   overflow-y: auto;
 }
 .controls,

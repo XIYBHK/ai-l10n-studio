@@ -24,4 +24,9 @@ describe('LanguageSelector', () => {
 
     expect(screen.getByText('xx_YY')).toBeInTheDocument();
   });
+
+  it('shows only the local language name in the toolbar', () => {
+    renderWithProviders(<LanguageSelector value="zh_CN" shortLabel />);
+    expect(screen.getByText('简体中文')).toBeInTheDocument();
+  });
 });

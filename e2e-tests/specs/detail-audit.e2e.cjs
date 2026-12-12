@@ -419,6 +419,7 @@ describe('Local translation detail audit', () => {
   });
 
   it('updates theme option labels immediately when app language changes', async () => {
+    await browser.$('[data-testid="menu-more"]').click();
     await browser.$('[data-testid="menu-settings-button"]').click();
     const content = await browser.$('[data-testid="settings-modal-content"]');
     await content.waitForDisplayed();
