@@ -15,12 +15,23 @@ const {
   csvExpected,
 } = require('../fixtures/desktop-workflow.cjs');
 
+async function closeCompactAssistant(ui) {
+  const drawer = ui.page
+    .locator('.ant-drawer-section')
+    .filter({ has: ui.page.locator('#workspace-assistant') });
+  if (await drawer.isVisible()) {
+    await drawer.locator('.ant-drawer-close').click();
+    await drawer.waitFor({ state: 'hidden' });
+  }
+}
+
 async function runPo(ui, stub) {
   const sourcePath = await ui.open('workflow.po');
   await ui.batch.click();
   const intact = '编辑后请<strong>保存</strong>。';
   await ui.expectTarget(intact);
   await ui.page.getByRole('button', { name: '批量翻译', exact: true }).waitFor();
+  await closeCompactAssistant(ui);
   assert.deepEqual(stub.requests[0], {
     kind: 'batch',
     sources: [
@@ -102,6 +113,7 @@ async function runJson(ui, stub) {
   await ui.page.getByRole('button', { name: /^翻译选中条目/ }).click();
   await ui.expectTarget('开始导出');
   await ui.batch.waitFor();
+  await closeCompactAssistant(ui);
   assert.deepEqual(stub.requests[2], { kind: 'batch', sources: ['Start export'] });
   const actual = JSON.parse(fs.readFileSync(await ui.save('json-output.json'), 'utf8'));
   assert.deepEqual(actual, { ...json, nav: { ...json.nav, export: '开始导出' } });
@@ -117,6 +129,7 @@ async function runCsv(ui, stub) {
   await ui.select('Close this window');
   await ui.expectTarget('关闭此窗口');
   await ui.batch.waitFor();
+  await closeCompactAssistant(ui);
   assert.deepEqual(stub.requests[3], {
     kind: 'batch',
     sources: ['Say, "hello"\nthen wait', 'Close this window'],

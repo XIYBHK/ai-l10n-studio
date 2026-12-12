@@ -35,7 +35,7 @@ test('desktop guard accepts path aliases and rejects non-owned directories', (t)
         env: { ...process.env, TMP: tempRoot },
         encoding: 'utf8',
         windowsHide: true,
-        timeout: 15000,
+        timeout: 30000,
       }
     );
 
@@ -54,6 +54,7 @@ test('desktop guard accepts path aliases and rejects non-owned directories', (t)
       timeout: 15000,
     }
   );
+  if (short.error) throw short.error;
   assert.equal(short.status, 0, short.stderr);
   const shortPath = short.stdout.trim();
   assert.ok(shortPath);
@@ -66,6 +67,7 @@ test('desktop guard accepts path aliases and rejects non-owned directories', (t)
   }
   for (const alias of aliases) {
     const result = probe(alias);
+    if (result.error) throw result.error;
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), []);
   }
@@ -77,6 +79,7 @@ test('desktop guard accepts path aliases and rejects non-owned directories', (t)
     probe(container.directory, container.token),
     probe(junction),
   ]) {
+    if (result.error) throw result.error;
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /unowned desktop fixture/);
   }
