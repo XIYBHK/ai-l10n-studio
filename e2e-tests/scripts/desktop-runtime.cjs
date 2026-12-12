@@ -162,8 +162,21 @@ function createDesktopRuntime() {
       const context = browser.contexts()[0];
       assert.ok(context, 'The isolated WebView2 context must exist');
       context.setDefaultTimeout(15000);
-      page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 15000 }));
-      await page.waitForURL('http://tauri.localhost/**');
+      // CDP can attach after navigation or while WebView2 still has a blank target.
+      const deadline = Date.now() + 15000;
+      do {
+        page = context
+          .pages()
+          .find((candidate) => candidate.url().startsWith('http://tauri.localhost/'));
+        if (page) break;
+        if (app.exitCode !== null)
+          throw new Error(`Tauri exited at startup: ${app.exitCode}\n${output}`);
+        await delay(100);
+      } while (Date.now() < deadline);
+      assert.ok(
+        page,
+        `Missing Tauri page. WebView2 targets: ${context.pages().map((p) => p.url())}`
+      );
       await page.getByTestId('app-shell').waitFor();
       const preferencePath = await page.evaluate(() =>
         window.__TAURI_INTERNALS__.invoke('get_app_settings_path')

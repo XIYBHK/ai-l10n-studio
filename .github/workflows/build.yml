@@ -66,11 +66,15 @@ jobs:
       - name: Verify macOS bundle and image
         if: runner.os == 'macOS'
         run: |
-          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/AI L10n Studio.app"
+          # Tauri removes the intermediate .app after packaging a DMG-only build.
+          hdiutil verify release/*.dmg
+          mount_dir=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" release/*.dmg
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/AI L10n Studio.app"
           exe=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
           test "$(lipo -archs "$app/Contents/MacOS/$exe")" = "${{ matrix.id == 'macos-arm64' && 'arm64' || 'x86_64' }}"
           codesign --verify --deep --strict "$app"
-          hdiutil verify release/*.dmg
       - name: Verify Debian package
         if: runner.os == 'Linux'
         run: |
