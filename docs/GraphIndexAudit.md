@@ -6,17 +6,17 @@
 
 仓库根目录有一个未跟踪的历史 `nul` 文件，83 字节，最后修改时间为 2026-02-01 21:27:11。`NUL` 是 Windows 保留设备名，普通路径和扩展文件路径会产生不同的 Win32 行为。参见 [Microsoft 文件命名规则](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)。
 
-本机 CBM 为 `0.11.0`，二进制 SHA-256 为 `7EDCD3807EBCFD85EC1968985964080F2589748DA2FC3C7CE9261EEBAB31FF04`。失败复现使用 `repo_path=F:/Github/ai-l10n-studio`、`name=ai-l10n-studio`、`mode=fast`、`persistence=false`。工具返回 `aborted_previous_preserved`，随后覆盖检查返回 `project not found or not indexed`。
+本机 CBM 为 `0.11.0`，二进制 SHA-256 为 `7EDCD3807EBCFD85EC1968985964080F2589748DA2FC3C7CE9261EEBAB31FF04`。失败复现使用 `repo_path=D:/work/ai-l10n-studio`、`name=ai-l10n-studio`、`mode=fast`、`persistence=false`。工具返回 `aborted_previous_preserved`，随后覆盖检查返回 `project not found or not indexed`。
 
 捕获 worker 完整日志后，确认它已发现 221 个文件并完成这些文件的清单哈希，但没有进入正常提取流程。结合源码和原生 API 探针，定位到配置控制文件遍历阶段：`semantic_manifest_walk_controls` 会先取得每个目录项的属性，再决定是否属于配置文件；该阶段遇到属性读取失败就返回失败。源码位置是本地 CBM checkout `src/pipeline/pipeline_incremental.c`，其 Windows 属性查询实现位于 `src/foundation/compat_fs.c`。源码辅助定位，当前二进制的行为另以以下直接实验验证。
 
-| 验证                                                           | 结果                                  |
-| -------------------------------------------------------------- | ------------------------------------- |
-| `GetFileAttributesExW` 查询普通 `F:\Github\ai-l10n-studio\nul` | 失败，Windows 错误 87                 |
-| 同一 API 查询 `\\?\F:\Github\ai-l10n-studio\nul`               | 成功                                  |
-| 查询正常 `package.json`                                        | 成功                                  |
-| 原文件仍在根目录时，同一索引参数重试                           | 发布前中止，未建立图谱                |
-| 移走该文件后，同一索引参数重试                                 | `indexed`，2,690 个节点、8,160 条关系 |
+| 验证                                                         | 结果                                  |
+| ------------------------------------------------------------ | ------------------------------------- |
+| `GetFileAttributesExW` 查询普通 `D:\work\ai-l10n-studio\nul` | 失败，Windows 错误 87                 |
+| 同一 API 查询 `\\?\D:\work\ai-l10n-studio\nul`               | 成功                                  |
+| 查询正常 `package.json`                                      | 成功                                  |
+| 原文件仍在根目录时，同一索引参数重试                         | 发布前中止，未建立图谱                |
+| 移走该文件后，同一索引参数重试                               | `indexed`，2,690 个节点、8,160 条关系 |
 
 因此，`.gitignore` 中已有的 `nul` 排除项并不能解除此处阻塞：普通代码发现会忽略它，但后续配置清单遍历仍先查询目录项属性。仅增加 Git 忽略项无法修复这个本地文件系统问题。
 

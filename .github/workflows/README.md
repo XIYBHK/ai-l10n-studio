@@ -51,7 +51,7 @@ Current desktop E2E scope:
 
 Trigger:
 
-- manual dispatch only
+- manual dispatch for standalone artifacts, or called by Release
 
 What it does:
 
@@ -60,9 +60,11 @@ What it does:
 
 Current artifact targets:
 
-- Windows: MSI / NSIS / portable executable
-- macOS: DMG / `.app` archive
-- Linux: DEB
+- Windows x64: MSI, NSIS and portable ZIP
+- macOS: separate Apple Silicon and Intel DMGs with architecture, ad-hoc signature and image checks
+- Linux amd64: DEB with package metadata checks
+
+The jobs use explicit [Tauri targets](https://github.com/tauri-apps/tauri-action), locked dependencies and read-only repository permissions. [Readest](https://github.com/readest/readest/blob/main/.github/workflows/release.yml) demonstrates a universal Mac alternative. [Cherry Studio](https://github.com/CherryHQ/cherry-studio/blob/main/.github/workflows/release.yml) checks the draft inventory before distribution.
 
 ### 4. `release.yml`
 
@@ -73,10 +75,10 @@ Trigger:
 
 What it does:
 
-- builds release artifacts for Windows, macOS, and Ubuntu
-- prepares release files
-- creates a draft GitHub Release
-- uploads release assets
+- verifies that versions match and that the commit is on main
+- calls Build and checks six non-empty packages before generating SHA256SUMS.txt
+- creates one draft from the exact commit and checks all seven assets
+- grants release write access only to the draft job
 
 Notes:
 
@@ -102,9 +104,10 @@ Schedules:
 
 ### Release flow
 
-1. update version fields
-2. create and push a `v*` tag
-3. review the generated draft release on GitHub
+1. Align versions in package.json, Cargo.toml, tauri.conf.json and both lockfiles. Prepare docs/releases/vX.Y.Z.md.
+2. Run Release from main or push the matching vX.Y.Z tag. Existing releases are never overwritten.
+3. Verify Check and UI E2E passed on that commit. Inspect the draft, download the assets and verify their hashes. Test available platforms before publishing manually.
+4. Confirm the public release tag points at the tested commit and the latest download links work.
 
 ## Maintenance Notes
 

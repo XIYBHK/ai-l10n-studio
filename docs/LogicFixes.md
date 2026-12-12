@@ -38,7 +38,7 @@
 
 ## 用户授权后的库重建与 DeepSeek 实测
 
-- 已确认程序没有运行，将普通模式的数据目录 `C:\Users\xiybh\AppData\Roaming\com.potranslator.gui\data` 中旧格式 `translation_memory.json` 备份，并核对备份与原文件字节一致。原术语库不存在。
+- 已确认程序没有运行，将普通模式的数据目录 `%APPDATA%\com.potranslator.gui\data` 中旧格式 `translation_memory.json` 备份，并核对备份与原文件字节一致。原术语库不存在。
 - 以项目实际 Rust 类型和持久化方法重建：记忆库 85 条内置短语、术语库 0 条，`revision` 均为 1，不迁移旧内容。未改动模型配置与密钥文件。
 - 备份保留在 `data/library-backups/20261002T222443Z-8ddd1d99-6a09-48af-97a0-3d62628f85f6/`。可复核 [重建结果](audits/2026-10-03/library-rebuild.result.json)。此次处理的是发现旧文件的普通模式目录；便携程序使用 exe 旁独立目录，不共享此份数据。
 - 使用隔离的便携测试目录运行真实 `AITranslator`，调用 `https://api.deepseek.com/chat/completions` 的 `deepseek-flash`，成功完成 2 次请求。4 个 PO 槽包含 1 个重复项；验证 JSON 数组解析、重复复用、`{path}` / `{count}` 占位符、中文复数和新文件写出后重读。确认译文后重新创建翻译器，再次翻译命中 TM，token 为 0。具体上下文术语优先于通用词条，同原文日文规则未串入中文输出。

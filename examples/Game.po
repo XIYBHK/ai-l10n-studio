@@ -1,0 +1,62 @@
+# Game Chinese (Simplified) translation.
+# AI L10n Studio sample exported from Unreal Engine 5.6.
+msgid ""
+msgstr ""
+"Project-Id-Version: Game\n"
+"POT-Creation-Date: 2026-12-12 04:08\n"
+"PO-Revision-Date: 2026-12-12 04:08\n"
+"Language-Team: \n"
+"Language: zh-Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. Key:	Inventory
+#. SourceLocation:	Source/UI.cpp(1)
+#: Source/UI.cpp(1)
+msgctxt "HUD,Inventory"
+msgid "Open inventory"
+msgstr ""
+
+#. Key:	Invite
+#. SourceLocation:	Source/UI.cpp(2)
+#: Source/UI.cpp(2)
+msgctxt "Party,Invite"
+msgid "Invite a teammate"
+msgstr ""
+
+#. Key:	Crystals
+#. SourceLocation:	Source/UI.cpp(3)
+#: Source/UI.cpp(3)
+msgctxt "Quest,Crystals"
+msgid "Collect {Count} crystals"
+msgstr ""
+
+#. Key:	Resume
+#. SourceLocation:	Source/UI.cpp(4)
+#: Source/UI.cpp(4)
+msgctxt "Menu,Resume"
+msgid "Resume game"
+msgstr ""
+
+#. Key:	Camp
+#. SourceLocation:	Source/UI.cpp(5)
+#: Source/UI.cpp(5)
+msgctxt "Travel,Camp"
+msgid "Return to camp"
+msgstr ""
+
+#. Key:	Map
+#. SourceLocation:	Source/UI.cpp(6)
+#: Source/UI.cpp(6)
+msgctxt "World,Map"
+msgid "Map"
+msgstr ""
+
+#. Key:	Save
+#. SourceLocation:	Source/UI.cpp(7)
+#: Source/UI.cpp(7)
+msgctxt "World,Save"
+msgid "Save progress"
+msgstr ""

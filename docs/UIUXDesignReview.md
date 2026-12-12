@@ -2,7 +2,7 @@
 
 审查日期：2026-10-04。源码基线：`614db8288cb2d1cd4f0b901990688c415d810d92`。
 
-已安装并实际使用 [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的 `SKILL.md`、桌面适用的 `quick-reference.md` 和本地检索脚本。安装目录为 `C:/Users/xiybh/.codex/skills/ui-ux-pro-max`。本轮是审查，应用源码未修改。
+已安装并实际使用 [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的 `SKILL.md`、桌面适用的 `quick-reference.md` 和本地检索脚本。安装目录为 `%USERPROFILE%/.codex/skills/ui-ux-pro-max`。本轮是审查，应用源码未修改。
 
 ## 结论
 

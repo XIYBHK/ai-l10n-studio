@@ -16,29 +16,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
-
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        shell: bash
-        run: echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v5
-        id: npm-cache
-        with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node-20-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-20-
-            ${{ runner.os }}-node-
+          node-version: '22'
+          cache: npm
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -53,7 +39,7 @@ jobs:
       - name: Install dependencies (Ubuntu)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsoup-3.0-dev
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libsoup-3.0-dev
 
       - name: Install frontend dependencies
         run: npm ci
@@ -105,12 +91,12 @@ jobs:
 
       - name: Run Rust tests
         working-directory: ./src-tauri
-        run: cargo test --quiet
+        run: cargo test --locked --quiet
 
       - name: Verify ts-rs generated types are in sync
         working-directory: ./src-tauri
         run: |
-          cargo test --features ts-rs --quiet
+          cargo test --locked --features ts-rs --quiet
           # ts-rs 写入 ../src/types/generated/；若仓库副本陈旧即失败
           cd ..
           npx prettier --write --ignore-path .gitignore 'src/types/generated/*.ts'
@@ -118,4 +104,4 @@ jobs:
 
       - name: Run Rust clippy
         working-directory: ./src-tauri
-        run: cargo clippy --lib --bins --all-features -- -D warnings
+        run: cargo clippy --locked --lib --bins --all-features -- -D warnings

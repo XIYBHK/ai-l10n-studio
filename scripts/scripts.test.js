@@ -6,6 +6,7 @@ import path from 'path';
 import AdmZip from 'adm-zip';
 import { createPortable, resolveArch } from './portable.js';
 import { analyze } from './check-unused-i18n.js';
+import { releaseVersion, verifyInventory } from './release-assets.js';
 import appFixture from '../e2e-tests/scripts/app-fixture.cjs';
 
 const { createIsolatedApp, cleanupIsolatedApp } = appFixture;
@@ -116,4 +117,27 @@ test('portable fails before creating an archive when release input or architectu
     fs.readdirSync(root).some((file) => file.endsWith('.zip')),
     false
   );
+});
+
+test('release requires matching versions and a complete, non-empty platform inventory', (t) => {
+  releaseVersion();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'packages-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (suffix, content = 'asset') =>
+    fs.writeFileSync(path.join(root, 'AI-L10n-Studio-' + suffix), content);
+  for (const name of [
+    'windows-x64-setup.exe',
+    'windows-x64-installer.msi',
+    'windows-x64-portable.zip',
+    'linux-amd64.deb',
+    'macos-arm64.dmg',
+  ])
+    put(name);
+  assert.throws(() => verifyInventory(root), /Incomplete/);
+  put('macos-x64.dmg', '');
+  assert.throws(() => verifyInventory(root), /Empty/);
+  put('macos-x64.dmg');
+  verifyInventory(root);
+  put('stray.log');
+  assert.throws(() => verifyInventory(root), /unexpected/);
 });

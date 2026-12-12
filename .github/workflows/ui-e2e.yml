@@ -17,12 +17,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
@@ -44,7 +44,7 @@ jobs:
 
       - name: Build isolated Tauri test binary
         id: build
-        run: npm run test:e2e:build
+        run: npm run test:e2e:build -- -- --locked
 
       - name: Run desktop workflows and native window checks
         run: npm run test:e2e:desktop

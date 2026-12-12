@@ -61,6 +61,6 @@ PO 导入通过已有 `tauri://drag-drop` 事件驱动正常处理器，未实�
 
 ## 个人偏好隔离与恢复
 
-早期测试副本已经隔离 Rust 配置、记忆和术语数据，但旧 Store 相对路径仍访问普通 AppData，实际影响了个人主题/语言。恢复前保留 `C:/Users/xiybh/AppData/Local/Temp/ai-l10n-ui-test-preferences-20261003.json`，仅恢复 `theme=dark`、`language=zh-CN`，其他字段保留。该恢复对应已知的中文深色外观，不能声称恢复了无法确认的原始 theme 模式或原文件字节。
+早期测试副本已经隔离 Rust 配置、记忆和术语数据，但旧 Store 相对路径仍访问普通 AppData，实际影响了个人主题/语言。恢复前保留 `%TEMP%/ai-l10n-ui-test-preferences-20261003.json`，仅恢复 `theme=dark`、`language=zh-CN`，其他字段保留。该恢复对应已知的中文深色外观，不能声称恢复了无法确认的原始 theme 模式或原文件字节。
 
 修复后的原生 runner 检查普通偏好文件前后哈希一致；可提交报告只记录校验结果，不保存个人文件哈希。测试副本及自建驱动进程按所有权清理，个人恢复备份保留。

@@ -1,113 +1,72 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        name: Check version and commit
+        run: |
+          tag="v$(node scripts/release-assets.js version)"
+          if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "refs/tags/$tag" ]]; then
+            echo "::error::Run on main or the matching version tag"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            test "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+
+  draft:
+    needs: [version, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [macos-latest, ubuntu-22.04, windows-latest]
-
-    runs-on: ${{ matrix.platform }}
-
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
         with:
-          node-version: '20'
-
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        shell: bash
-        run: echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v5
-        id: npm-cache
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
         with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node-20-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-20-
-            ${{ runner.os }}-node-
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: 'src-tauri -> target'
-
-      - name: Install dependencies (Ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - name: Verify complete inventory and generate checksums
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsoup-3.0-dev
-
-      - name: Install NSIS (Windows only)
-        if: matrix.platform == 'windows-latest'
-        run: |
-          choco install nsis -y
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Build Tauri app (Linux - deb only)
-        if: matrix.platform == 'ubuntu-22.04'
+          node scripts/release-assets.js verify
+          cd release
+          sha256sum * > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Create one draft for this exact commit
         env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY || '' }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD || '' }}
-        run: npm run tauri build -- --bundles deb
-
-      - name: Build Tauri app (Windows/macOS)
-        if: matrix.platform != 'ubuntu-22.04'
-        env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY || '' }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD || '' }}
-        run: npm run tauri build
-
-      - name: Prepare release files (Windows)
-        if: matrix.platform == 'windows-latest'
-        shell: pwsh
+          GH_TOKEN: ${{ github.token }}
         run: |
-          New-Item -ItemType Directory -Force -Path release
-          Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter *.msi | Copy-Item -Destination release/
-          Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter *.exe | Copy-Item -Destination release/
-          if (Test-Path "src-tauri/target/release/PO-Translator.exe") {
-            Copy-Item src-tauri/target/release/PO-Translator.exe release/PO-Translator-Portable.exe
-          } elseif (Test-Path "src-tauri/target/release/po-translator-gui.exe") {
-            Copy-Item src-tauri/target/release/po-translator-gui.exe release/PO-Translator-Portable.exe
-          }
-
-      - name: Prepare release files (macOS)
-        if: matrix.platform == 'macos-latest'
-        run: |
-          mkdir -p release
-          cp src-tauri/target/release/bundle/dmg/*.dmg release/ || true
-          tar -czf release/po-translator-macos.app.tar.gz -C src-tauri/target/release/bundle/macos . || true
-
-      - name: Prepare release files (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          mkdir -p release
-          cp src-tauri/target/release/bundle/deb/*.deb release/ || true
-
-      - name: Upload release assets
-        uses: softprops/action-gh-release@v3
-        with:
-          files: release/*
-          draft: true
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          gh release create "$TAG" release/* --draft --target "$GITHUB_SHA" \
+            --title "AI L10n Studio $TAG" --notes-file "docs/releases/$TAG.md"
+          gh release view "$TAG" --json assets,isDraft,targetCommitish |
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and (.assets | length == 7 and all(.size > 0))'
