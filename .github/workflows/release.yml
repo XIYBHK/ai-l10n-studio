@@ -24,6 +24,8 @@ jobs:
           fetch-depth: 0
       - id: version
         name: Check version and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$(node scripts/release-assets.js version)"
           if [[ "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != "refs/tags/$tag" ]]; then
@@ -31,6 +33,13 @@ jobs:
             exit 1
           fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          # Publishing a draft can push its tag and start this workflow again.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name' > "$RUNNER_TEMP/published-tags"
+          if grep -Fxq "$tag" "$RUNNER_TEMP/published-tags"; then
+            echo "::notice::$tag is already published. Skipping packaging."
+            exit 0
+          fi
           if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
             test "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA"
           fi
@@ -38,6 +47,7 @@ jobs:
 
   build:
     needs: version
+    if: needs.version.outputs.tag != ''
     uses: ./.github/workflows/build.yml
 
   draft:

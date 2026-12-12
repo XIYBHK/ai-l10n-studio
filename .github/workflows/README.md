@@ -76,6 +76,7 @@ Trigger:
 What it does:
 
 - verifies that versions match and that the commit is on main
+- skips packaging when the version is already public, including the tag push created by publishing a draft
 - calls Build and checks six non-empty packages before generating SHA256SUMS.txt
 - creates one draft from the exact commit and checks all seven assets
 - grants release write access only to the draft job
