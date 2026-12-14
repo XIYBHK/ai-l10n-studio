@@ -277,6 +277,8 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
     let mut empty_starts = Vec::new();
     let mut histories = ObsoleteHistories::new();
     let mut occurrences: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
+    let has_isolated_refs = content.contains('\u{2068}');
+    let mut reference_lines: Vec<&str> = Vec::new();
     let mut seen_previous = [false; 3];
     for (line_index, line) in content.split_inclusive('\n').enumerate() {
         let trimmed = line.trim_start();
@@ -288,6 +290,16 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
             .strip_prefix("msgid")
             .filter(|rest| rest.starts_with(char::is_whitespace))
         {
+            if reference_lines.iter().any(|line| line.contains('\u{2068}')) {
+                occurrences.insert(
+                    entry_count,
+                    reference_lines
+                        .iter()
+                        .flat_map(|line| references(line))
+                        .collect(),
+                );
+            }
+            reference_lines.clear();
             if value.trim() == "\"\"" {
                 let inside_quotes = offset + line.len() - value.trim_start().len() + 1;
                 prepared.push_str(&content[copied..inside_quotes]);
@@ -297,14 +309,12 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
             }
             entry_count += 1;
             seen_previous.fill(false);
-        } else if let Some(rest) = directive
-            .strip_prefix("#:")
-            .filter(|rest| rest.starts_with(char::is_whitespace))
+        } else if has_isolated_refs
+            && let Some(rest) = directive
+                .strip_prefix("#:")
+                .filter(|rest| rest.starts_with(char::is_whitespace))
         {
-            occurrences
-                .entry(entry_count)
-                .or_default()
-                .extend(references(rest));
+            reference_lines.push(rest);
         } else if let Some(rest) = trimmed.strip_prefix("#~|") {
             let raw = line.trim_end_matches(['\r', '\n']);
             let Some((field, _)) = previous_part(raw) else {
