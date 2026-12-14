@@ -1,6 +1,7 @@
 import {
   lazy,
   memo,
+  type PointerEvent,
   Suspense,
   useCallback,
   useContext,
@@ -56,6 +57,14 @@ const log = createModuleLogger('MenuBar');
 const WorkspaceLibraryDialog = lazy(() =>
   import('./AIWorkspace').then((module) => ({ default: module.WorkspaceLibraryDialog }))
 );
+
+// Only move the local highlight, never re-render the editor on pointer movement.
+function reflectPointer({ currentTarget, clientX, pointerType }: PointerEvent<HTMLElement>) {
+  if (pointerType !== 'mouse') return;
+  const x = Math.round(clientX - currentTarget.getBoundingClientRect().left);
+  currentTarget.style.setProperty('--reflection-x', `${x}px`);
+}
+
 interface MenuBarProps {
   onOpenFile: () => void;
   onSaveFile: () => void;
@@ -216,7 +225,8 @@ export const MenuBar = memo(function MenuBar({
       <WindowTitleBar filePath={filePath}>
         <button
           type="button"
-          className={styles.commandTrigger}
+          className={`glass-surface ${styles.commandTrigger}`}
+          onPointerMove={reflectPointer}
           aria-label={t('commandPalette.title')}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+K Control+K"
@@ -229,7 +239,10 @@ export const MenuBar = memo(function MenuBar({
       </WindowTitleBar>
       <nav className={styles.toolbar} aria-label={t('menu.mainMenu')}>
         {hasEntries && (
-          <div className={`glass-surface ${styles.capsule} ${styles.context}`}>
+          <div
+            className={`glass-surface ${styles.capsule} ${styles.context}`}
+            onPointerMove={reflectPointer}
+          >
             <div className={styles.language}>
               <Text className={styles.source}>
                 {sourceName || sourceLanguage || t('menu.autoDetect')}
@@ -247,7 +260,7 @@ export const MenuBar = memo(function MenuBar({
             <FileProgress isTranslating={isTranslating} />
           </div>
         )}
-        <div className={`glass-surface ${styles.capsule}`}>
+        <div className={`glass-surface ${styles.capsule}`} onPointerMove={reflectPointer}>
           {!activeAIConfig && (
             <Tooltip title={t('menu.configureAI')}>
               <ActionButton

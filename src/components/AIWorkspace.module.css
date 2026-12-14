@@ -18,9 +18,10 @@
   box-shadow: none;
 }
 .drawerGlass:global(.ant-drawer-section) {
-  background: var(--glass-bg);
+  background: var(--glass-sheen), var(--glass-popup);
+  -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--glass-rim);
   border-radius: var(--radius-dialog);
   box-shadow: var(--shadow-glass);
 }
@@ -45,9 +46,10 @@
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  color: var(--color-brandPrimary);
-  border-radius: var(--radius-md);
-  background: var(--color-selectedBg);
+  color: var(--color-accentText);
+  border-radius: var(--radius-full);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-bezel);
   font-size: var(--font-size-md);
 }
 .title {
@@ -81,7 +83,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--segmented-track);
+  background: var(--glass-bg);
   color: var(--color-textSecondary);
 }
 .statusDot {
@@ -150,7 +152,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: var(--radius-base);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition:
     transform var(--duration-fast) var(--ease-out),

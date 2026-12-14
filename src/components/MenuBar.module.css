@@ -12,8 +12,35 @@
   align-items: center;
   gap: var(--space-1);
   min-height: calc(var(--control-height-sm) + 8px);
-  padding: 3px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-full);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .capsule,
+  .commandTrigger {
+    position: relative;
+    isolation: isolate;
+  }
+  .capsule::before,
+  .commandTrigger::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(
+      ellipse 108px 30px at var(--reflection-x, 50%) 0,
+      var(--glass-glint),
+      transparent
+    );
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  .capsule:hover::before,
+  .commandTrigger:hover::before {
+    opacity: 1;
+  }
 }
 .capsule:last-child {
   margin-inline-start: auto;
@@ -31,6 +58,9 @@
 }
 .language :global(.ant-select.ant-select-single) {
   height: var(--control-height-sm);
+  border-radius: var(--radius-full);
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
 }
 .source {
   max-width: 116px;
@@ -96,24 +126,27 @@
 }
 .commandTrigger {
   width: 100%;
-  height: var(--control-height-sm);
+  height: calc(var(--control-height-sm) + 2px);
   gap: var(--space-2);
   padding: 0 var(--space-3);
-  background: var(--glass-bg);
   color: var(--color-textSecondary);
-  border: 1px solid var(--color-borderPrimary);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   font-size: var(--font-size-sm);
   white-space: nowrap;
 }
-.commandTrigger:hover,
+.commandTrigger:hover {
+  color: var(--color-textPrimary);
+}
 .more:hover,
 .more:global(.ant-dropdown-open) {
-  background: var(--bezel-bg-hover);
+  background: var(--glass-bg);
   color: var(--color-textPrimary);
 }
 .commandTrigger kbd {
   margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-base);
+  background: var(--segmented-track);
   font:
     var(--font-size-xs) ui-monospace,
     Consolas,
@@ -124,14 +157,18 @@
   min-width: var(--control-height-sm);
   border-radius: var(--radius-full);
 }
+.toolbar .bezel:global(.ant-btn),
+.toolbar :global(.ant-btn:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
 .toolbar .bezel:global(.ant-btn):not(:disabled) {
-  border-color: var(--color-borderPrimary);
-  background: var(--bezel-bg);
   color: var(--color-textPrimary);
-  box-shadow: var(--shadow-bezel);
 }
 .toolbar .bezel:global(.ant-btn):not(:disabled):hover {
-  background: var(--bezel-bg-hover);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-bezel);
 }
 .toolbar .stop:global(.ant-btn):not(:disabled) {
   color: var(--color-error);

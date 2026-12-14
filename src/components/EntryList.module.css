@@ -6,8 +6,8 @@
   font-family: var(--body-font);
 }
 .header {
-  min-height: var(--control-height-sm);
-  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-height-base);
+  padding: var(--space-1) var(--space-4);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -18,7 +18,7 @@
 .headerText {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-textSecondary);
+  color: var(--color-textPrimary);
 }
 .progressContainer {
   padding: var(--space-2) var(--space-4);
@@ -91,7 +91,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding: 0 var(--space-3);
-  min-height: var(--space-6);
+  min-height: var(--space-8);
   flex-shrink: 0;
   font-size: var(--font-size-xs);
   color: var(--color-textSecondary);
@@ -110,11 +110,19 @@
   display: flex;
   gap: var(--space-2);
 }
-.actionButton {
+.actionButton:global(.ant-btn) {
+  color: var(--color-accentText);
   font-size: var(--font-size-xs);
   padding: 0;
   height: auto;
   white-space: nowrap;
+}
+.actionButton:global(.ant-btn-dangerous),
+.actionButton:global(.ant-btn-color-dangerous) {
+  color: var(--color-error);
+}
+.actionButton:global(.ant-btn):hover {
+  text-decoration: underline;
 }
 .scrollContainer {
   flex: 1;
@@ -144,6 +152,15 @@
 .virtualItem.current {
   background: var(--color-selectionSurface);
   box-shadow: var(--shadow-selection);
+}
+.virtualItem.current::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-3);
+  left: 0;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-selectedBorder);
 }
 .virtualItem:focus-visible {
   outline: 2px solid var(--color-brandPrimary);

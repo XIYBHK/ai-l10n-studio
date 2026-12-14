@@ -307,7 +307,6 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
               onClick={onConfirmAll}
               className={styles.actionButton}
               aria-label={t('workspace.list.confirmAll', { title, count: items.length })}
-              style={{ color: CSS_COLORS.brandPrimary }}
             >
               {t('entryList.confirmAll')}
             </Button>

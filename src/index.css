@@ -32,7 +32,7 @@
   --color-bgElevated: #ffffff;
   --color-textPrimary: #1d1d1f;
   --color-textSecondary: #51515b;
-  --color-textTertiary: #65656f;
+  --color-textTertiary: #515967;
   --color-textMuted: #8e8e93;
   --color-textDisabled: #686871;
   --color-borderPrimary: rgba(0, 0, 0, 0.14);
@@ -84,16 +84,30 @@
   --workspace-gap: 10px;
   --window-title-height: 48px;
   --assistant-width: 300px;
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-popup: rgba(255, 255, 255, 0.94);
-  --glass-border: rgba(0, 0, 0, 0.08);
-  --glass-filter: blur(20px) saturate(180%);
-  --glass-ambient: radial-gradient(ellipse at 24% 0%, #e4eefd, transparent 62%);
-  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 3px 12px rgba(36, 48, 70, 0.07);
+  /* The shell supplies reflected colour; reading surfaces stay on solid paper. */
+  --glass-ambient:
+    radial-gradient(ellipse 55% 60% at 5% 4%, #acdcf5, transparent 85%),
+    radial-gradient(ellipse 58% 68% at 96% 6%, #c5ccf9, transparent 88%),
+    radial-gradient(ellipse 57% 58% at 85% 100%, #b2e7e1, transparent 88%),
+    linear-gradient(138deg, #e5eff9, #e4e4f5 58%, #d3e8f6);
+  --glass-bg: rgba(248, 251, 255, 0.54);
+  --glass-popup: rgba(249, 251, 255, 0.8);
+  --glass-scrim: rgba(28, 41, 68, 0.24);
+  --glass-border: rgba(27, 57, 99, 0.13);
+  --glass-rim: rgba(255, 255, 255, 0.78);
+  --glass-sheen: linear-gradient(126deg, #ffffff70, #ffffff09 46%, #ffffff26);
+  --glass-glint: rgba(255, 255, 255, 0.9);
+  --glass-filter: blur(24px) saturate(145%);
+  --shadow-glass:
+    inset 0 1px 0 #ffffffeb, inset 0 -1px 1px #ffffffb3, inset 0 -3px 7px #46639b0c,
+    0 0 0 1px #314c7710, 0 2px 4px #243c6509, 0 8px 22px -7px #243c652e;
+  --welcome-field: radial-gradient(ellipse at 80% 44%, #80b1fe70, transparent 43%);
+  --welcome-sheet: linear-gradient(145deg, #90e4e4 6%, #6a9cf7 53%, #afa5ff);
   --bezel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(245, 245, 248, 0.92));
   --bezel-bg-hover: linear-gradient(180deg, #ffffff, #eeeff4);
   --bezel-primary: linear-gradient(180deg, var(--color-primaryButton), var(--color-brandHover));
-  --shadow-bezel: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-bezel: inset 0 1px 0 #ffffffb3, 0 1px 3px #1124441a;
+  --shadow-primary: inset 0 1px 0 #ffffff57, inset 0 -1px 1px #003a8f52, 0 2px 6px #00469233;
   --shadow-track: inset 0 1px 2px rgba(0, 0, 0, 0.06);
   --segmented-track: rgba(0, 0, 0, 0.055);
   --segmented-thumb: #ffffff;
@@ -153,7 +167,7 @@
   --shadow-paper: 0 2px 10px rgba(36, 48, 70, 0.07);
   --shadow-selection: 0 1px 3px rgba(20, 20, 28, 0.08);
   --shadow-dialog: 0 18px 54px rgba(20, 20, 28, 0.19), 0 4px 14px rgba(20, 20, 28, 0.07);
-  --blur-dialog: 4px;
+  --blur-dialog: 6px;
 
   /* ============================================
      设计系统规范 - 过渡动画
@@ -178,7 +192,7 @@
   --color-bgElevated: #202024;
   --color-textPrimary: #f4f4f5;
   --color-textSecondary: #c2bfc1;
-  --color-textTertiary: #a9a5a7;
+  --color-textTertiary: #b6c1cf;
   --color-textMuted: #71717a;
   --color-textDisabled: #92929c;
   --color-borderPrimary: rgba(255, 255, 255, 0.14);
@@ -232,11 +246,23 @@
   --shadow-paper: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px rgba(0, 0, 0, 0.22);
   --shadow-selection: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-dialog: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 64px rgba(0, 0, 0, 0.58);
-  --glass-bg: rgba(34, 34, 38, 0.72);
-  --glass-popup: rgba(36, 36, 42, 0.94);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-ambient: radial-gradient(ellipse at 24% 0%, #1b2535, transparent 62%);
-  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 14px rgba(0, 0, 0, 0.24);
+  --glass-ambient:
+    radial-gradient(ellipse 55% 60% at 5% 4%, #205368, transparent 85%),
+    radial-gradient(ellipse 58% 68% at 96% 6%, #413f77, transparent 88%),
+    radial-gradient(ellipse 57% 58% at 85% 100%, #17454d, transparent 88%),
+    linear-gradient(138deg, #142031, #201f33 58%, #111722);
+  --glass-bg: rgba(20, 26, 39, 0.57);
+  --glass-popup: rgba(28, 34, 47, 0.86);
+  --glass-scrim: rgba(5, 10, 21, 0.36);
+  --glass-border: rgba(208, 226, 255, 0.14);
+  --glass-rim: rgba(222, 240, 255, 0.17);
+  --glass-sheen: linear-gradient(126deg, #e0efff13, #bacaff00 46%, #abcfff09);
+  --glass-glint: rgba(215, 243, 255, 0.28);
+  --shadow-glass:
+    inset 0 1px 0 #ffffff24, inset 0 -1px 1px #e7faff12, inset 0 -3px 7px #11132029,
+    0 0 0 1px #060f231c, 0 2px 4px #050a1c26, 0 8px 24px -7px #03071670;
+  --welcome-field: radial-gradient(ellipse at 80% 44%, #3875e45c, transparent 43%);
+  --welcome-sheet: linear-gradient(145deg, #349d9d 6%, #3568cc 53%, #7d64cc);
   --bezel-bg: linear-gradient(180deg, rgba(66, 66, 74, 0.92), rgba(44, 44, 51, 0.92));
   --bezel-bg-hover: linear-gradient(180deg, #4a4a54, #383841);
   --shadow-bezel: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.24);
@@ -244,6 +270,45 @@
   --segmented-track: rgba(0, 0, 0, 0.32);
   --segmented-thumb: #414149;
   --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Opaque by default when blur is unavailable. Ant's own popups use the same surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  [data-theme='dark'] {
+    --glass-bg: var(--color-bgElevated);
+    --glass-popup: var(--color-bgElevated);
+    --glass-sheen: none;
+    --glass-glint: transparent;
+    --glass-filter: none;
+    --glass-rim: var(--color-borderPrimary);
+    --glass-ambient: none;
+    --welcome-field: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root,
+  [data-theme='dark'] {
+    --glass-bg: var(--color-bgElevated);
+    --glass-popup: var(--color-bgElevated);
+    --glass-sheen: none;
+    --glass-filter: none;
+    --glass-glint: transparent;
+    --glass-rim: var(--color-borderPrimary);
+    --glass-ambient: none;
+    --glass-scrim: var(--color-overlayBg);
+    --welcome-field: none;
+    --blur-dialog: 0px;
+    --shadow-glass: var(--shadow-base);
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root,
+  [data-theme='dark'] {
+    --glass-rim: var(--color-textSecondary);
+    --glass-border: var(--color-textSecondary);
+    --color-textTertiary: var(--color-textPrimary);
+  }
 }
 
 /* 移除固定的链接颜色，由 Ant Design 主题控制 */

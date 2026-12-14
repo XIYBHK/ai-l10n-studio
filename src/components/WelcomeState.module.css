@@ -10,10 +10,9 @@
   margin: 0 var(--workspace-gap) var(--workspace-gap);
   padding: 52px clamp(36px, 6vw, 100px) 90px;
   overflow: auto;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-filter);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-dialog);
+  background: var(--welcome-field), var(--glass-sheen), var(--glass-bg);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass);
   font-family: var(--body-font);
 }
@@ -59,8 +58,9 @@
 }
 .actions :global(.ant-btn-primary) {
   font-weight: 600;
-  height: var(--control-height-base);
-  padding-inline: var(--space-5);
+  height: var(--control-height-lg);
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-full);
 }
 .actions kbd {
   font: 12px var(--mono-font);
@@ -106,39 +106,42 @@
 .featureIcon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-glass);
+  width: var(--control-height-base);
+  height: var(--control-height-base);
+  background: var(--glass-sheen), var(--glass-bg);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-paper);
+  box-shadow: var(--shadow-bezel);
 }
 .features :global(.anticon) {
-  color: var(--color-brandPrimary);
-  font-size: var(--font-size-base);
+  color: var(--color-accentText);
+  font-size: var(--font-size-paper);
 }
 .illustration {
   position: relative;
   width: 100%;
   max-width: 400px;
-  justify-self: end;
+  justify-self: center;
   padding: var(--space-4);
   animation: studio-enter var(--duration-slow) var(--ease-out) var(--duration-fast) both;
 }
 .documentBack {
   position: absolute;
-  inset: 0 0 32px 32px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-dialog);
-  background: var(--color-selectedBg);
+  inset: 0 4px 32px 32px;
+  transform: rotate(8deg);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-xl);
+  background: var(--welcome-sheet);
+  box-shadow: var(--shadow-glass);
 }
 .document {
   position: relative;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-dialog);
-  background: var(--glass-popup);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-xl);
+  background: var(--glass-sheen), var(--glass-popup);
+  -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  box-shadow: var(--shadow-glass), var(--shadow-md);
+  box-shadow: var(--shadow-glass), var(--shadow-lg);
   overflow: hidden;
 }
 @keyframes studio-enter {
@@ -167,7 +170,8 @@
   color: var(--color-textSecondary);
 }
 .documentHeader :global(.anticon) {
-  color: var(--color-brandPrimary);
+  color: var(--color-accentText);
+  font-size: var(--font-size-lg);
 }
 .fileType {
   margin-left: auto;
@@ -180,7 +184,7 @@
   padding: var(--space-6);
 }
 .translatedSection {
-  background: color-mix(in srgb, var(--color-selectedBg) 55%, var(--color-bgPrimary));
+  background: color-mix(in srgb, var(--color-selectedBg) 47%, transparent);
 }
 .previewLabel {
   display: flex;
@@ -205,7 +209,7 @@
 .rule,
 .ruleShort {
   height: 5px;
-  background: var(--color-bgTertiary);
+  background: var(--glass-border);
   border-radius: var(--radius-full);
   width: 82%;
   margin-top: 9px;
@@ -222,17 +226,18 @@
 .direction :global(.anticon) {
   position: absolute;
   right: 0;
-  top: -12px;
-  width: 24px;
-  height: 24px;
+  top: -16px;
+  width: var(--space-8);
+  height: var(--space-8);
   display: grid;
   place-items: center;
-  border: 1px solid var(--color-borderPrimary);
+  border: 1px solid var(--glass-rim);
   border-radius: 50%;
-  background: var(--color-bgPrimary);
-  color: var(--color-textTertiary);
+  background: var(--glass-popup);
+  box-shadow: var(--shadow-glass);
+  color: var(--color-accentText);
   transform: rotate(90deg);
-  font-size: 10px;
+  font-size: var(--font-size-base);
 }
 .documentFooter {
   padding: 12px 24px;
