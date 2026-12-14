@@ -140,7 +140,7 @@ pub(super) fn placeholder_ranges(text: &str) -> impl Iterator<Item = Range<usize
 }
 
 fn placeholder_matches<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<Item = Match<'a>> {
-    pattern.find_iter(text).filter_map(move |matched| {
+    pattern.find_iter(text).filter(move |matched| {
         let token = matched.as_str();
         if let Some(body) = token.strip_prefix('%') {
             let conversion = body.trim_start_matches(' ');
@@ -150,16 +150,12 @@ fn placeholder_matches<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<I
                     || text[..matched.start()].ends_with(|c: char| c.is_ascii_digit()))
                 && text[matched.end()..].starts_with(|c: char| c.is_ascii_alphabetic())
             {
-                return None;
+                return false;
             }
         }
         // Ignore partial matches inside a malformed run of braces.
-        if token.starts_with('{')
-            && (text[..matched.start()].ends_with('{') || text[matched.end()..].starts_with('}'))
-        {
-            return None;
-        }
-        Some(matched)
+        !(token.starts_with('{')
+            && (text[..matched.start()].ends_with('{') || text[matched.end()..].starts_with('}')))
     })
 }
 
