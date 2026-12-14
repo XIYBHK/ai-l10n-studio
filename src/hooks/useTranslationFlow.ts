@@ -4,7 +4,7 @@ import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useChannelTranslation } from './useChannelTranslation';
 import { useDocumentPersistence } from './useDocumentPersistence';
-import { selectDocumentDirty } from '../store/useTranslationStore';
+import { editorDraftKey, selectDocumentDirty } from '../store/useTranslationStore';
 import { useTranslationResults } from './useTranslationResults';
 import {
   useEntries,
@@ -28,7 +28,9 @@ import {
 } from '../services/fileCommands';
 import { i18nCommands } from '../services/translationCommands';
 import { createModuleLogger } from '../utils/logger';
-import { createTargetDocument, translationSlots } from '../utils/poDocument';
+import { createTargetDocument, translationSlots, type TranslationSlot } from '../utils/poDocument';
+import type { BatchFailure } from '../types/generated/BatchFailure';
+import type { InterruptedTranslation } from '../types/translationRun';
 import { canonicalTargetLanguage } from '../utils/translationMemory';
 import { askCsvLanguage, askTargetDocument } from '../components/UnsavedDocumentDialog';
 import { notificationManager } from '../utils/notificationManager';
@@ -52,6 +54,7 @@ export function useTranslationFlow() {
   const progress = useProgress();
   const resetSessionStats = useResetSessionStats();
   const [isLoadingFile, setIsLoadingFile] = useState(false);
+  const [interruptedRun, setInterruptedRun] = useState<InterruptedTranslation | null>(null);
   const activeLoad = useRef<symbol | null>(null);
   const activeTask = useRef<symbol | null>(null);
   const mounted = useRef(true);
@@ -94,9 +97,15 @@ export function useTranslationFlow() {
     () =>
       useTranslationStore.subscribe((state, previous) => {
         const task = activeTask.current;
-        if (task && state.documentRevision !== previous.documentRevision) {
-          reset();
-          finishTask(task);
+        if (
+          state.documentRevision !== previous.documentRevision ||
+          state.targetLanguage !== previous.targetLanguage
+        ) {
+          setInterruptedRun(null);
+          if (task) {
+            reset();
+            finishTask(task);
+          }
         }
       }),
     [finishTask, reset]
@@ -305,27 +314,87 @@ export function useTranslationFlow() {
     }
   };
 
-  const executeTranslation = async (indices: number[], refine = false) => {
+  const executeTranslation = async (
+    indices: number[],
+    refine = false,
+    resume?: InterruptedTranslation
+  ) => {
     if (activeTask.current || activeLoad.current || saving.current || closing.current) return;
     const state = useTranslationStore.getState();
+    if (
+      resume &&
+      (resume.revision !== state.documentRevision || resume.targetLanguage !== state.targetLanguage)
+    ) {
+      setInterruptedRun(null);
+      return;
+    }
     const task = Symbol();
     const results = beginResultHandling(
       state,
       () => mounted.current && activeTask.current === task
     );
     activeTask.current = task;
+    let slots: TranslationSlot[] = [];
+    const completed = new Set<number>();
+    const recordInterruption = (reason?: string, failure?: BatchFailure, cancelled = false) => {
+      if (!results.isCurrent() || !slots.length) return;
+      const current = useTranslationStore.getState();
+      setInterruptedRun({
+        revision: state.documentRevision,
+        targetLanguage: state.targetLanguage,
+        refine,
+        completed: completed.size,
+        attempted: slots.length,
+        cancelled,
+        reason,
+        failure,
+        locations: (failure?.failed_indices ?? []).flatMap((index) => {
+          const slot = slots[index];
+          return slot
+            ? [
+                {
+                  entryIndex: slot.entryIndex,
+                  pluralIndex: slot.pluralIndex,
+                  line: state.entries[slot.entryIndex].line_start,
+                },
+              ]
+            : [];
+        }),
+        remaining: slots.flatMap(({ entryIndex, pluralIndex }, index) =>
+          completed.has(index) || !results.isEntryCurrent(entryIndex)
+            ? []
+            : [{ entryIndex, pluralIndex, entryVersion: current.entryVersions[entryIndex] }]
+        ),
+      });
+    };
     try {
       const drafted = new Set(Object.values(state.drafts).map((draft) => draft.entryIndex));
-      const slots = translationSlots(
+      const resumeKeys =
+        resume &&
+        new Set(
+          resume.remaining.flatMap(({ entryIndex, pluralIndex, entryVersion }) =>
+            state.entryVersions[entryIndex] === entryVersion
+              ? [editorDraftKey(entryIndex, pluralIndex)]
+              : []
+          )
+        );
+      slots = translationSlots(
         state.entries,
         indices.filter((index) => !drafted.has(index)),
         state.document?.metadata ?? {},
         !refine
       );
+      if (resumeKeys) {
+        slots = slots.filter((slot) =>
+          resumeKeys.has(editorDraftKey(slot.entryIndex, slot.pluralIndex))
+        );
+      }
       if (!slots.length) {
-        msg.info(t('messages.allSelectedTranslated'));
+        if (resume) setInterruptedRun(null);
+        msg.info(t(resume ? 'translationRun.nothingRemaining' : 'messages.allSelectedTranslated'));
         return;
       }
+      setInterruptedRun(null);
       setTranslating(true);
       setProgress(0);
       const requests = refine
@@ -343,7 +412,12 @@ export function useTranslationFlow() {
         state.targetLanguage,
         {
           updateIntervalMs: TRANSLATION_UPDATE_INTERVAL_MS,
-          onItems: (items) => results.applyItems(slots, items),
+          onItems: (items) => {
+            for (const item of items) {
+              if (slots[item.index]) completed.add(item.index);
+            }
+            results.applyItems(slots, items);
+          },
           onProgress: (_processed, _total, percentage) => {
             if (results.isCurrent()) setProgress(percentage);
           },
@@ -351,7 +425,14 @@ export function useTranslationFlow() {
         },
         requests
       );
-      if (results.complete(slots, result)) {
+      if (result.failure) {
+        recordInterruption(result.failure.reason, result.failure);
+        if (results.isCurrent()) {
+          void notificationManager.translationError(result.failure.reason);
+        }
+      } else if (result.cancelled) {
+        if (completed.size < slots.length) recordInterruption(undefined, undefined, true);
+      } else if (results.complete(slots, result)) {
         void notificationManager.translationComplete(
           slots.length,
           result.items.length,
@@ -360,7 +441,8 @@ export function useTranslationFlow() {
       }
     } catch (error) {
       if (results.isCurrent()) {
-        msg.error({ content: String(error), duration: 8 });
+        if (slots.length) recordInterruption(String(error));
+        else msg.error({ content: String(error), duration: 8 });
         void notificationManager.translationError(String(error));
       }
       log.logError(error, 'Translation failed');
@@ -389,7 +471,7 @@ export function useTranslationFlow() {
       closing.current = true;
       try {
         // A successful save must include the latest drafts. Never discard changes for an update.
-        if (selectDocumentDirty(useTranslationStore.getState()) && !(await persistFile(false)))
+        if (selectDocumentDirty(useTranslationStore.getState()) && !(await persistFile('save')))
           return false;
         if (!mounted.current || selectDocumentDirty(useTranslationStore.getState())) return false;
         await install();
@@ -406,8 +488,9 @@ export function useTranslationFlow() {
     sourceLanguage,
     targetLanguage,
     openFile,
-    saveFile: () => persistFile(false),
-    saveAsFile: () => persistFile(true),
+    saveFile: () => persistFile('save'),
+    saveAsFile: () => persistFile('save-as'),
+    saveDraftCopy: () => persistFile('draft-copy'),
     translateAll: () =>
       executeTranslation(useTranslationStore.getState().entries.map((_, index) => index)),
     handleTranslateSelected: (indices: number[]) => executeTranslation(indices),
@@ -422,6 +505,16 @@ export function useTranslationFlow() {
     memoryCandidates,
     confirmMemoryCandidates,
     dismissMemoryCandidates,
+    interruptedRun,
+    dismissInterruptedRun: () => setInterruptedRun(null),
+    resumeInterruptedRun: () =>
+      interruptedRun
+        ? executeTranslation(
+            Array.from(new Set(interruptedRun.remaining.map(({ entryIndex }) => entryIndex))),
+            interruptedRun.refine,
+            interruptedRun
+          )
+        : Promise.resolve(),
     changeTargetLanguage,
     cancelTranslation,
   };

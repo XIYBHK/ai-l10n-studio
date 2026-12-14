@@ -1,0 +1,17 @@
+.notice {
+  flex-shrink: 0;
+  margin-bottom: var(--space-2);
+  min-width: 0;
+}
+
+.reason {
+  display: block;
+  max-block-size: 4lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.locations {
+  max-block-size: calc(var(--control-height-sm) * 2);
+  overflow-y: auto;
+}

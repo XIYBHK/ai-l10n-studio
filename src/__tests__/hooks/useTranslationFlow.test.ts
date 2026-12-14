@@ -250,6 +250,112 @@ describe('useTranslationFlow document boundaries', () => {
     expect(mocks.mutate).toHaveBeenCalledWith('term_library');
   });
 
+  it.each([false, true])(
+    'resumes only unresolved and unchanged slots after an interruption (refine=%s)',
+    async (refine) => {
+      const doc = document('First');
+      const entry = doc.entries[0];
+      doc.entries = ['First', 'Second', 'Third'].map((msgid, index) => ({
+        ...entry,
+        msgid,
+        line_start: 10 + index,
+        msgstr: refine ? 'Old ' + msgid : '',
+        flags: refine ? ['fuzzy'] : [],
+      }));
+      useTranslationStore.getState().setDocument(doc, 'retry.po');
+      const stats: TranslationStats = {
+        total: 3,
+        ai_translated: 1,
+        tm_hits: 0,
+        deduplicated: 0,
+        tm_learned: 0,
+        token_stats: {
+          input_tokens: 1,
+          output_tokens: 1,
+          total_tokens: 2,
+          cost: 0,
+          unpriced_requests: 0,
+        },
+      };
+      mocks.translateBatch
+        .mockReset()
+        .mockImplementationOnce(async (_inputs, _language, callbacks: TranslationCallbacks) => {
+          const item = { index: 0, translation: 'Premier', source: 'ai' } as const;
+          callbacks.onItems?.([item]);
+          callbacks.onStats?.(stats);
+          return {
+            task_id: 1,
+            items: [item],
+            cancelled: false,
+            stats,
+            failure: {
+              reason: 'Incomplete answer',
+              batch_start: 1,
+              batch_end: 2,
+              failed_indices: [1],
+            },
+          };
+        })
+        .mockImplementationOnce(async (inputs, _language, callbacks: TranslationCallbacks) => {
+          const items = inputs.map((_: unknown, index: number) => ({
+            index,
+            translation: 'Repris',
+            source: 'ai',
+          }));
+          callbacks.onItems?.(items);
+          return { task_id: 2, items, cancelled: false, stats: { ...stats, total: items.length } };
+        });
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      await act(() =>
+        refine ? result.current.handleContextualRefine([0, 1, 2]) : result.current.translateAll()
+      );
+      expect(mocks.translateBatch).toHaveBeenCalledTimes(1);
+      expect(result.current.interruptedRun).toMatchObject({
+        refine,
+        completed: 1,
+        attempted: 3,
+        locations: [{ entryIndex: 1, pluralIndex: null, line: 11 }],
+      });
+      expect(result.current.entries.map((item) => item.msgstr)).toEqual(
+        refine ? ['Premier', 'Old Second', 'Old Third'] : ['Premier', '', '']
+      );
+      if (refine) {
+        act(() => useTranslationStore.getState().setDraft(2, null, 'Human draft'));
+      }
+      await act(() => result.current.resumeInterruptedRun());
+      expect(
+        mocks.translateBatch.mock.calls[1][0].map((item: { text: string }) => item.text)
+      ).toEqual(refine ? ['Second'] : ['Second', 'Third']);
+      expect(result.current.entries[0].msgstr).toBe('Premier');
+      expect(result.current.entries[1].msgstr).toBe('Repris');
+      expect(result.current.interruptedRun).toBeNull();
+      if (refine) {
+        expect(mocks.translateBatch.mock.calls[1][3]).toHaveLength(1);
+        expect(useTranslationStore.getState().drafts['2:singular']?.value).toBe('Human draft');
+      }
+    }
+  );
+
+  it('clears the recovery action and rejects old outcomes after replacing the document', async () => {
+    const first = document('First');
+    useTranslationStore.getState().setDocument(first, 'first.po');
+    mocks.translateBatch.mockReset().mockRejectedValueOnce(new Error('Connection interrupted'));
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(() => result.current.translateAll());
+    expect(result.current.interruptedRun).toMatchObject({
+      completed: 0,
+      attempted: 1,
+      locations: [],
+      remaining: [{ entryIndex: 0 }],
+    });
+    const resumeOldRun = result.current.resumeInterruptedRun;
+    act(() => useTranslationStore.getState().setDocument(document('Other'), 'other.po'));
+    expect(result.current.interruptedRun).toBeNull();
+    await act(() => resumeOldRun());
+    expect(mocks.translateBatch).toHaveBeenCalledTimes(1);
+    expect(result.current.entries[0].msgid).toBe('Other');
+  });
+
   it('creates a fresh Japanese target document with one plural slot and no old translations', async () => {
     const doc = document('File');
     doc.entries[0].msgid_plural = 'Files';

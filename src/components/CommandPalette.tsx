@@ -14,7 +14,7 @@ import { Modal } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { editorDraftKey, useTranslationStore } from '../store/useTranslationStore';
 import type { POEntry } from '../types/tauri';
-import { pluralCount } from '../utils/poDocument';
+import { currentTranslationTargets } from '../utils/poDocument';
 import { countEntryQaIssues } from '../utils/qaChecker';
 import styles from './CommandPalette.module.css';
 
@@ -167,13 +167,11 @@ function PaletteSearch({
       const entry = entries[index];
       if (!entry.msgid || entry.obsolete) continue;
       const plural = entry.msgid_plural;
-      const targets = plural
-        ? Array.from(
-            { length: pluralCount(entry, metadata ?? {}) },
-            (_, slot) =>
-              drafts[editorDraftKey(index, slot)]?.value ?? entry.msgstr_plural[slot] ?? ''
-          )
-        : [drafts[editorDraftKey(index, null)]?.value ?? entry.msgstr];
+      const targets = currentTranslationTargets(
+        entry,
+        metadata ?? {},
+        (slot) => drafts[editorDraftKey(index, slot)]?.value
+      );
       const matchingTarget = targets.find(matchesQuery);
       const sourceMatches = matchesQuery(entry.msgid);
       const pluralMatches = !!plural && matchesQuery(plural);

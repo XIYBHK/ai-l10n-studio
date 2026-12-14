@@ -233,6 +233,7 @@ describe('CommandPalette', () => {
           value={{ toggleAssistant, openLibrary, revealCurrentEntry }}
         >
           <MenuBar
+            onSaveDraftCopy={vi.fn()}
             hasEntries={entries.length > 0}
             onOpenFile={vi.fn()}
             onSaveFile={vi.fn()}

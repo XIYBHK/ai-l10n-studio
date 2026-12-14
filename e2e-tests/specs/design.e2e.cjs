@@ -196,6 +196,8 @@ describe('Frontend design release regressions', () => {
 
   it('keeps provider feedback visible under CSP and captures the two welcome themes', async () => {
     await browser.setWindowSize(1400, 850);
+    await browser.$('[data-testid="menu-more"]').click();
+    await browser.$('[data-testid="menu-settings-button"]').click();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     await capture('settings-dark');
     const modal = await browser.$('.ant-modal');

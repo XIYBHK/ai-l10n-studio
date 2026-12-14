@@ -146,13 +146,7 @@ describe('Production desktop UI', () => {
       },
       { timeout: 30000, timeoutMsg: 'actual desktop UI did not load' }
     );
-    await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
-    await browser.waitUntil(
-      async () =>
-        await browser.execute(
-          () => !document.querySelector('.ant-zoom-appear-active, .ant-zoom-enter-active')
-        )
-    );
+    await openSettings();
   });
 
   afterEach(async function () {

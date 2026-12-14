@@ -532,7 +532,7 @@ async fn batch_rejects_a_translation_with_a_changed_placeholder() {
             .to_string()
             .contains("缺少 {name} ×1；多出 {other} ×1")
     );
-    assert!(!error.is_retryable());
+    assert!(!error.error.is_retryable());
     assert_eq!(translator.batch_stats.ai_translated, 0);
     assert_eq!(translator.get_token_stats().total_tokens, 6);
 }
@@ -875,7 +875,7 @@ async fn library_rejects_ai_output_that_ignores_an_explicit_phrase_rule() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("术语规则"));
-    assert!(!error.is_retryable());
+    assert!(!error.error.is_retryable());
     server.join().unwrap();
 }
 

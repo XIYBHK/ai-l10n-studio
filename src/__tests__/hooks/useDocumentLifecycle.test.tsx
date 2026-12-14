@@ -285,6 +285,40 @@ describe('document lifecycle regressions', () => {
     expect(store().document?.disk_base).toEqual(base);
   });
 
+  it('preserves unreviewed drafts in a delivery copy without changing normal Save As', async () => {
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    const store = useTranslationStore.getState;
+    mocks.saveDialog.mockResolvedValueOnce('delivery-draft.po');
+    act(() => store().setDraft(0, null, 'Draft for review'));
+    await act(async () => {
+      expect(await result.current.saveDraftCopy()).toBe(true);
+    });
+    expect(mocks.save.mock.calls[0][0]).toBe('delivery-draft.po');
+    expect(mocks.save.mock.calls[0][1].entries[0]).toMatchObject({
+      msgstr: 'Draft for review',
+      flags: ['fuzzy'],
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(store().entries[0].needsReview).toBe(true);
+    expect(selectDocumentDirty(store())).toBe(false);
+
+    act(() => store().setDraft(1, null, 'Confirmed by normal Save As'));
+    await act(async () => {
+      expect(await result.current.saveAsFile()).toBe(true);
+    });
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith([
+      {
+        source: 'Open 1',
+        translation: 'Confirmed by normal Save As',
+        context: 'menu',
+        language: 'fr',
+      },
+    ]);
+    expect(mocks.save.mock.calls[1][0]).toBe('output.po');
+    expect(mocks.save.mock.calls[1][1].entries[0].flags).toEqual(['fuzzy']);
+    expect(mocks.save.mock.calls[1][1].entries[1].flags).toEqual([]);
+  });
+
   it('saves text still focused in the real editor and retains drafts across entry navigation', async () => {
     const user = userEvent.setup();
     const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });

@@ -150,6 +150,8 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
     const versions = [...entryVersions];
     const isCurrent = () =>
       isRunCurrent() && revision === useTranslationStore.getState().documentRevision;
+    const isEntryCurrent = (index: number) =>
+      useTranslationStore.getState().entryVersions[index] === versions[index];
     let previousStats: TranslationStats | null = null;
     let learned = false;
     const completed = new Map<number, TranslationItem>();
@@ -253,7 +255,14 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       }
     };
 
-    return { isCurrent, applyItems, updateStats, complete, refreshLearnedLibraries };
+    return {
+      isCurrent,
+      isEntryCurrent,
+      applyItems,
+      updateStats,
+      complete,
+      refreshLearnedLibraries,
+    };
   };
 
   return {

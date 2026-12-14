@@ -1,3 +1,4 @@
+use super::batch_progress_channel::TranslationInput;
 use super::structural_validator::validate_input_structure;
 use crate::error::AppError;
 use chrono::{DateTime, Utc};
@@ -8,6 +9,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+mod ue_locations;
+pub(super) use ue_locations::UeLocationIndex;
 
 // All in-process library readers and writers share this short-lived disk transaction lock.
 // It is never held while awaiting an AI request.
@@ -463,6 +467,35 @@ impl TranslationMemory {
                 })
                 .cloned()
         };
+        self.record_lookup(translation)
+    }
+
+    pub(super) fn lookup_for_translation(
+        &mut self,
+        input: &TranslationInput,
+        target: &str,
+        ue_locations: &mut Option<UeLocationIndex>,
+        allow_exact: bool,
+        accepts_incremental: impl FnOnce(&str) -> bool,
+    ) -> Option<String> {
+        let source = input.text.as_str();
+        let context = input.context.as_deref();
+        let target = canonical_target_language(target);
+        let exact = self.memory.get(&memory_key(source, context, &target));
+        let translation = if let Some(exact) = exact {
+            // An existing key still takes priority, including when an exact result
+            // is bypassed for current term rules or fails a structure check.
+            allow_exact.then_some(exact.as_str())
+        } else {
+            UeLocationIndex::lookup(ue_locations, &self.memory, source, context, &target)
+                .filter(|candidate| !candidate.trim().is_empty() && accepts_incremental(candidate))
+        }
+        .filter(|translation| validate_input_structure(source, context, translation).is_ok())
+        .map(str::to_owned);
+        self.record_lookup(translation)
+    }
+
+    fn record_lookup(&mut self, translation: Option<String>) -> Option<String> {
         if translation.is_some() {
             self.stats.hits += 1;
         } else {

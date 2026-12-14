@@ -95,6 +95,8 @@ const result = await translateBatch(inputs, targetLanguage, {
 
 传输 hook 不返回第二套 progress/stats/isTranslating 状态。会话状态属于 useSessionStore，统计快照由 flow 按差值累加；累计统计属于 useStatsStore。
 
+已开始的任务如果有一批失败，最终结果保留已返回译文与累计用量，并附加 failure：batch_start/batch_end 是原输入数组中的半开区间，failed_indices 是可准确定位的原输入索引；整批响应无法解析时不推断具体条目。工作区提供手动继续，仅重发当前文档、当前目标语言下尚未取得结果且版本未变的槽。没有自动续跑、持久队列或对新文档的回写。
+
 ## 库操作
 
 - `translationMemoryCommands.get()` 返回 `TranslationMemorySnapshot`。`revision` 为数字版本，`content_base` 为绑定读取时磁盘内容的不透明字符串。`memory` 是记忆键到译文的映射（`Record<string, string>`），`stats` 为 `MemoryStats`，`last_updated` 为时间戳字符串。

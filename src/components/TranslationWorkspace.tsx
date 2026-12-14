@@ -20,6 +20,8 @@ import { WorkspaceCommandContext } from './CommandPalette';
 import styles from './TranslationWorkspace.module.css';
 import { useTranslationStore, selectDocumentDirty } from '../store/useTranslationStore';
 import type { MemoryAdmissionPanelProps } from './MemoryAdmissionPanel';
+import { TranslationRunNotice } from './TranslationRunNotice';
+import type { InterruptedTranslation } from '../types/translationRun';
 
 const AIWorkspace = lazy(() =>
   import('./AIWorkspace').then((module) => ({ default: module.AIWorkspace }))
@@ -41,6 +43,9 @@ interface TranslationWorkspaceProps {
   memoryCandidates?: MemoryAdmissionPanelProps['candidates'];
   onConfirmMemoryCandidates?: MemoryAdmissionPanelProps['onConfirm'];
   onDismissMemoryCandidates?: MemoryAdmissionPanelProps['onCancel'];
+  interruptedRun?: InterruptedTranslation | null;
+  onResumeInterruptedRun?: () => void;
+  onDismissInterruptedRun?: () => void;
 }
 
 export function TranslationWorkspace({
@@ -59,6 +64,9 @@ export function TranslationWorkspace({
   memoryCandidates = [],
   onConfirmMemoryCandidates,
   onDismissMemoryCandidates,
+  interruptedRun,
+  onResumeInterruptedRun,
+  onDismissInterruptedRun,
 }: TranslationWorkspaceProps) {
   const { t } = useTranslation();
   const dirty = useTranslationStore(selectDocumentDirty);
@@ -137,6 +145,18 @@ export function TranslationWorkspace({
           )}
         </Button>
       </FileInfoBar>
+      {interruptedRun && onResumeInterruptedRun && onDismissInterruptedRun && (
+        <TranslationRunNotice
+          run={interruptedRun}
+          busy={isTranslating || isLoadingFile}
+          onSelect={(index) => {
+            const entry = entries[index];
+            if (entry) onEntrySelect(entry);
+          }}
+          onResume={onResumeInterruptedRun}
+          onDismiss={onDismissInterruptedRun}
+        />
+      )}
       <div className={styles.panels} ref={panelsRef}>
         <div className={`glass-surface ${styles.entries}`} style={{ width: leftWidth }}>
           <EntryList

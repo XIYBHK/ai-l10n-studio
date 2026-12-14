@@ -156,7 +156,7 @@ pub(crate) fn validate_input_structure(
     Err(error)
 }
 
-fn alternate_plural_source(source: &str, context: &str) -> Option<String> {
+pub(super) fn alternate_plural_source(source: &str, context: &str) -> Option<String> {
     // translationSlots encodes [msgctxt, comments, singular, plural, index, Plural-Forms].
     let (_, _, singular, plural, index, rule): (
         String,

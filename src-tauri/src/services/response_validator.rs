@@ -124,14 +124,29 @@ pub(super) fn validate_response_content(
     }
 }
 
+pub(super) struct BatchValidationFailure {
+    pub(super) error: AppError,
+    pub(super) request_index: Option<usize>,
+}
+
 pub(super) fn validate_batch_response<'a>(
     response: &str,
     inputs: impl ExactSizeIterator<Item = (&'a TranslationInput, &'a TermGuidance)>,
-) -> Result<Vec<String>, AppError> {
-    let translations = parse_translations(response, inputs.len())?;
-    for ((input, guidance), translation) in inputs.zip(&translations) {
-        validate_phrase_rules(input, translation, guidance)?;
-        validate_input_structure(&input.text, input.context.as_deref(), translation)?;
+) -> Result<Vec<String>, BatchValidationFailure> {
+    let translations =
+        parse_translations(response, inputs.len()).map_err(|error| BatchValidationFailure {
+            error,
+            request_index: None,
+        })?;
+    for (request_index, ((input, guidance), translation)) in inputs.zip(&translations).enumerate() {
+        validate_phrase_rules(input, translation, guidance)
+            .and_then(|()| {
+                validate_input_structure(&input.text, input.context.as_deref(), translation)
+            })
+            .map_err(|error| BatchValidationFailure {
+                error,
+                request_index: Some(request_index),
+            })?;
     }
     Ok(translations)
 }

@@ -69,6 +69,7 @@
     "targetLanguage": "Target language",
     "autoDetect": "Auto-detect",
     "configureAI": "Configure an AI provider to start translating",
+    "setupAI": "Set Up AI Translation",
     "stopTranslation": "Stop translation",
     "fileActions": "File actions",
     "file": "File",
@@ -79,6 +80,22 @@
     "batchTranslate": "Batch Translate",
     "translating": "Translating…",
     "settings": "Settings"
+  },
+  "deliveryCheck": {
+    "title": "Delivery Check",
+    "groups": "Filter check results",
+    "ready": "Current translations passed the check",
+    "next": "Save a copy, then import and verify it in the project that uses this file.",
+    "incomplete": "Some entries still need attention",
+    "draftHint": "Select an entry to review, or save a draft copy. Regular saving is still available.",
+    "noEntries": "No translatable entries",
+    "untranslated": "Untranslated",
+    "needsReview": "Needs review",
+    "qa": "Structure issues",
+    "noIssues": "No issues in this group",
+    "count": "{{category}}: {{count}}",
+    "saveCopy": "Save a Copy…",
+    "saveDraft": "Save a Draft Copy…"
   },
   "commandPalette": {
     "title": "Command palette",
@@ -124,6 +141,18 @@
   },
   "library": {
     "currentLanguageOnly": "Show only the current target language ({{language}})"
+  },
+  "translationRun": {
+    "interrupted": "Translation interrupted. Returned translations were kept.",
+    "cancelled": "Translation stopped. Returned translations were kept.",
+    "counts": "{{completed}} returned · {{failed}} in the failed batch · {{notStarted}} not started",
+    "unknownCounts": "{{completed}} returned · no result for {{remaining}}",
+    "batchRange": "The batch for task items {{start}}–{{end}} failed. No specific entry was identified.",
+    "entry": "Go to entry #{{index}}",
+    "line": "Line {{line}}",
+    "resume": "Continue remaining items",
+    "dismiss": "Dismiss translation summary",
+    "nothingRemaining": "The remaining items were edited or completed and won't be translated again."
   },
   "memoryAdmission": {
     "title": "Add phrases to memory",
@@ -446,7 +475,7 @@
     "logsCopied": "Logs copied to clipboard",
     "promptLogsCopied": "Prompt logs copied to clipboard",
     "backendLogsExported": "Backend logs exported: {{filename}}",
-    "aiServiceRequired": "Please configure and enable AI service in settings",
+    "aiServiceRequired": "Choose a default model to use AI. Manual editing and saving don't require a key.",
     "reload": "Reload",
     "systemPromptSaved": "System prompt saved",
     "systemPromptReset": "System prompt reset to default",
@@ -478,7 +507,6 @@
     "generateFailed": "Generation failed: {{error}}",
     "termDeleteFailed": "Failed to delete term",
     "termUpdateFailed": "Failed to update term",
-    "termDetectFailed": "Term detection failed: {{error}}",
     "termAddFailed": "Failed to add term: {{error}}",
     "clearFailed": "Clear failed",
     "copyFailed": "Copy failed",
@@ -561,25 +589,10 @@
     "summaryDate_other": "Based on {{count}} terms · Updated {{date}}"
   },
   "termConfirm": {
-    "exactTitle": "Translation change detected",
-    "exactDescription": "Your revision differs substantially from the AI translation and can be added to the glossary as an exact match.",
-    "termTitle": "Terminology preference detected",
-    "termDescription": "Terminology preference: {{ai}} → {{user}}",
-    "styleTitle": "Style adjustment detected",
-    "styleDescription": "This appears to be a small style adjustment. Consider collecting more examples before adding it to the glossary.",
-    "changedTitle": "Change detected",
-    "changedDescription": "You revised the translation. Would you like to remember this preference?",
-    "applyOnce": "Apply once",
+    "title": "Glossary suggestion",
+    "comparison": "{{source}} · AI translation “{{ai}}” → “{{user}}”",
     "addToLibrary": "Add to glossary",
-    "sourceLabel": "Source:",
-    "aiLabel": "AI translation:",
-    "userLabel": "Your revision:",
-    "comparisonTitle": "Term comparison",
-    "aiTermLabel": "AI wording:",
-    "userTermLabel": "Preferred wording:",
-    "lowConfidenceTitle": "Note",
-    "lowConfidenceDescription": "This change has low confidence and may not be suitable for the glossary. You can apply it only this time.",
-    "reuseHint": "When added to the glossary, your wording is preferred for the same source text."
+    "summaryFailed": "Term added, but the style summary was not updated."
   },
   "fileDialogs": {
     "importLocalization": "Import localization file",

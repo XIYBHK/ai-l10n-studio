@@ -17,6 +17,7 @@ it('keeps Save As available with Shift+click without a file dropdown', async () 
   const saveAs = vi.fn();
   renderWithProviders(
     <MenuBar
+      onSaveDraftCopy={vi.fn()}
       onOpenFile={vi.fn()}
       onSaveFile={save}
       onSaveAsFile={saveAs}
@@ -43,6 +44,7 @@ it('keeps secondary commands in the keyboard-accessible More menu', async () => 
   const settings = vi.fn();
   renderWithProviders(
     <MenuBar
+      onSaveDraftCopy={vi.fn()}
       onOpenFile={vi.fn()}
       onSaveFile={vi.fn()}
       onSaveAsFile={vi.fn()}
@@ -66,6 +68,7 @@ it('disables translation and save while a file is opening', async () => {
   await i18n.changeLanguage('zh-CN');
   renderWithProviders(
     <MenuBar
+      onSaveDraftCopy={vi.fn()}
       onOpenFile={vi.fn()}
       onSaveFile={vi.fn()}
       onSaveAsFile={vi.fn()}

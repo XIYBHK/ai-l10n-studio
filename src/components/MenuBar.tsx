@@ -15,6 +15,8 @@ import {
   ArrowRightOutlined,
   BugOutlined,
   ApiOutlined,
+  AuditOutlined,
+  CopyOutlined,
   EllipsisOutlined,
   CloudDownloadOutlined,
   FileAddOutlined,
@@ -57,6 +59,7 @@ const log = createModuleLogger('MenuBar');
 const WorkspaceLibraryDialog = lazy(() =>
   import('./AIWorkspace').then((module) => ({ default: module.WorkspaceLibraryDialog }))
 );
+const DeliveryCheckDialog = lazy(() => import('./DeliveryCheckDialog'));
 
 // Only move the local highlight, never re-render the editor on pointer movement.
 function reflectPointer({ currentTarget, clientX, pointerType }: PointerEvent<HTMLElement>) {
@@ -68,7 +71,8 @@ function reflectPointer({ currentTarget, clientX, pointerType }: PointerEvent<HT
 interface MenuBarProps {
   onOpenFile: () => void;
   onSaveFile: () => void;
-  onSaveAsFile: () => void;
+  onSaveAsFile: () => Promise<boolean> | void;
+  onSaveDraftCopy: () => Promise<boolean> | void;
   onTranslateAll: () => void;
   onSettings: () => void;
   onUpdates?: () => void;
@@ -133,6 +137,7 @@ export const MenuBar = memo(function MenuBar({
   onOpenFile,
   onSaveFile,
   onSaveAsFile,
+  onSaveDraftCopy,
   onTranslateAll,
   onSettings,
   onUpdates,
@@ -155,6 +160,7 @@ export const MenuBar = memo(function MenuBar({
   const workspaceCommands = useContext(WorkspaceCommandContext);
   const revealCurrentEntry = workspaceCommands?.revealCurrentEntry;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [deliveryVisible, setDeliveryVisible] = useState<boolean | null>(null);
   const [library, setLibrary] = useState<{ library: WorkspaceLibrary; open: boolean } | null>(null);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
@@ -184,6 +190,15 @@ export const MenuBar = memo(function MenuBar({
   );
   const themeLabel = isDarkMode ? t('theme.light') : t('theme.dark');
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+  const canCheckDelivery = hasEntries && !isLoadingFile && !isTranslating;
+  const showDeliveryCheck = () => setDeliveryVisible(true);
+  const batchLabel = t(
+    isTranslating
+      ? 'menu.stopTranslation'
+      : activeAIConfig || !hasEntries
+        ? 'menu.batchTranslate'
+        : 'menu.setupAI'
+  );
   const paletteCommands: PaletteCommand[] = [
     { id: 'open', label: t('menu.import'), shortcut: modifier + 'O', execute: onOpenFile },
     { id: 'theme', label: themeLabel, execute: toggleTheme },
@@ -199,16 +214,27 @@ export const MenuBar = memo(function MenuBar({
       execute: onSaveFile,
     });
   }
+  if (canCheckDelivery) {
+    paletteCommands.push(
+      { id: 'delivery-check', label: t('deliveryCheck.title'), execute: showDeliveryCheck },
+      {
+        id: 'save-as',
+        label: t('menu.saveAs'),
+        shortcut: modifier + 'Shift+S',
+        execute: onSaveAsFile,
+      }
+    );
+  }
   if (isTranslating && onCancelTranslation) {
     paletteCommands.unshift({
       id: 'stop',
       label: t('menu.stopTranslation'),
       execute: onCancelTranslation,
     });
-  } else if (!isTranslating && !isLoadingFile && hasEntries && activeAIConfig) {
+  } else if (!isTranslating && !isLoadingFile && hasEntries) {
     paletteCommands.unshift({
       id: 'translate',
-      label: t('menu.batchTranslate'),
+      label: batchLabel,
       execute: onTranslateAll,
     });
   }
@@ -261,7 +287,7 @@ export const MenuBar = memo(function MenuBar({
           </div>
         )}
         <div className={`glass-surface ${styles.capsule}`} onPointerMove={reflectPointer}>
-          {!activeAIConfig && (
+          {!activeAIConfig && !hasEntries && (
             <Tooltip title={t('menu.configureAI')}>
               <ActionButton
                 variant="text"
@@ -285,18 +311,26 @@ export const MenuBar = memo(function MenuBar({
               {isCompact ? null : t('menu.import')}
             </ActionButton>
           </Tooltip>
-          <Tooltip title={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}>
+          <Tooltip title={batchLabel}>
             <ActionButton
               className={isTranslating ? styles.stop : undefined}
               variant={isTranslating ? 'danger' : 'primary'}
               size="small"
-              icon={isTranslating ? <StopOutlined /> : <TranslationOutlined />}
+              icon={
+                isTranslating ? (
+                  <StopOutlined />
+                ) : activeAIConfig || !hasEntries ? (
+                  <TranslationOutlined />
+                ) : (
+                  <ApiOutlined />
+                )
+              }
               onClick={isTranslating ? onCancelTranslation : onTranslateAll}
-              disabled={!activeAIConfig || !hasEntries || (isLoadingFile && !isTranslating)}
+              disabled={!hasEntries || (isLoadingFile && !isTranslating)}
               aria-busy={isTranslating}
-              aria-label={isTranslating ? t('menu.stopTranslation') : t('menu.batchTranslate')}
+              aria-label={batchLabel}
             >
-              {isCompact ? null : isTranslating ? t('menu.translating') : t('menu.batchTranslate')}
+              {isCompact ? null : isTranslating ? t('menu.translating') : batchLabel}
             </ActionButton>
           </Tooltip>
           <Tooltip title={t('menu.saveHint')}>
@@ -313,6 +347,22 @@ export const MenuBar = memo(function MenuBar({
               {isCompact ? null : t('menu.save')}
             </ActionButton>
           </Tooltip>
+          {hasEntries && (
+            <Tooltip title={t('deliveryCheck.title')}>
+              <ActionButton
+                variant="secondary"
+                className={styles.bezel}
+                size="small"
+                icon={<AuditOutlined />}
+                onClick={showDeliveryCheck}
+                disabled={!canCheckDelivery}
+                data-testid="menu-delivery-check"
+                aria-label={t('deliveryCheck.title')}
+              >
+                {isCompact ? null : t('deliveryCheck.title')}
+              </ActionButton>
+            </Tooltip>
+          )}
           <div className={styles.actions}>
             <Dropdown
               trigger={['click']}
@@ -320,6 +370,16 @@ export const MenuBar = memo(function MenuBar({
               autoFocus
               menu={{
                 items: [
+                  ...(canCheckDelivery
+                    ? [
+                        {
+                          key: 'save-as',
+                          icon: <CopyOutlined />,
+                          label: <span data-testid="menu-save-as">{t('menu.saveAs')}</span>,
+                          onClick: onSaveAsFile,
+                        },
+                      ]
+                    : []),
                   {
                     key: 'settings',
                     icon: <SettingOutlined />,
@@ -386,6 +446,17 @@ export const MenuBar = memo(function MenuBar({
         commands={paletteCommands}
         onEntrySelect={selectPaletteEntry}
       />
+      {deliveryVisible !== null && (
+        <Suspense fallback={<LazyModalFallback onClose={() => setDeliveryVisible(null)} />}>
+          <DeliveryCheckDialog
+            open={deliveryVisible}
+            onClose={() => setDeliveryVisible(false)}
+            afterClose={() => setDeliveryVisible((visible) => (visible === false ? null : visible))}
+            onSelectEntry={selectPaletteEntry}
+            onSaveAs={(draft) => (draft ? onSaveDraftCopy() : onSaveAsFile())}
+          />
+        </Suspense>
+      )}
       {library && (
         <Suspense fallback={<LazyModalFallback onClose={() => setLibrary(null)} />}>
           <WorkspaceLibraryDialog

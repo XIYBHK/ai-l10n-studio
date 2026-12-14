@@ -58,6 +58,18 @@ pub struct BatchProgressEvent {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-rs", derive(TS))]
+#[cfg_attr(feature = "ts-rs", ts(export, export_to = crate::ts_export_dir()))]
+pub struct BatchFailure {
+    pub reason: String,
+    // Half-open range of original slots in the interrupted batch.
+    pub batch_start: usize,
+    pub batch_end: usize,
+    // Original slot offsets, not IDs from the model's deduplicated request.
+    pub failed_indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-rs", derive(TS))]
 #[cfg_attr(
     feature = "ts-rs",
     ts(export, export_to = crate::ts_export_dir())
@@ -68,4 +80,7 @@ pub struct BatchResultWithTaskId {
     pub items: Vec<TranslationItem>,
     pub cancelled: bool,
     pub stats: TranslationStats,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub failure: Option<BatchFailure>,
 }

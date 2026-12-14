@@ -50,8 +50,6 @@ describe('Native title-bar close', () => {
     fs.mkdirSync(evidence, { recursive: true });
     const result = { scenario, requests: [] };
     await browser.$('[data-testid="menu-more"]').waitForDisplayed();
-    await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
-    await browser.$('.ant-modal-close').click();
     const mainHandle = await browser.getWindowHandle();
     const originalFile = fs.readFileSync(process.env.TAURI_E2E_PO_PATH, 'utf8');
     await browser.execute(() => {

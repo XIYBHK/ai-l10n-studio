@@ -23,6 +23,8 @@ interface LeaveApproval {
   saved: boolean;
 }
 
+type SaveMode = 'save' | 'save-as' | 'draft-copy';
+
 export function useDocumentPersistence({
   activeTask,
   activeLoad,
@@ -42,7 +44,7 @@ export function useDocumentPersistence({
     async () => null
   );
 
-  const persistFile = async (saveAs: boolean) => {
+  const persistFile = async (mode: SaveMode) => {
     if (activeTask.current || saving.current) {
       msg.warning(t('messages.translatingCannotSave'));
       return false;
@@ -56,7 +58,7 @@ export function useDocumentPersistence({
     try {
       const format = state.document.format === 'po' ? undefined : state.document.format;
       const exporting = format && exportedRevision.current !== state.documentRevision;
-      const chooseDestination = Boolean(saveAs || !state.currentFilePath || exporting);
+      const chooseDestination = mode !== 'save' || !state.currentFilePath || !!exporting;
       const path = chooseDestination
         ? await (format
             ? dialogCommands.saveFile(
@@ -77,14 +79,18 @@ export function useDocumentPersistence({
           ? await localizationFileCommands.snapshotDestination(path)
           : undefined;
       if (useTranslationStore.getState().documentRevision !== state.documentRevision) return false;
-      const draftedIndices = [
-        ...new Set(
-          // Saving a manual draft must not approve unreviewed sibling plural forms.
-          Object.values(useTranslationStore.getState().drafts)
-            .filter((draft) => draft.pluralIndex === null)
-            .map((draft) => draft.entryIndex)
-        ),
-      ];
+      // A delivery draft must preserve its review flags and never teach the memory.
+      const draftedIndices =
+        mode === 'draft-copy'
+          ? []
+          : [
+              ...new Set(
+                // Saving a manual draft must not approve unreviewed sibling plural forms.
+                Object.values(useTranslationStore.getState().drafts)
+                  .filter((draft) => draft.pluralIndex === null)
+                  .map((draft) => draft.entryIndex)
+              ),
+            ];
       if (draftedIndices.length) {
         try {
           await confirmEntries(draftedIndices);
@@ -157,7 +163,7 @@ export function useDocumentPersistence({
         return null;
       if (
         choice === 'save' &&
-        (!(await persistFile(false)) ||
+        (!(await persistFile('save')) ||
           state.documentRevision !== useTranslationStore.getState().documentRevision ||
           selectDocumentDirty(useTranslationStore.getState()))
       )
@@ -175,8 +181,8 @@ export function useDocumentPersistence({
   };
 
   return {
-    persistFile: (saveAs: boolean) =>
-      activeLoad.current ? Promise.resolve(false) : persistFile(saveAs),
+    persistFile: (mode: SaveMode) =>
+      activeLoad.current ? Promise.resolve(false) : persistFile(mode),
     prepareLeave,
     saving,
   };
