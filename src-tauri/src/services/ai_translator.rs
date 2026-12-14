@@ -296,7 +296,7 @@ impl AITranslator {
                 } else {
                     self.token_stats.unpriced_requests += 1;
                 }
-                match validate_response_content(response.content) {
+                match validate_response_content(response.content, response.incomplete) {
                     Ok(content) => {
                         crate::services::update_prompt_response(&id, content.clone());
                         Ok(content)

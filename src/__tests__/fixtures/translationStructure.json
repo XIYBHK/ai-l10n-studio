@@ -12,5 +12,11 @@
   ["Hello", "你好<b", "html_tag"],
   ["<br>", "<br/>", "html_tag"],
   ["Press <Enter>", "按下", "html_tag"],
-  ["<!-- <b> --> <![CDATA[<a>]]> 2 < 3", "二小于三", "html_tag"]
+  ["<!-- <b> --> <![CDATA[<a>]]> 2 < 3", "二小于三", "html_tag"],
+  ["This is <RichText.Emphasis>rich</> text!", "这是<RichText.Emphasis>富文本</>！", "ok"],
+  ["<Emphasis>bold</>", "<Emphasis>加粗", "html_tag"],
+  ["<Emphasis>bold</>", "<Emphasis>加粗</Emphasis>", "html_tag"],
+  ["<Emphasis><Note>bold</></>", "<Emphasis><Note>加粗</></>", "ok"],
+  ["Hello", "你好</>", "html_tag"],
+  ["</>Hello", "</>你好", "html_tag"]
 ]

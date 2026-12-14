@@ -1,3 +1,4 @@
+use super::structural_validator::protected_text_ranges;
 use crate::error::AppError;
 use crate::services::translation_memory::{
     LIBRARY_FILE_LOCK, atomic_write_library, canonical_target_language, lock_file_writer,
@@ -7,6 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -128,6 +130,7 @@ impl TermIndex {
         let msgctxt = context.and_then(po_msgctxt);
         let exact = context.and_then(|scope| self.scoped.get(scope));
         let plain = msgctxt.as_deref().and_then(|scope| self.scoped.get(scope));
+        let protected = protected_text_ranges(source);
         let mut highest_priority = HashMap::new();
         let mut matched = Vec::new();
         // Visit the strongest scope first. Equal-priority rules retain their library order.
@@ -139,7 +142,7 @@ impl TermIndex {
                 {
                     continue;
                 }
-                let spans = phrase_matches(source, &rule.source);
+                let spans = phrase_matches(source, &rule.source, &protected);
                 if !spans.is_empty() {
                     highest_priority.insert(rule.source.as_str(), priority);
                     matched.push((*order, rule, spans));
@@ -351,13 +354,14 @@ impl TermLibrary {
         language: &str,
     ) -> Vec<&TermEntry> {
         let language = canonical_target_language(language);
+        let protected = protected_text_ranges(source);
         let mut matched: Vec<_> = self
             .terms
             .iter()
             .filter(|term| {
                 term.language == language
                     && matches_context(term.context.as_deref(), context)
-                    && contains_phrase(source, &term.source)
+                    && !phrase_matches(source, &term.source, &protected).is_empty()
             })
             .collect();
         // Prefer an exact PO envelope, then its plain msgctxt, then a global rule.
@@ -380,14 +384,16 @@ impl TermLibrary {
         // when the shorter phrase also occurs elsewhere in the input.
         let scoped = matched.clone();
         matched.retain(|term| {
-            phrase_matches(source, &term.source).iter().any(|span| {
-                !scoped.iter().any(|other| {
-                    other.source.len() > term.source.len()
-                        && phrase_matches(source, &other.source)
-                            .iter()
-                            .any(|longer| longer.start <= span.start && longer.end >= span.end)
+            phrase_matches(source, &term.source, &protected)
+                .iter()
+                .any(|span| {
+                    !scoped.iter().any(|other| {
+                        other.source.len() > term.source.len()
+                            && phrase_matches(source, &other.source, &protected)
+                                .iter()
+                                .any(|longer| longer.start <= span.start && longer.end >= span.end)
+                    })
                 })
-            })
         });
         matched
     }
@@ -500,7 +506,7 @@ fn matches_context(scope: Option<&str>, input: Option<&str>) -> bool {
 }
 
 /// Avoid matching a Latin word inside an identifier, while allowing CJK phrase substrings.
-fn phrase_matches(text: &str, phrase: &str) -> Vec<std::ops::Range<usize>> {
+fn phrase_matches(text: &str, phrase: &str, protected: &[Range<usize>]) -> Vec<Range<usize>> {
     if phrase.is_empty() {
         return Vec::new();
     }
@@ -514,14 +520,17 @@ fn phrase_matches(text: &str, phrase: &str) -> Vec<std::ops::Range<usize>> {
                     .chars()
                     .next()
                     .is_some_and(is_identifier);
-            (left_ok && right_ok).then_some(start..start + matched.len())
+            let end = start + matched.len();
+            // An explicit phrase can contain a placeholder; its name is not
+            // separately translatable while inside that placeholder or a tag.
+            (left_ok
+                && right_ok
+                && !protected
+                    .iter()
+                    .any(|range| range.start <= start && end <= range.end))
+            .then_some(start..end)
         })
         .collect()
-}
-
-#[cfg(test)]
-fn contains_phrase(text: &str, phrase: &str) -> bool {
-    !phrase_matches(text, phrase).is_empty()
 }
 
 impl Default for TermLibrary {

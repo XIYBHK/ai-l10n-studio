@@ -29,7 +29,7 @@ export type QaIssue =
 const placeholders =
   /%%|%(?:\d+\$|\([A-Za-z0-9_]+\))?[-+ #0']*(?:[1-9]\d*|\*(?:\d+\$)?)?(?:\.(?:\d*|\*(?:\d+\$)?))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn]|\{\{[A-Za-z0-9_]+\}\}|\{[A-Za-z0-9_]+\}/g;
 const tags =
-  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\/?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>|(<\/[\p{L}_:]|<!--|<!\[CDATA\[|<[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*(?:\s+[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*\s*=|(?:\s+[\w.:-]+)*\s*\/?$))/gu;
+  /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\/>|<\/?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>|(<\/[\p{L}_:]|<!--|<!\[CDATA\[|<[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*(?:\s+[\p{L}_:][\p{L}\p{N}\p{M}_.:-]*\s*=|(?:\s+[\w.:-]+)*\s*\/?$))/gu;
 const optionalEnd = new Set(
   'area base br col embed hr img input link meta param source track wbr html head body li dt dd p rt rp option optgroup colgroup thead tbody tfoot tr td th'.split(
     ' '
@@ -40,7 +40,7 @@ const keyLabels = new Set(
 );
 const newlineParts = ['leading', 'trailing', 'total'] as const;
 
-function* placeholderTokens(text: string) {
+function* placeholderMatches(text: string) {
   for (const { 0: token, index } of text.matchAll(placeholders)) {
     const before = text[index - 1] ?? '';
     const after = text[index + token.length] ?? '';
@@ -52,8 +52,18 @@ function* placeholderTokens(text: string) {
       /[a-z]/i.test(after)
     )
       continue;
-    yield token;
+    yield { token, start: index, end: index + token.length };
   }
+}
+
+export function protectedTextRanges(text: string): { start: number; end: number }[] {
+  const ranges = /[%{]/.test(text) ? Array.from(placeholderMatches(text)) : [];
+  if (text.includes('<')) {
+    for (const { 0: token, index } of text.matchAll(tags)) {
+      ranges.push({ token, start: index, end: index + token.length });
+    }
+  }
+  return ranges;
 }
 
 function markup(text: string) {
@@ -64,6 +74,10 @@ function markup(text: string) {
   for (const [token, name, unfinished] of text.matchAll(tags)) {
     tokens.push(token);
     if (unfinished) unpaired ??= token;
+    if (token === '</>') {
+      if (!open.pop()) unpaired ??= token;
+      continue;
+    }
     if (!name || token.endsWith('/>')) continue;
     if (token.startsWith('</')) {
       while (open.length && open[open.length - 1] !== name && optional(open[open.length - 1]))
@@ -167,8 +181,8 @@ export function checkTranslationQa(source: string, target: string): QaIssue[] {
   if (!target || (source === target && !target.includes('<'))) return [];
   const issues: QaIssue[] = [];
 
-  const sourcePlaceholders = Array.from(placeholderTokens(source));
-  const targetPlaceholders = Array.from(placeholderTokens(target));
+  const sourcePlaceholders = Array.from(placeholderMatches(source), ({ token }) => token);
+  const targetPlaceholders = Array.from(placeholderMatches(target), ({ token }) => token);
   const placeholderDetail = tokenDifference(sourcePlaceholders, targetPlaceholders);
   const hasTokenDifference = placeholderDetail.missing.length || placeholderDetail.extra.length;
   const outOfOrder = hasTokenDifference

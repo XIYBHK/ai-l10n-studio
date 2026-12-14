@@ -228,6 +228,49 @@ describe('document lifecycle regressions', () => {
     expect(store().entries[0].needsReview).toBe(false);
   });
 
+  it.each(['', ' '])(
+    'won’t confirm or learn a plural entry with an empty form (%j)',
+    async (blank) => {
+      const user = userEvent.setup();
+      const po = document();
+      po.metadata['Plural-Forms'] = 'nplurals=2; plural=n>1;';
+      Object.assign(po.entries[0], {
+        msgid: 'One file',
+        msgid_plural: 'Files',
+        msgstr_plural: ['', blank],
+      });
+      useTranslationStore.getState().setDocument(po, 'partial.po');
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      function ConnectedEditor() {
+        const entry = useTranslationStore((state) => state.entries[0]);
+        return <EditorPane entry={entry} onConfirmEntries={result.current.confirmEntries} />;
+      }
+      renderWithProviders(<ConnectedEditor />);
+      const editor = screen.getByRole('textbox', { name: '译文编辑' });
+      await user.type(editor, 'Un fichier');
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(await screen.findByText(/请填写所有复数形式后再确认译文/)).toBeInTheDocument();
+      expect(screen.queryByText('译文已确认，翻译文件需单独保存')).not.toBeInTheDocument();
+      expect(mocks.confirm).not.toHaveBeenCalled();
+      expect(useTranslationStore.getState().entries[0]).toMatchObject({
+        msgstr_plural: ['Un fichier', blank],
+        needsReview: true,
+        flags: ['fuzzy'],
+      });
+
+      await act(async () => result.current.saveFile());
+      expect(mocks.save.mock.calls[0][1].entries[0].flags).toContain('fuzzy');
+      expect(mocks.confirm).not.toHaveBeenCalled();
+      act(() => useTranslationStore.getState().setDraft(0, 1, 'Fichiers'));
+      await act(async () => result.current.confirmEntries([0]));
+      expect(mocks.confirm.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ translation: 'Un fichier' }),
+        expect.objectContaining({ translation: 'Fichiers' }),
+      ]);
+      expect(useTranslationStore.getState().entries[0].needsReview).toBe(false);
+    }
+  );
+
   it('only advances the disk base on a successful write', async () => {
     const store = useTranslationStore.getState;
     const base = { path: 'copy.po', digest: 'saved' };

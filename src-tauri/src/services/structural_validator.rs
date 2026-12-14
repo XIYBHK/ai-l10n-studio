@@ -1,15 +1,28 @@
 //! Structural checks shared by generated translations and translation memory.
-use super::placeholder_validator::validate_placeholders;
+use super::placeholder_validator::{placeholder_ranges, validate_placeholders};
 use crate::error::AppError;
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{ops::Range, sync::LazyLock};
 
 static MARKUP: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     Regex::new(concat!(
-        r#"(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|</?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>"#,
+        r#"(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|</>|</?([\p{L}_:][\p{L}\p{N}\p{M}_.:-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>"#,
         r#"|(?P<unfinished></[\p{L}_:]|<!--|<!\[CDATA\[|<[\p{L}_:][\w.:-]*(?:\s+[\p{L}_:][\w.:-]*\s*=|(?:\s+[\w.:-]+)*\s*/?\z))"#,
     ))
 });
+
+pub(super) fn protected_text_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    if text.contains(['%', '{']) {
+        ranges.extend(placeholder_ranges(text));
+    }
+    if text.contains('<')
+        && let Ok(pattern) = MARKUP.as_ref()
+    {
+        ranges.extend(pattern.find_iter(text).map(|matched| matched.range()));
+    }
+    ranges
+}
 
 pub(super) fn validate_structure(source: &str, translation: &str) -> Result<(), AppError> {
     validate_placeholders(source, translation)?;
@@ -46,6 +59,13 @@ pub(super) fn validate_structure(source: &str, translation: &str) -> Result<(), 
                 format!("译文改变了原文标签 <{name}> 的名称、顺序或属性"),
                 false,
             ));
+        }
+        // Unreal UMG rich text uses a nameless closing tag.
+        if &tag[0] == "</>" {
+            if open.pop().is_none() {
+                return Err(AppError::translation("译文闭合标签 </> 不匹配", false));
+            }
+            continue;
         }
         let Some(name) = tag.get(1).map(|m| m.as_str()) else {
             continue;

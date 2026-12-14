@@ -1,4 +1,5 @@
 import type { TermEntry } from '../types/termLibrary';
+import { protectedTextRanges } from './qaChecker';
 import { canonicalTargetLanguage } from './translationMemory';
 
 export interface TermRange {
@@ -26,7 +27,11 @@ function wordAt(text: string, index: number): boolean {
   return word.test(character) && !cjk.test(character);
 }
 
-function* termRanges(text: string, term: string): IterableIterator<TermRange> {
+function* termRanges(
+  text: string,
+  term: string,
+  protectedRanges = protectedTextRanges(text)
+): IterableIterator<TermRange> {
   if (!text || !term) return;
   const characters = Array.from(term);
   const hasWord = characters.some((character) => word.test(character) && !cjk.test(character));
@@ -41,6 +46,7 @@ function* termRanges(text: string, term: string): IterableIterator<TermRange> {
     // Prefer longer phrases even when a later occurrence overlaps this occurrence.
     pattern.lastIndex = start + ((match[0].codePointAt(0) ?? 0) > 0xffff ? 2 : 1);
     if ((checkStart && wordAt(text, start - 1)) || (checkEnd && wordAt(text, end))) continue;
+    if (protectedRanges.some((range) => range.start <= start && end <= range.end)) continue;
     yield { start, end };
   }
 }
@@ -58,6 +64,7 @@ export function findSourceTerms(
 ): SourceTermMatch[] {
   const language = canonicalTargetLanguage(targetLanguage);
   if (!source || !language) return [];
+  const protectedRanges = protectedTextRanges(source);
   const candidates = terms
     .flatMap((term) => {
       const text = term.source.trim();
@@ -73,7 +80,7 @@ export function findSourceTerms(
 
   const matches: SourceTermMatch[] = [];
   for (const { term, text } of candidates) {
-    for (const range of termRanges(source, text)) {
+    for (const range of termRanges(source, text, protectedRanges)) {
       const overlaps = matches.some(({ start, end }) => start < range.end && range.start < end);
       if (!overlaps) matches.push({ ...range, term });
     }
@@ -86,11 +93,12 @@ export function alignTermMatches(
   translation: string
 ): TermMatch[] {
   const alignment = new Map<string, boolean>();
+  const protectedRanges = protectedTextRanges(translation);
   return matches.map((match) => {
     const standard = match.term.user_translation.trim();
     let aligned = alignment.get(standard);
     if (aligned === undefined) {
-      aligned = findTermRange(translation, standard) !== undefined;
+      aligned = !termRanges(translation, standard, protectedRanges).next().done;
       alignment.set(standard, aligned);
     }
     return { ...match, aligned };

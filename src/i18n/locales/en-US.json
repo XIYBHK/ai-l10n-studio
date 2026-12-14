@@ -115,7 +115,8 @@
     "createTarget": "Create target language file",
     "unsupportedPlural": "Plural rules for {{language}} are unavailable. Open a PO file with the required language metadata.",
     "memorySaveFailed": "File saving will continue. Translation memory confirmation failed: {{error}}",
-    "confirmFailed": "Translation memory confirmation failed: {{error}}"
+    "confirmFailed": "Translation memory confirmation failed: {{error}}",
+    "incompletePluralConfirmation": "Fill all plural forms before confirming the translation."
   },
   "libraryDraft": {
     "discardTitle": "Discard unsaved library changes?",

@@ -58,9 +58,8 @@ export function pluralCount(entry: POEntry, metadata: PODocument['metadata']): n
 
 export function isEntryTranslated(entry: POEntry, metadata: PODocument['metadata']): boolean {
   if (!entry.msgid_plural) return !!entry.msgstr;
-  return Array.from(
-    { length: pluralCount(entry, metadata) },
-    (_, i) => entry.msgstr_plural[i]
+  return Array.from({ length: pluralCount(entry, metadata) }, (_, i) =>
+    entry.msgstr_plural[i]?.trim()
   ).every(Boolean);
 }
 
@@ -91,7 +90,7 @@ export function translationSlots(
     return Array.from({ length: slotCount }, (_, index) => {
       const pluralIndex = entry.msgid_plural ? index : null;
       const current = pluralIndex === null ? entry.msgstr : entry.msgstr_plural[index];
-      if (onlyEmpty && current) return null;
+      if (onlyEmpty && (pluralIndex === null ? current : current?.trim())) return null;
       const context =
         pluralIndex !== null
           ? JSON.stringify([

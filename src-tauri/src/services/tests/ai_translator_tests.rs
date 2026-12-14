@@ -803,6 +803,58 @@ async fn library_phrase_rules_are_sent_in_real_request_without_other_language_or
 }
 
 #[tokio::test]
+async fn library_phrase_rules_ignore_placeholder_and_tag_names_but_keep_visible_matches() {
+    use crate::services::term_library::TermLibrary;
+    let (url, server) = serve_once(&batch_reply(&[
+        "你好，{Player}！",
+        r#"你好<icon id="Player"/>"#,
+        "玩家：{Player}",
+        "再见，{Player}！",
+    ]));
+    let mut library = TermLibrary::new();
+    for (source, preferred) in [
+        ("Player", "玩家"),
+        ("Goodbye, {Player}!", "再见，{Player}！"),
+    ] {
+        library
+            .add_term(
+                source.into(),
+                preferred.into(),
+                String::new(),
+                None,
+                "zh-CN".into(),
+            )
+            .unwrap();
+    }
+    let mut translator = AITranslator::for_test(url, Some("zh-CN"), None);
+    translator.set_test_term_library(library);
+    let items = translator
+        .translate_inputs(&[
+            input("Hello, {Player}!", None),
+            input(r#"Hello<icon id="Player"/>"#, None),
+            input("Player: {Player}", None),
+            input("Goodbye, {Player}!", None),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 4);
+    let request = server.join().unwrap();
+    let prompt = request["messages"][1]["content"].as_str().unwrap();
+    let payload: serde_json::Value = serde_json::from_str(prompt.lines().last().unwrap()).unwrap();
+    let entries = payload["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["phrase_rules"], serde_json::json!([]));
+    assert_eq!(entries[1]["phrase_rules"], serde_json::json!([]));
+    assert_eq!(
+        entries[2]["phrase_rules"],
+        serde_json::json!([{"source":"Player","translation":"玩家"}])
+    );
+    assert_eq!(
+        entries[3]["phrase_rules"],
+        serde_json::json!([{"source":"Goodbye, {Player}!","translation":"再见，{Player}！"}])
+    );
+}
+
+#[tokio::test]
 async fn library_rejects_ai_output_that_ignores_an_explicit_phrase_rule() {
     use crate::services::term_library::TermLibrary;
     let (url, server) = serve_once(&batch_reply(&["错误译法"]));

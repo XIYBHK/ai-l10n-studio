@@ -113,7 +113,8 @@
     "createTarget": "创建目标语言文件",
     "unsupportedPlural": "尚未配置 {{language}} 的复数规则，请使用已有对应语言元数据的 PO 文件。",
     "memorySaveFailed": "文件将继续保存。记忆库确认失败：{{error}}",
-    "confirmFailed": "翻译记忆库确认失败：{{error}}"
+    "confirmFailed": "翻译记忆库确认失败：{{error}}",
+    "incompletePluralConfirmation": "请填写所有复数形式后再确认译文。"
   },
   "libraryDraft": {
     "discardTitle": "放弃库中的未保存修改？",

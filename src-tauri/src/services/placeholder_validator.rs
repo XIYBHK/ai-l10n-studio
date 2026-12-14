@@ -1,6 +1,6 @@
 use crate::error::AppError;
-use regex::Regex;
-use std::{collections::BTreeMap, sync::LazyLock};
+use regex::{Match, Regex};
+use std::{collections::BTreeMap, ops::Range, sync::LazyLock};
 
 static PLACEHOLDER_PATTERN: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -17,8 +17,14 @@ pub(crate) fn validate_placeholders(source: &str, translation: &str) -> Result<(
     let pattern = PLACEHOLDER_PATTERN
         .as_ref()
         .map_err(|error| AppError::config(format!("无法初始化占位符校验规则: {error}")))?;
-    let source: Vec<_> = placeholder_tokens(source, pattern).collect();
-    let translation: Vec<_> = placeholder_tokens(translation, pattern).collect();
+    let tokens = |text| {
+        placeholder_matches(text, pattern)
+            .map(|matched| matched.as_str())
+            .filter(|token| *token != "%%")
+            .collect::<Vec<_>>()
+    };
+    let source = tokens(source);
+    let translation = tokens(translation);
     if let Err(error) = compare_counts(source.iter().copied(), translation.iter().copied()) {
         if source
             .iter()
@@ -124,12 +130,18 @@ fn compare_counts<'a>(
     ))
 }
 
-fn placeholder_tokens<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<Item = &'a str> {
+pub(super) fn placeholder_ranges(text: &str) -> impl Iterator<Item = Range<usize>> {
+    PLACEHOLDER_PATTERN
+        .as_ref()
+        .ok()
+        .into_iter()
+        .flat_map(move |pattern| placeholder_matches(text, pattern))
+        .map(|matched| matched.range())
+}
+
+fn placeholder_matches<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<Item = Match<'a>> {
     pattern.find_iter(text).filter_map(move |matched| {
         let token = matched.as_str();
-        if token == "%%" {
-            return None;
-        }
         if let Some(body) = token.strip_prefix('%') {
             let conversion = body.trim_start_matches(' ');
             if conversion.len() == 1
@@ -147,7 +159,7 @@ fn placeholder_tokens<'a>(text: &'a str, pattern: &'a Regex) -> impl Iterator<It
         {
             return None;
         }
-        Some(token)
+        Some(matched)
     })
 }
 

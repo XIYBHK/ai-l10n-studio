@@ -23,6 +23,21 @@ describe('findSourceTerms', () => {
     expect(matches.every((match) => match.term === file)).toBe(true);
   });
 
+  it('skips term names inside placeholders and markup, keeping visible text and explicit phrases', () => {
+    const source = 'Player {Player} <icon id="Player"/> Goodbye, {Player}!';
+    const player = term('Player', '玩家');
+    const farewell = term('Goodbye, {Player}!', '再见，{Player}！');
+    const matches = findSourceTerms(source, [player, farewell], 'zh-Hans');
+    expect(matches.map(({ start, end }) => source.slice(start, end))).toEqual([
+      'Player',
+      'Goodbye, {Player}!',
+    ]);
+    const name = term('名字', 'Player', { language: 'en' });
+    expect(alignTermMatches(findSourceTerms('名字', [name], 'en'), '{Player}')[0]?.aligned).toBe(
+      false
+    );
+  });
+
   it('applies Unicode word boundaries to accented Latin terms', () => {
     const source = 'scafé caféine CAFÉ.';
     expect(findSourceTerms(source, [term('café', '咖啡馆')], 'zh-Hans')).toMatchObject([

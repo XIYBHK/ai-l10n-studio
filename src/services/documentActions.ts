@@ -1,3 +1,4 @@
+import i18n from '../i18n/config';
 import { useTranslationStore } from '../store/useTranslationStore';
 import { isEntryTranslated, translationSlots } from '../utils/poDocument';
 import { translationMemoryCommands } from './termCommands';
@@ -11,12 +12,17 @@ export function confirmDocumentEntries(indices: number[]): Promise<number> {
   const state = useTranslationStore.getState();
   const revision = state.documentRevision;
   const versions = new Map(indices.map((index) => [index, state.entryVersions[index]]));
-  const pairs = translationSlots(
-    state.entries,
-    indices,
-    state.document?.metadata ?? {},
-    false
-  ).flatMap((slot) => {
+  const metadata = state.document?.metadata ?? {};
+  const slots = translationSlots(state.entries, indices, metadata, false);
+  if (
+    slots.some(
+      ({ entryIndex, pluralIndex }) =>
+        pluralIndex === 0 && !isEntryTranslated(state.entries[entryIndex], metadata)
+    )
+  ) {
+    return Promise.reject(new Error(i18n.t('document.incompletePluralConfirmation')));
+  }
+  const pairs = slots.flatMap((slot) => {
     const entry = state.entries[slot.entryIndex];
     const translation =
       slot.pluralIndex === null ? entry.msgstr : entry.msgstr_plural[slot.pluralIndex];
