@@ -1,6 +1,9 @@
 //! Gettext PO parsing and serialization, including preserved entry metadata.
 
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, btree_map::Entry},
+};
 
 use rspolib::{POEntry as RspolibEntry, POFile, escaping::unescape, pofile};
 
@@ -167,6 +170,102 @@ fn multiline_header_source(content: &str, line: usize) -> Option<Vec<String>> {
 
 type ObsoleteHistories = BTreeMap<usize, Vec<String>>;
 
+// rspolib 0.1.2 decodes these escapes incorrectly. Normalize only escaped characters
+// in PO string literals, leaving an actual U+0011/U+0012 or a literal slash untouched.
+fn fix_rspolib_escapes(value: &str) -> Cow<'_, str> {
+    if !value.contains("\\v") && !value.contains("\\f") {
+        return Cow::Borrowed(value);
+    }
+    let mut fixed = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            fixed.push(ch);
+        } else {
+            match chars.next() {
+                Some('v') => fixed.push('\u{b}'),
+                Some('f') => fixed.push('\u{c}'),
+                next => {
+                    fixed.push('\\');
+                    if let Some(ch) = next {
+                        fixed.push(ch);
+                    }
+                }
+            }
+        }
+    }
+    Cow::Owned(fixed)
+}
+
+fn fix_po_literal_escapes(text: &str) -> Cow<'_, str> {
+    if !text.contains("\\v") && !text.contains("\\f") {
+        return Cow::Borrowed(text);
+    }
+    let mut fixed = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        let directive = ["#~|", "#~", "#|"]
+            .iter()
+            .find_map(|&prefix| trimmed.strip_prefix(prefix))
+            .map_or(trimmed, str::trim_start);
+        if let Some(index) = directive.find('"') {
+            let name = directive[..index].trim_end();
+            if matches!(name, "" | "msgid" | "msgid_plural" | "msgstr" | "msgctxt")
+                || (name.starts_with("msgstr[") && name.ends_with(']'))
+            {
+                let literal_start = line.len() - directive.len() + index;
+                fixed.push_str(&line[..literal_start]);
+                fixed.push_str(&fix_rspolib_escapes(&line[literal_start..]));
+                continue;
+            }
+        }
+        fixed.push_str(line);
+    }
+    Cow::Owned(fixed)
+}
+
+fn unescape_preserved(value: &str) -> Result<String, rspolib::errors::EscapingError> {
+    unescape(&fix_rspolib_escapes(value)).map(Cow::into_owned)
+}
+
+fn references(mut rest: &str) -> Vec<(String, String)> {
+    let mut refs = Vec::new();
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return refs;
+        }
+        // GNU gettext encloses filenames with spaces in FSI/PDI.
+        if let Some((path, suffix)) = rest
+            .strip_prefix('\u{2068}')
+            .and_then(|value| value.split_once('\u{2069}'))
+        {
+            let end = suffix.find(char::is_whitespace).unwrap_or(suffix.len());
+            let line = &suffix[..end];
+            if line.is_empty()
+                || line.strip_prefix(':').is_some_and(|line| {
+                    !line.is_empty() && line.bytes().all(|c| c.is_ascii_digit())
+                })
+            {
+                refs.push((
+                    path.into(),
+                    line.strip_prefix(':').unwrap_or_default().into(),
+                ));
+                rest = &suffix[end..];
+                continue;
+            }
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let value = &rest[..end];
+        let (path, line) = value
+            .rsplit_once(':')
+            .filter(|(_, line)| line.bytes().all(|c| c.is_ascii_digit()))
+            .unwrap_or((value, ""));
+        refs.push((path.into(), line.into()));
+        rest = &rest[end..];
+    }
+}
+
 // rspolib removes the first empty msgid and folds its flags/metadata into a map.
 // Keep such entries in the normal parser, which already handles PO quoting,
 // continuations and validation. Track them by ordinal so no real msgid can collide.
@@ -177,6 +276,9 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
     let mut entry_count = 0;
     let mut empty_starts = Vec::new();
     let mut histories = ObsoleteHistories::new();
+    let mut occurrences: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
+    let has_isolated_refs = content.contains('\u{2068}');
+    let mut reference_lines: Vec<&str> = Vec::new();
     let mut seen_previous = [false; 3];
     for (line_index, line) in content.split_inclusive('\n').enumerate() {
         let trimmed = line.trim_start();
@@ -188,6 +290,16 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
             .strip_prefix("msgid")
             .filter(|rest| rest.starts_with(char::is_whitespace))
         {
+            if reference_lines.iter().any(|line| line.contains('\u{2068}')) {
+                occurrences.insert(
+                    entry_count,
+                    reference_lines
+                        .iter()
+                        .flat_map(|line| references(line))
+                        .collect(),
+                );
+            }
+            reference_lines.clear();
             if value.trim() == "\"\"" {
                 let inside_quotes = offset + line.len() - value.trim_start().len() + 1;
                 prepared.push_str(&content[copied..inside_quotes]);
@@ -197,6 +309,12 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
             }
             entry_count += 1;
             seen_previous.fill(false);
+        } else if has_isolated_refs
+            && let Some(rest) = directive
+                .strip_prefix("#:")
+                .filter(|rest| rest.starts_with(char::is_whitespace))
+        {
+            reference_lines.push(rest);
         } else if let Some(rest) = trimmed.strip_prefix("#~|") {
             let raw = line.trim_end_matches(['\r', '\n']);
             let Some((field, _)) = previous_part(raw) else {
@@ -234,7 +352,8 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
         prepared.push_str(&content[copied..]);
         &prepared
     };
-    let mut file = pofile(input).map_err(|e| AppError::parse(e.to_string()))?;
+    let corrected = fix_po_literal_escapes(input);
+    let mut file = pofile(corrected.as_ref()).map_err(|e| AppError::parse(e.to_string()))?;
     for index in empty_starts {
         let entry = file
             .entries
@@ -242,6 +361,11 @@ fn parse_entries(content: &str) -> Result<(POFile, ObsoleteHistories), AppError>
             .filter(|entry| entry.msgid.starts_with('_'))
             .ok_or_else(|| AppError::parse("PO 条目与原文位置不一致"))?;
         entry.msgid.remove(0);
+    }
+    for (index, refs) in occurrences {
+        if let Some(entry) = file.entries.get_mut(index) {
+            entry.occurrences = refs;
+        }
     }
     Ok((file, histories))
 }
@@ -281,6 +405,8 @@ fn quoted(value: &str) -> String {
             '\n' => output.push_str("\\n"),
             '\r' => output.push_str("\\r"),
             '\t' => output.push_str("\\t"),
+            '\u{b}' => output.push_str("\\v"),
+            '\u{c}' => output.push_str("\\f"),
             _ => output.push(ch),
         }
     }
@@ -336,7 +462,7 @@ fn write_previous(output: &mut String, entry: &POEntry) -> Result<(), AppError> 
         for (raw, value) in encoded.iter().zip(values) {
             let decoded = raw
                 .as_deref()
-                .map(unescape)
+                .map(unescape_preserved)
                 .transpose()
                 .map_err(|_| invalid())?;
             matches &= decoded.as_deref() == value;
@@ -412,7 +538,7 @@ fn write_header_translation(
             encoded.push_str(quoted_body(line.trim()).ok_or_else(invalid)?);
         }
     }
-    if unescape(&encoded).map_err(|_| invalid())? == metadata {
+    if unescape_preserved(&encoded).map_err(|_| invalid())? == metadata {
         source_lines(output, lines);
     } else {
         field(output, "", "msgstr", "");
@@ -472,11 +598,16 @@ fn serialize_document(document: &PODocument) -> Result<String, AppError> {
             comment(&mut output, "#. ", text);
         }
         for (file, line) in &entry.occurrences {
+            let file = if file.contains(char::is_whitespace) {
+                format!("\u{2068}{file}\u{2069}")
+            } else {
+                file.clone()
+            };
             comment(
                 &mut output,
                 "#: ",
                 &if line.is_empty() {
-                    file.clone()
+                    file
                 } else {
                     format!("{file}:{line}")
                 },

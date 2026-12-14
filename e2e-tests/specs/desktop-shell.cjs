@@ -63,15 +63,19 @@ async function inSettings(page, action) {
 }
 
 async function verifySettings(page) {
-  await page.getByTestId('settings-modal-content').waitFor();
-  await page.getByTestId('window-close').click({ trial: true });
-  assert.ok(
-    await page.evaluate(() =>
-      document.elementFromPoint(36, 22)?.hasAttribute('data-tauri-drag-region')
-    ),
-    'The title bar must remain draggable over a modal mask'
-  );
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: '导入文件' })
+    .click({ trial: true });
+  assert.equal(await page.getByTestId('settings-modal-content').count(), 0);
   await inSettings(page, async (settings) => {
+    await page.getByTestId('window-close').click({ trial: true });
+    assert.ok(
+      await page.evaluate(() =>
+        document.elementFromPoint(36, 22)?.hasAttribute('data-tauri-drag-region')
+      ),
+      'The title bar must remain draggable over a modal mask'
+    );
     const csp = await page.evaluate(async () =>
       (await fetch(location.href)).headers.get('content-security-policy')
     );
@@ -248,6 +252,17 @@ test(
         await setDesktopViewport(ui.page);
         await verifySettings(ui.page);
         const file = await ui.drop('workflow.po');
+        await ui.page.getByRole('button', { name: '配置 AI 翻译', exact: true }).click();
+        const settings = ui.page.getByTestId('settings-modal-content');
+        await settings.waitFor();
+        await closeDialog(ui.page, settings);
+        await ui.page.getByTestId('menu-delivery-check').click();
+        const check = ui.page.getByRole('dialog', { name: '交付检查' });
+        await check.getByText('未译：4', { exact: true }).waitFor();
+        await check.getByRole('button', { name: '另存为草稿…' }).waitFor();
+        await check.getByRole('button', { name: /Open vault/ }).click();
+        await check.waitFor({ state: 'hidden' });
+        await ui.editor.getByText('Open vault', { exact: true }).waitFor();
         const title = ui.page.getByTestId('window-titlebar');
         await title.getByText('workflow.po', { exact: true }).waitFor();
         await title.getByRole('button', { name: '全局命令' }).click();

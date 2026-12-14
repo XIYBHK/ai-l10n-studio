@@ -42,10 +42,10 @@ Windows packages have no publisher certificate. Mac builds use ad-hoc signing wi
 ## Try the workflow
 
 1. Export a PO file for your target culture from the Unreal Localization Dashboard, or save a copy of [Game.po](https://github.com/XIYBHK/ai-l10n-studio/raw/refs/heads/main/examples/Game.po). Drag it into the editor and verify the target language. The sample targets Simplified Chinese.
-2. Configure a provider, API key and default model in Settings. Options include DeepSeek, Qwen, OpenAI and compatible endpoints. You can open, edit and save files without a key.
+2. Open, edit and save files without a key. For automatic translation, select **Set Up AI Translation** and choose a provider, API key and default model. Options include DeepSeek, Qwen, OpenAI and compatible endpoints.
 3. Click **Batch Translate**. Review drafts alongside the original text, context and source comments. Select a highlighted term for the glossary suggestion or request a revision for one entry.
 4. **Confirm** a translation to add it to translation memory. Matching text in the same context and target language can be reused in a later release. Changes to PO source comments can affect matching.
-5. **Save** to write the document. In Unreal Engine, import the translated PO and compile the localization resources. Work on a copy until you have checked the result.
+5. **Save** at any time to keep your progress. Open **Delivery Check** to find untranslated or unreviewed entries and placeholder, markup or line-break issues. Fix them and save a copy, then verify the result by importing the file and compiling the localization resources in Unreal Engine.
 
 The demo uses an isolated UE 5.6 project with Chinese and French exports. Both were imported back and compiled with Unreal commandlets. The screenshots use local simulated translations.
 

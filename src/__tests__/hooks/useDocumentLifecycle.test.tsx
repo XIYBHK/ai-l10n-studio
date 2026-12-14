@@ -13,6 +13,7 @@ import type { BatchResultWithTaskId } from '../../types/generated/BatchResultWit
 const mocks = vi.hoisted(() => ({
   parse: vi.fn(),
   save: vi.fn(),
+  snapshotDestination: vi.fn(async (path: string) => ({ path, digest: '' })),
   open: vi.fn(),
   saveDialog: vi.fn(),
   translate: vi.fn(),
@@ -31,7 +32,11 @@ vi.mock('swr', async (original) => ({
 }));
 vi.mock('../../services/fileCommands', async (original) => ({
   ...(await original<typeof import('../../services/fileCommands')>()),
-  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
+  localizationFileCommands: {
+    parse: mocks.parse,
+    save: mocks.save,
+    snapshotDestination: mocks.snapshotDestination,
+  },
   dialogCommands: { openFile: mocks.open, saveFile: mocks.saveDialog },
 }));
 vi.mock('../../services/termCommands', () => ({
@@ -223,6 +228,49 @@ describe('document lifecycle regressions', () => {
     expect(store().entries[0].needsReview).toBe(false);
   });
 
+  it.each(['', ' '])(
+    'won’t confirm or learn a plural entry with an empty form (%j)',
+    async (blank) => {
+      const user = userEvent.setup();
+      const po = document();
+      po.metadata['Plural-Forms'] = 'nplurals=2; plural=n>1;';
+      Object.assign(po.entries[0], {
+        msgid: 'One file',
+        msgid_plural: 'Files',
+        msgstr_plural: ['', blank],
+      });
+      useTranslationStore.getState().setDocument(po, 'partial.po');
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      function ConnectedEditor() {
+        const entry = useTranslationStore((state) => state.entries[0]);
+        return <EditorPane entry={entry} onConfirmEntries={result.current.confirmEntries} />;
+      }
+      renderWithProviders(<ConnectedEditor />);
+      const editor = screen.getByRole('textbox', { name: '译文编辑' });
+      await user.type(editor, 'Un fichier');
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      expect(await screen.findByText(/请填写所有复数形式后再确认译文/)).toBeInTheDocument();
+      expect(screen.queryByText('译文已确认，翻译文件需单独保存')).not.toBeInTheDocument();
+      expect(mocks.confirm).not.toHaveBeenCalled();
+      expect(useTranslationStore.getState().entries[0]).toMatchObject({
+        msgstr_plural: ['Un fichier', blank],
+        needsReview: true,
+        flags: ['fuzzy'],
+      });
+
+      await act(async () => result.current.saveFile());
+      expect(mocks.save.mock.calls[0][1].entries[0].flags).toContain('fuzzy');
+      expect(mocks.confirm).not.toHaveBeenCalled();
+      act(() => useTranslationStore.getState().setDraft(0, 1, 'Fichiers'));
+      await act(async () => result.current.confirmEntries([0]));
+      expect(mocks.confirm.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ translation: 'Un fichier' }),
+        expect.objectContaining({ translation: 'Fichiers' }),
+      ]);
+      expect(useTranslationStore.getState().entries[0].needsReview).toBe(false);
+    }
+  );
+
   it('only advances the disk base on a successful write', async () => {
     const store = useTranslationStore.getState;
     const base = { path: 'copy.po', digest: 'saved' };
@@ -235,6 +283,40 @@ describe('document lifecycle regressions', () => {
     expect(selectDocumentDirty(store())).toBe(true);
     expect(store().entries[0].msgstr).toBe('new edit');
     expect(store().document?.disk_base).toEqual(base);
+  });
+
+  it('preserves unreviewed drafts in a delivery copy without changing normal Save As', async () => {
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    const store = useTranslationStore.getState;
+    mocks.saveDialog.mockResolvedValueOnce('delivery-draft.po');
+    act(() => store().setDraft(0, null, 'Draft for review'));
+    await act(async () => {
+      expect(await result.current.saveDraftCopy()).toBe(true);
+    });
+    expect(mocks.save.mock.calls[0][0]).toBe('delivery-draft.po');
+    expect(mocks.save.mock.calls[0][1].entries[0]).toMatchObject({
+      msgstr: 'Draft for review',
+      flags: ['fuzzy'],
+    });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(store().entries[0].needsReview).toBe(true);
+    expect(selectDocumentDirty(store())).toBe(false);
+
+    act(() => store().setDraft(1, null, 'Confirmed by normal Save As'));
+    await act(async () => {
+      expect(await result.current.saveAsFile()).toBe(true);
+    });
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith([
+      {
+        source: 'Open 1',
+        translation: 'Confirmed by normal Save As',
+        context: 'menu',
+        language: 'fr',
+      },
+    ]);
+    expect(mocks.save.mock.calls[1][0]).toBe('output.po');
+    expect(mocks.save.mock.calls[1][1].entries[0].flags).toEqual(['fuzzy']);
+    expect(mocks.save.mock.calls[1][1].entries[1].flags).toEqual([]);
   });
 
   it('saves text still focused in the real editor and retains drafts across entry navigation', async () => {
@@ -384,7 +466,7 @@ describe('document lifecycle regressions', () => {
       expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
         'current.po',
         expect.objectContaining({ metadata: po.metadata }),
-        false
+        undefined
       );
     }
   );
@@ -401,7 +483,7 @@ describe('document lifecycle regressions', () => {
       expect.objectContaining({
         metadata: { Language: 'ja', 'Plural-Forms': 'nplurals=1; plural=0;' },
       }),
-      true
+      { path: 'output.po', digest: '' }
     );
   });
 
@@ -448,6 +530,10 @@ describe('document lifecycle regressions', () => {
       await Promise.resolve();
     });
     act(() => useTranslationStore.getState().setDraft(0, null, 'During memory write'));
+    expect(mocks.snapshotDestination).toHaveBeenCalledExactlyOnceWith('brand-new.po');
+    expect(mocks.snapshotDestination.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.confirm.mock.invocationCallOrder[0]
+    );
     await act(async () => {
       confirm(1);
       await saved;
@@ -455,6 +541,7 @@ describe('document lifecycle regressions', () => {
     const file = mocks.save.mock.calls[0][1];
     expect(file.entries[0].msgstr).toBe('During memory write');
     expect(file.entries[0].flags).toContain('fuzzy');
+    expect(mocks.save.mock.calls[0][2]).toEqual({ path: 'brand-new.po', digest: '' });
     expect(result.current.currentFilePath).toBe('brand-new.po');
   });
 
@@ -511,7 +598,7 @@ describe('document lifecycle regressions', () => {
           expect.objectContaining({
             entries: expect.arrayContaining([expect.objectContaining({ msgstr: 'During parse' })]),
           }),
-          false
+          undefined
         );
       } else {
         expect(mocks.save).not.toHaveBeenCalled();
@@ -617,7 +704,7 @@ describe('document lifecycle regressions', () => {
             expect.objectContaining({ msgstr: 'New document edit' }),
           ]),
         }),
-        false
+        undefined
       );
       let newRun!: Promise<void>;
       act(() => {
@@ -672,7 +759,7 @@ describe('document lifecycle regressions', () => {
     expect(result.current.entries[0].msgstr).toBe('');
     expect(result.current.isTranslating).toBe(false);
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything(), false);
+    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything(), undefined);
     await act(() => result.current.translateAll());
     expect(mocks.translate).toHaveBeenCalledTimes(2);
   });

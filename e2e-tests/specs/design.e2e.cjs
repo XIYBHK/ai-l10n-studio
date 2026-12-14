@@ -196,6 +196,8 @@ describe('Frontend design release regressions', () => {
 
   it('keeps provider feedback visible under CSP and captures the two welcome themes', async () => {
     await browser.setWindowSize(1400, 850);
+    await browser.$('[data-testid="menu-more"]').click();
+    await browser.$('[data-testid="menu-settings-button"]').click();
     await browser.$('[data-testid="settings-modal-content"]').waitForDisplayed();
     await capture('settings-dark');
     const modal = await browser.$('.ant-modal');
@@ -329,6 +331,10 @@ describe('Frontend design release regressions', () => {
     await openAssistant();
     assert.equal(await browser.$('.ant-drawer-section').getAttribute('aria-modal'), 'false');
     assert.equal(await browser.$('.ant-drawer-mask').isExisting(), false);
+    for (const id of ['menu-save-button', 'menu-more']) {
+      const button = await browser.$(`[data-testid="${id}"]`);
+      assert.ok(await button.isClickable(), `${id} must remain accessible above the drawer`);
+    }
     await editor.click();
     results.assistantBackgroundEditing = await browser.execute(
       () => document.activeElement === document.querySelector('textarea')

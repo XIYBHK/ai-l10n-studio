@@ -37,17 +37,26 @@ export const localizationFileCommands = {
     return { ...document, format, formatMetadata };
   },
 
+  async snapshotDestination(filePath: string): Promise<DiskBase> {
+    return invoke<DiskBase>(
+      'snapshot_localization_save_destination',
+      { filePath },
+      { silent: true }
+    );
+  },
+
   async save(
     filePath: string,
     { format, formatMetadata, ...document }: WorkspaceDocument,
-    saveAs = false
+    destinationBase?: DiskBase
   ): Promise<DiskBase> {
+    const destination = destinationBase ? { destinationBase } : {};
     if (format && format !== 'po') {
       return invoke<DiskBase>(
         'save_localization_file',
         {
           filePath,
-          saveAs,
+          ...destination,
           document: {
             format,
             document,
@@ -61,7 +70,11 @@ export const localizationFileCommands = {
     if (outputFormat && outputFormat !== 'po') {
       throw new Error(i18n.t('fileDialogs.poExtension'));
     }
-    return invoke<DiskBase>('save_po_file', { filePath, document, saveAs }, { silent: true });
+    return invoke<DiskBase>(
+      'save_po_file',
+      { filePath, document, ...destination },
+      { silent: true }
+    );
   },
 };
 

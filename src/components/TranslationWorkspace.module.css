@@ -112,6 +112,9 @@
 }
 @media (max-width: 1180px) {
   .assistant {
+    /* The inline drawer anchors to .panels, not the window or a collapsed side rail. */
+    display: contents;
+    visibility: visible;
     transition: none;
   }
 }

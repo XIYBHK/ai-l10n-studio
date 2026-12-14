@@ -56,12 +56,28 @@ export function pluralCount(entry: POEntry, metadata: PODocument['metadata']): n
   return Math.max(1, entry.msgstr_plural.length, declared >= 1 && declared <= 20 ? declared : 0);
 }
 
-export function isEntryTranslated(entry: POEntry, metadata: PODocument['metadata']): boolean {
-  if (!entry.msgid_plural) return !!entry.msgstr;
+export function currentTranslationTargets(
+  entry: POEntry,
+  metadata: PODocument['metadata'],
+  draftAt: (slot: number | null) => string | undefined
+): string[] {
+  if (!entry.msgid_plural) return [draftAt(null) ?? entry.msgstr];
   return Array.from(
     { length: pluralCount(entry, metadata) },
-    (_, i) => entry.msgstr_plural[i]
-  ).every(Boolean);
+    (_, slot) => draftAt(slot) ?? entry.msgstr_plural[slot] ?? ''
+  );
+}
+
+export function isEntryTranslated(
+  entry: POEntry,
+  metadata: PODocument['metadata'],
+  targets?: readonly string[]
+): boolean {
+  if (!entry.msgid_plural) return !!(targets ? targets[0] : entry.msgstr);
+  const values = targets ?? entry.msgstr_plural;
+  return Array.from({ length: pluralCount(entry, metadata) }, (_, i) => values[i]?.trim()).every(
+    Boolean
+  );
 }
 
 export interface TranslationSlot {
@@ -91,7 +107,7 @@ export function translationSlots(
     return Array.from({ length: slotCount }, (_, index) => {
       const pluralIndex = entry.msgid_plural ? index : null;
       const current = pluralIndex === null ? entry.msgstr : entry.msgstr_plural[index];
-      if (onlyEmpty && current) return null;
+      if (onlyEmpty && (pluralIndex === null ? current : current?.trim())) return null;
       const context =
         pluralIndex !== null
           ? JSON.stringify([

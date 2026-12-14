@@ -2,6 +2,7 @@
 
 use super::model_config::AIConfig;
 use super::provider_client::{ChatRequest, ProviderClient};
+use super::response_validator::validate_response_content;
 use super::structural_validator::validate_structure;
 use super::translation_memory::canonical_target_language;
 use crate::error::AppError;
@@ -116,11 +117,8 @@ pub async fn suggest_translation(
             "Single-entry suggestion usage"
         );
     }
-    validate_suggestion(
-        &request.source,
-        request.alternate_source.as_deref(),
-        &response.content,
-    )
+    let text = validate_response_content(response.content, response.incomplete)?;
+    validate_suggestion(&request.source, request.alternate_source.as_deref(), &text)
 }
 
 fn build_request(model: &str, request: &EntryAssistRequest) -> Result<ChatRequest, AppError> {

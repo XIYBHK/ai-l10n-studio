@@ -7,7 +7,12 @@ import { useAppStore } from '../../store/useAppStore';
 import { render } from '@testing-library/react';
 
 const getConfiguration = vi.hoisted(() => vi.fn());
-const flow = vi.hoisted(() => ({ save: vi.fn(), saveAs: vi.fn() }));
+const flow = vi.hoisted(() => ({
+  open: vi.fn(),
+  save: vi.fn(),
+  saveAs: vi.fn(),
+  translate: vi.fn(),
+}));
 vi.mock('../../services/aiCommands', () => ({
   modelConfigurationCommands: { get: getConfiguration },
 }));
@@ -19,11 +24,29 @@ vi.mock('../../hooks/useTranslationFlow', () => ({
     entries: [],
     isTranslating: false,
     progress: 0,
+    openFile: flow.open,
     saveFile: flow.save,
     saveAsFile: flow.saveAs,
+    translateAll: flow.translate,
   }),
 }));
-vi.mock('../../components/MenuBar', () => ({ MenuBar: () => <div>Menu</div> }));
+vi.mock('../../components/MenuBar', () => ({
+  MenuBar: ({
+    onOpenFile,
+    onSaveFile,
+    onTranslateAll,
+  }: {
+    onOpenFile: () => void;
+    onSaveFile: () => void;
+    onTranslateAll: () => void;
+  }) => (
+    <>
+      <button onClick={onOpenFile}>Open file</button>
+      <button onClick={onSaveFile}>Save draft</button>
+      <button onClick={onTranslateAll}>Translate</button>
+    </>
+  ),
+}));
 vi.mock('../../components/TranslationWorkspace', () => ({
   TranslationWorkspace: () => <div>Workspace</div>,
 }));
@@ -34,8 +57,10 @@ vi.mock('../../components/SettingsModal', () => ({
 describe('model configuration startup', () => {
   beforeEach(async () => {
     getConfiguration.mockReset();
+    flow.open.mockReset();
     flow.save.mockReset();
     flow.saveAs.mockReset();
+    flow.translate.mockReset();
     useAppStore.setState({ language: 'en-US' });
     await i18n.changeLanguage('en-US');
   });
@@ -64,11 +89,19 @@ describe('model configuration startup', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('opens settings only after successfully reading an empty configuration', async () => {
+  it('allows opening and saving without a key and asks to configure AI only on request', async () => {
     getConfiguration.mockResolvedValue({ providers: [], defaultModel: null });
     mount();
+    const user = userEvent.setup();
+    await waitFor(() => expect(getConfiguration).toHaveBeenCalledOnce());
+    await user.click(await screen.findByRole('button', { name: 'Open file' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(flow.open).toHaveBeenCalledOnce();
+    expect(flow.save).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Translate' }));
     expect(await screen.findByText('Settings')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveTextContent('Settings');
+    expect(flow.translate).not.toHaveBeenCalled();
   });
   it('routes Ctrl+Shift+S to Save As and Ctrl+S to Save', async () => {
     getConfiguration.mockResolvedValue({
@@ -87,6 +120,7 @@ describe('model configuration startup', () => {
   it('blocks desktop refresh shortcuts even while a dialog is open', async () => {
     getConfiguration.mockResolvedValue({ providers: [], defaultModel: null });
     mount();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Translate' }));
     await screen.findByRole('dialog');
     const keys = [
       { key: 'F5' },

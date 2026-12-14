@@ -155,10 +155,14 @@ async fn failed_batch_reports_usage_without_delivering_unverified_rows() {
     let (channel, rx) = collect_progress();
     let translator = AITranslator::for_test(url, Some("zh-CN"), None);
     let inputs = [input("Open"), input("Open"), input("Close")];
-    let error = run_batch_task(&inputs, &channel, ready(Ok((translator, 1))))
+    let result = run_batch_task(&inputs, &channel, ready(Ok((translator, 1))))
         .await
-        .unwrap_err();
-    assert!(error.to_string().contains("翻译数量不匹配"));
+        .unwrap();
+    let interrupted = result.failure.unwrap();
+    assert!(interrupted.reason.contains("翻译数量不匹配"));
+    assert_eq!((interrupted.batch_start, interrupted.batch_end), (2, 3));
+    assert!(interrupted.failed_indices.is_empty());
+    assert_eq!(result.items.len(), 2);
     let events: Vec<_> = rx.try_iter().collect();
     let processed: Vec<_> = events.iter().map(|event| event.processed).collect();
     assert_eq!(processed, [0, 1, 2, 2]);
@@ -168,5 +172,41 @@ async fn failed_batch_reports_usage_without_delivering_unverified_rows() {
     assert_eq!(failure.stats.ai_translated, 1);
     assert_eq!(failure.stats.deduplicated, 1);
     assert_eq!(failure.stats.token_stats.total_tokens, 12);
+    server.join().unwrap();
+}
+
+#[tokio::test]
+async fn validation_failure_maps_after_dedup_and_memory_without_guessing_the_model_id() {
+    use crate::services::TranslationMemory;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        serve_response(&listener, r#"[{"id":1,"translation":"打开"}]"#);
+        serve_response(&listener, r#"[{"id":1,"translation":"收集资源"}]"#);
+    });
+    let mut memory = TranslationMemory::new();
+    memory.clear();
+    memory.add_translation("Old entry".into(), "旧条目".into(), Some("menu"), "zh-CN");
+    let translator = AITranslator::for_test(url, Some("zh-CN"), Some(memory));
+    let inputs = [
+        input("Open"),
+        input("Open"),
+        input("Open"),
+        input("Old entry"),
+        input("Collect {Count}"),
+        input("Collect {Count}"),
+        input("Not started"),
+    ];
+    let (channel, _events) = collect_progress();
+    let result = run_batch_task(&inputs, &channel, ready(Ok((translator, 3))))
+        .await
+        .unwrap();
+    let failure = result.failure.unwrap();
+    assert_eq!((failure.batch_start, failure.batch_end), (3, 6));
+    assert_eq!(failure.failed_indices, [4, 5]);
+    assert!(failure.reason.contains("{Count}"));
+    assert_eq!(result.items.len(), 3);
+    assert_eq!(result.stats.token_stats.total_tokens, 12);
     server.join().unwrap();
 }

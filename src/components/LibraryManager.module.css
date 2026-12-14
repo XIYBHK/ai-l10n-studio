@@ -1,11 +1,14 @@
 .sheet:global(.ant-modal-root) > :global(.ant-modal-mask) {
-  backdrop-filter: blur(10px);
+  background: var(--glass-scrim);
+  -webkit-backdrop-filter: blur(var(--blur-dialog));
+  backdrop-filter: blur(var(--blur-dialog));
 }
 .sheet:global(.ant-modal-root) :global(.ant-modal-container) {
-  background: color-mix(in srgb, var(--glass-bg), var(--color-bgElevated) 55%);
+  background: var(--glass-sheen), var(--glass-popup);
+  -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-dialog);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass), var(--shadow-dialog);
 }
 .sheet :global(.ant-modal-header) {

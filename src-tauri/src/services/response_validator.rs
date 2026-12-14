@@ -2,7 +2,7 @@
 
 use super::batch_progress_channel::TranslationInput;
 use super::model_config::ModelApi;
-use super::structural_validator::validate_input_structure;
+use super::structural_validator::{protected_text_ranges, validate_input_structure};
 use super::term_library::TermGuidance;
 use crate::error::AppError;
 use serde::Deserialize;
@@ -11,6 +11,7 @@ use serde::Deserialize;
 pub(super) struct ChatResponse {
     pub(super) content: String,
     pub(super) usage: Option<Usage>,
+    pub(super) incomplete: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,25 +85,68 @@ pub(super) fn parse_api_response(api: ModelApi, body: &str) -> Result<ChatRespon
             cache_write_tokens: cache_write.min(input.saturating_sub(cache_read)),
         })
     });
-    Ok(ChatResponse { content, usage })
+    // An HTTP 200 can contain partial text. Only reject explicit failure
+    // metadata: compatible endpoints do not always report a stop reason.
+    let incomplete = match api {
+        ModelApi::OpenaiCompletions => matches!(
+            value["choices"][0]["finish_reason"].as_str(),
+            Some("length" | "content_filter")
+        ),
+        ModelApi::OpenaiResponses => matches!(
+            value["status"].as_str(),
+            Some("incomplete" | "failed" | "cancelled")
+        ),
+        ModelApi::AnthropicMessages => matches!(
+            value["stop_reason"].as_str(),
+            Some("max_tokens" | "model_context_window_exceeded" | "refusal")
+        ),
+    };
+    Ok(ChatResponse {
+        content,
+        usage,
+        incomplete,
+    })
 }
 
-pub(super) fn validate_response_content(content: String) -> Result<String, AppError> {
-    if content.trim().is_empty() {
+pub(super) fn validate_response_content(
+    content: String,
+    incomplete: bool,
+) -> Result<String, AppError> {
+    if incomplete {
+        Err(AppError::translation(
+            "模型响应未完成，未采用不完整译文",
+            false,
+        ))
+    } else if content.trim().is_empty() {
         Err(AppError::translation("AI响应为空", false))
     } else {
         Ok(content)
     }
 }
 
+pub(super) struct BatchValidationFailure {
+    pub(super) error: AppError,
+    pub(super) request_index: Option<usize>,
+}
+
 pub(super) fn validate_batch_response<'a>(
     response: &str,
     inputs: impl ExactSizeIterator<Item = (&'a TranslationInput, &'a TermGuidance)>,
-) -> Result<Vec<String>, AppError> {
-    let translations = parse_translations(response, inputs.len())?;
-    for ((input, guidance), translation) in inputs.zip(&translations) {
-        validate_phrase_rules(input, translation, guidance)?;
-        validate_input_structure(&input.text, input.context.as_deref(), translation)?;
+) -> Result<Vec<String>, BatchValidationFailure> {
+    let translations =
+        parse_translations(response, inputs.len()).map_err(|error| BatchValidationFailure {
+            error,
+            request_index: None,
+        })?;
+    for (request_index, ((input, guidance), translation)) in inputs.zip(&translations).enumerate() {
+        validate_phrase_rules(input, translation, guidance)
+            .and_then(|()| {
+                validate_input_structure(&input.text, input.context.as_deref(), translation)
+            })
+            .map_err(|error| BatchValidationFailure {
+                error,
+                request_index: Some(request_index),
+            })?;
     }
     Ok(translations)
 }
@@ -159,11 +203,21 @@ pub(super) fn validate_phrase_rules(
     translation: &str,
     guidance: &TermGuidance,
 ) -> Result<(), AppError> {
+    if guidance.rules.is_empty() {
+        return Ok(());
+    }
+    let protected = protected_text_ranges(translation);
     for rule in &guidance.rules {
         let obeys_rule = if rule.source == input.text {
             translation == rule.translation
         } else {
-            translation.contains(&rule.translation)
+            translation
+                .match_indices(&rule.translation)
+                .any(|(start, matched)| {
+                    !protected
+                        .iter()
+                        .any(|range| range.start <= start && start + matched.len() <= range.end)
+                })
         };
         if !obeys_rule {
             return Err(AppError::translation(

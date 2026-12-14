@@ -150,6 +150,8 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
     const versions = [...entryVersions];
     const isCurrent = () =>
       isRunCurrent() && revision === useTranslationStore.getState().documentRevision;
+    const isEntryCurrent = (index: number) =>
+      useTranslationStore.getState().entryVersions[index] === versions[index];
     let previousStats: TranslationStats | null = null;
     let learned = false;
     const completed = new Map<number, TranslationItem>();
@@ -180,7 +182,8 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       if (!patches.size) return;
       current.updateEntries(
         Array.from(patches, ([index, updates]) => ({ index, updates })),
-        revision
+        revision,
+        'translation'
       );
       for (const index of patches.keys())
         versions[index] = useTranslationStore.getState().entryVersions[index];
@@ -253,7 +256,14 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       }
     };
 
-    return { isCurrent, applyItems, updateStats, complete, refreshLearnedLibraries };
+    return {
+      isCurrent,
+      isEntryCurrent,
+      applyItems,
+      updateStats,
+      complete,
+      refreshLearnedLibraries,
+    };
   };
 
   return {

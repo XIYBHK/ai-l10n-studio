@@ -29,6 +29,11 @@ export interface EditorDraft {
   value: string;
 }
 
+/** Changed entries from an accepted translation or confirmation, not draft/file operations. */
+export interface AcceptedTranslationUpdate {
+  indices: number[];
+}
+
 export const editorDraftKey = (index: number, pluralIndex: number | null) =>
   `${index}:${pluralIndex ?? 'singular'}`;
 
@@ -47,6 +52,7 @@ interface TranslationState {
   entryIndexMap: Map<POEntry, number>;
   currentEntry: POEntry | null;
   currentIndex: number;
+  acceptedTranslationUpdate: AcceptedTranslationUpdate | null;
 
   currentFilePath: string | null;
 
@@ -67,7 +73,8 @@ interface TranslationState {
   ) => void;
   updateEntries: (
     updates: { index: number; updates: Partial<POEntry> }[],
-    revision?: number
+    revision?: number,
+    accepted?: 'translation' | 'confirmation'
   ) => void;
   setCurrentEntry: (entry: POEntry | null) => void;
   setCurrentIndex: (index: number) => void;
@@ -96,6 +103,7 @@ const initialState = {
   entryIndexMap: new Map<POEntry, number>(),
   currentEntry: null,
   currentIndex: -1,
+  acceptedTranslationUpdate: null as AcceptedTranslationUpdate | null,
   currentFilePath: null,
   sourceLanguage: '',
   targetLanguage: 'zh-CN',
@@ -131,6 +139,7 @@ export const useTranslationStore = create<TranslationState>()(
           savedContentRevision: 0,
           entryVersions: entries.map(() => 0),
           drafts: {},
+          acceptedTranslationUpdate: null,
         });
       },
 
@@ -156,12 +165,13 @@ export const useTranslationStore = create<TranslationState>()(
           savedContentRevision: path ? 0 : -1,
           entryVersions: new Array<number>(entries.length).fill(0),
           drafts: {},
+          acceptedTranslationUpdate: null,
           sourceLanguage: '',
           targetLanguage: document.metadata.Language || 'zh-CN',
         });
       },
 
-      updateEntries: (updates, revision) => {
+      updateEntries: (updates, revision, accepted) => {
         if (!updates.length) return;
         const state = get();
         if (revision !== undefined && revision !== state.documentRevision) return;
@@ -169,6 +179,7 @@ export const useTranslationStore = create<TranslationState>()(
         const entryIndexMap = new Map(state.entryIndexMap);
         const entryVersions = [...state.entryVersions];
         let changed = false;
+        const acceptedIndices: number[] = [];
         for (const item of updates) {
           const previous = entries[item.index];
           if (!previous) continue;
@@ -179,6 +190,7 @@ export const useTranslationStore = create<TranslationState>()(
           }
           if (JSON.stringify(entry) === JSON.stringify(previous)) continue;
           changed = true;
+          if (accepted) acceptedIndices.push(item.index);
           entryVersions[item.index] = (entryVersions[item.index] ?? 0) + 1;
           entryIndexMap.delete(previous);
           entryIndexMap.set(entry, item.index);
@@ -192,6 +204,7 @@ export const useTranslationStore = create<TranslationState>()(
             editRevision: state.editRevision + 1,
             contentRevision: state.contentRevision + 1,
             currentEntry: entries[state.currentIndex] ?? null,
+            ...(accepted && { acceptedTranslationUpdate: { indices: acceptedIndices } }),
           });
       },
 

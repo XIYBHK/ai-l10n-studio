@@ -67,6 +67,7 @@
     "targetLanguage": "目标语言",
     "autoDetect": "自动检测",
     "configureAI": "配置 AI 服务后即可开始翻译",
+    "setupAI": "配置 AI 翻译",
     "stopTranslation": "停止翻译",
     "fileActions": "文件操作",
     "file": "文件",
@@ -77,6 +78,22 @@
     "batchTranslate": "批量翻译",
     "translating": "翻译中…",
     "settings": "设置"
+  },
+  "deliveryCheck": {
+    "title": "交付检查",
+    "groups": "按检查结果筛选",
+    "ready": "当前译文检查通过",
+    "next": "可另存为副本。请在使用该文件的项目中导入验证。",
+    "incomplete": "还有条目需要处理",
+    "draftHint": "选择条目继续处理，或另存为草稿。普通保存仍可使用。",
+    "noEntries": "没有需要翻译的条目",
+    "untranslated": "未译",
+    "needsReview": "待审",
+    "qa": "结构与格式异常",
+    "noIssues": "本组没有发现问题",
+    "count": "{{category}}：{{count}}",
+    "saveCopy": "另存为副本…",
+    "saveDraft": "另存为草稿…"
   },
   "commandPalette": {
     "title": "全局命令",
@@ -113,7 +130,8 @@
     "createTarget": "创建目标语言文件",
     "unsupportedPlural": "尚未配置 {{language}} 的复数规则，请使用已有对应语言元数据的 PO 文件。",
     "memorySaveFailed": "文件将继续保存。记忆库确认失败：{{error}}",
-    "confirmFailed": "翻译记忆库确认失败：{{error}}"
+    "confirmFailed": "翻译记忆库确认失败：{{error}}",
+    "incompletePluralConfirmation": "请填写所有复数形式后再确认译文。"
   },
   "libraryDraft": {
     "discardTitle": "放弃库中的未保存修改？",
@@ -121,6 +139,18 @@
   },
   "library": {
     "currentLanguageOnly": "仅显示当前目标语言（{{language}}）"
+  },
+  "translationRun": {
+    "interrupted": "翻译中断，已取得的译文已保留",
+    "cancelled": "已停止翻译，已取得的译文已保留",
+    "counts": "已取得 {{completed}} 项 · 失败批次 {{failed}} 项 · 未开始 {{notStarted}} 项",
+    "unknownCounts": "已取得 {{completed}} 项 · 未取得结果 {{remaining}} 项",
+    "batchRange": "失败发生在本次任务的第 {{start}}–{{end}} 项，无法确定具体条目。",
+    "entry": "定位条目 #{{index}}",
+    "line": "第 {{line}} 行",
+    "resume": "继续本次余项",
+    "dismiss": "关闭本次翻译摘要",
+    "nothingRemaining": "本次任务余项已变更或完成，不会重复翻译。"
   },
   "memoryAdmission": {
     "title": "短语入库",
@@ -419,7 +449,7 @@
     "logsCopied": "日志已复制到剪贴板",
     "promptLogsCopied": "提示词日志已复制到剪贴板",
     "backendLogsExported": "后端日志已导出：{{filename}}",
-    "aiServiceRequired": "请先在设置中配置并启用 AI 服务",
+    "aiServiceRequired": "选择默认模型后即可使用 AI。手动编辑和保存不需要密钥。",
     "reload": "重新加载",
     "systemPromptSaved": "系统提示词已保存",
     "systemPromptReset": "系统提示词已重置为默认值",
@@ -447,7 +477,6 @@
     "generateFailed": "生成失败：{{error}}",
     "termDeleteFailed": "删除术语失败",
     "termUpdateFailed": "更新术语失败",
-    "termDetectFailed": "术语检测失败：{{error}}",
     "termAddFailed": "添加术语失败：{{error}}",
     "clearFailed": "清空失败",
     "copyFailed": "复制失败",
@@ -526,25 +555,10 @@
     "emptyHelp": "在编辑器中确认人工修订时，可选择将差异加入术语库。"
   },
   "termConfirm": {
-    "exactTitle": "检测到翻译修改",
-    "exactDescription": "您的译文与 AI 翻译差异较大，可以作为精确匹配加入术语库。",
-    "termTitle": "发现术语偏好",
-    "termDescription": "检测到术语偏好：{{ai}} → {{user}}",
-    "styleTitle": "检测到风格调整",
-    "styleDescription": "这似乎是一个风格上的微调，建议累积更多示例后再加入术语库。",
-    "changedTitle": "检测到修改",
-    "changedDescription": "您修改了翻译，是否要记住这个偏好？",
-    "applyOnce": "仅此一次",
+    "title": "术语建议",
+    "comparison": "{{source}} · AI 译文「{{ai}}」→「{{user}}」",
     "addToLibrary": "加入术语库",
-    "sourceLabel": "原文：",
-    "aiLabel": "AI 译文：",
-    "userLabel": "您的译文：",
-    "comparisonTitle": "术语对比",
-    "aiTermLabel": "AI 译法：",
-    "userTermLabel": "您的译法：",
-    "lowConfidenceTitle": "提示",
-    "lowConfidenceDescription": "此修改的置信度较低，可能不适合加入术语库。您可以选择仅应用此次修改。",
-    "reuseHint": "加入术语库后，相同原文将优先使用您的译法"
+    "summaryFailed": "术语已添加，但风格总结未更新。"
   },
   "fileDialogs": {
     "importLocalization": "导入本地化文件",

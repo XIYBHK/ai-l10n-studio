@@ -1,11 +1,9 @@
 ﻿import { useState, useEffect, memo, useCallback, useMemo } from 'react';
-import { App, Select } from 'antd';
+import { App, Button, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { POEntry } from '../types/tauri';
 import { useTranslationStore } from '../store';
 import { announceToScreenReader, shouldIgnoreBackgroundShortcut } from '../utils/accessibility';
-import { TermConfirmModal } from './TermConfirmModal';
-import { ErrorBoundary } from './ErrorBoundary';
 import { createModuleLogger } from '../utils/logger';
 import { useTermDetection } from '../hooks/useTermDetection';
 import { useEditorState } from '../hooks/useEditorState';
@@ -48,13 +46,6 @@ export const EditorPane = memo(function EditorPane({
   );
   const revision = useTranslationStore((state) => state.documentRevision);
   const document = useTranslationStore((state) => state.document);
-  const {
-    termModalVisible,
-    detectedDifference,
-    detectDifference,
-    handleTermConfirm,
-    handleTermCancel,
-  } = useTermDetection();
 
   const identity = `${revision}:${entryIndex}:${entry?.msgctxt}:${entry?.msgid}:${entry?.line_start}`;
   const [pluralSelection, setPluralSelection] = useState({ identity, index: 0 });
@@ -69,6 +60,10 @@ export const EditorPane = memo(function EditorPane({
     cancel,
   } = useEditorState(entryIndex, entry?.msgid_plural ? pluralIndex : null, savedTranslation);
   const editorKey = `${identity}:${pluralIndex}`;
+  const { suggestion, detectDifference, addTerm, dismissTerm } = useTermDetection(
+    entry,
+    hasUnsavedChanges
+  );
   const { matches, targetRef, rememberSelection, getCorrection, applyCorrection } = useEditorTerms({
     entry,
     editorKey,
@@ -97,7 +92,7 @@ export const EditorPane = memo(function EditorPane({
       if (useTranslationStore.getState().documentRevision !== revision) return;
       message.success(t('messages.translationSaved'));
       announceToScreenReader(t('messages.translationSaved'), 'polite');
-      if (!entry.msgid_plural) detectDifference(entry, translation);
+      detectDifference(entry, entryIndex, translation);
     } catch (error) {
       log.logError(error, 'Confirm translation failed');
       message.error(t('document.confirmFailed', { error: String(error) }));
@@ -291,6 +286,39 @@ export const EditorPane = memo(function EditorPane({
         }}
       />
       <EditorPaneQaNotice issues={qaIssues} />
+      {suggestion && (
+        <section className={styles.termSuggestion} aria-label={t('termConfirm.title')}>
+          <div role="status">
+            <strong>{t('termConfirm.title')}</strong>{' '}
+            {t('termConfirm.comparison', {
+              source: suggestion.source,
+              ai: suggestion.aiTranslation,
+              user: suggestion.userTranslation,
+            })}
+          </div>
+          <div className={styles.assistActions}>
+            <Button
+              size="small"
+              onClick={() => {
+                void addTerm();
+                targetRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              {t('termConfirm.addToLibrary')}
+            </Button>
+            <Button
+              type="text"
+              size="small"
+              onClick={() => {
+                dismissTerm();
+                targetRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              {t('editor.assist.ignore')}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {/* 状态栏 */}
       <StatusBar
@@ -304,20 +332,6 @@ export const EditorPane = memo(function EditorPane({
             : 'untranslated'
         }
       />
-
-      {termModalVisible && detectedDifference && detectedDifference.difference && (
-        <ErrorBoundary>
-          <TermConfirmModal
-            visible={termModalVisible}
-            original={detectedDifference.original}
-            aiTranslation={detectedDifference.aiTranslation}
-            userTranslation={detectedDifference.userTranslation}
-            difference={detectedDifference.difference}
-            onConfirm={handleTermConfirm}
-            onCancel={handleTermCancel}
-          />
-        </ErrorBoundary>
-      )}
     </div>
   );
 });

@@ -93,21 +93,38 @@ pub struct DiskBase {
 impl DiskBase {
     pub(crate) fn new(path: &Path, bytes: &[u8]) -> Self {
         Self {
-            path: dunce::simplified(path).to_string_lossy().into_owned(),
+            path: Self::path_key(path),
             digest: format!("{:x}", Sha256::digest(bytes)),
+        }
+    }
+
+    fn path_key(path: &Path) -> String {
+        dunce::simplified(path).to_string_lossy().into_owned()
+    }
+
+    pub(crate) fn capture(path: &Path) -> Result<Self, AppError> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(Self::new(path, &bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self {
+                path: Self::path_key(path),
+                // A real file, even an empty one, always has a SHA-256 digest.
+                digest: String::new(),
+            }),
+            Err(error) => Err(error.into()),
         }
     }
 }
 
 pub(crate) fn check_destination(
     path: &Path,
-    base: Option<&DiskBase>,
-    save_as: bool,
-) -> Result<(), String> {
-    if !save_as && base.is_none_or(|base| Path::new(&base.path) != dunce::simplified(path)) {
-        return Err("DOCUMENT_DISK_CONFLICT".into());
-    }
-    Ok(())
+    base: Option<DiskBase>,
+    destination: Option<DiskBase>,
+) -> Result<DiskBase, String> {
+    let key = DiskBase::path_key(path);
+    // Opening a save dialog cannot grant permission to overwrite an externally changed source.
+    base.filter(|base| base.path == key)
+        .or_else(|| destination.filter(|destination| destination.path == key))
+        .ok_or_else(|| "DOCUMENT_DISK_CONFLICT".into())
 }
 
 pub(crate) fn read_file(path: &Path) -> Result<UnifiedDocument, AppError> {
@@ -159,12 +176,17 @@ pub(crate) fn write_atomic(
         .join(format!("{bucket:02x}"));
     let _writer = crate::services::translation_memory::lock_file_writer(&lock)?;
     if let Some(base) = base.filter(|base| base.path == next.path) {
-        let unchanged = match fs::read(path) {
-            Ok(bytes) => DiskBase::new(path, &bytes).digest == base.digest,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-            Err(error) => return Err(error.into()),
-        };
-        if !unchanged {
+        if base.digest.is_empty() {
+            temp.persist_noclobber(path).map_err(|error| {
+                if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+                    AppError::validation("DOCUMENT_DISK_CONFLICT")
+                } else {
+                    AppError::Io(error.error)
+                }
+            })?;
+            return Ok(next);
+        }
+        if DiskBase::capture(path)?.digest != base.digest {
             return Err(AppError::validation("DOCUMENT_DISK_CONFLICT"));
         }
     }
@@ -179,7 +201,16 @@ mod tests {
     use super::*;
     use crate::commands::workspace::{
         parse_localization_file, parse_po_file, save_localization_file, save_po_file,
+        snapshot_localization_save_destination,
     };
+
+    async fn destination(path: &Path) -> Option<DiskBase> {
+        Some(
+            snapshot_localization_save_destination(path.to_str().unwrap().into())
+                .await
+                .unwrap(),
+        )
+    }
 
     #[test]
     fn competing_saves_from_one_base_only_replace_once() {
@@ -230,16 +261,24 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            save_localization_file(output.to_string_lossy().into_owned(), doc.clone(), true)
-                .await
-                .is_err()
+            save_localization_file(
+                output.to_string_lossy().into_owned(),
+                doc.clone(),
+                destination(&output).await,
+            )
+            .await
+            .is_err()
         );
         assert_eq!(fs::read_to_string(output).unwrap(), "existing");
 
         let json_output = dir.path().join("output.JSON");
-        save_localization_file(json_output.to_string_lossy().into_owned(), doc, true)
-            .await
-            .unwrap();
+        save_localization_file(
+            json_output.to_string_lossy().into_owned(),
+            doc,
+            destination(&json_output).await,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             fs::read_to_string(json_output).unwrap(),
             "{\n  \"open\": \"Open\"\n}\n"
@@ -264,7 +303,7 @@ mod tests {
                 .contains("不支持的文件类型")
         );
         assert!(
-            save_po_file(input_path.into(), PODocument::default(), true)
+            save_po_file(input_path.into(), PODocument::default(), None)
                 .await
                 .is_err()
         );
@@ -301,9 +340,13 @@ mod tests {
         );
         let mut doc = parse_localization_file(input_path.into()).await.unwrap();
         doc.document.entries[0].msgstr = "打开".into();
-        save_localization_file(output.to_str().unwrap().into(), doc, true)
-            .await
-            .unwrap();
+        save_localization_file(
+            output.to_str().unwrap().into(),
+            doc,
+            destination(&output).await,
+        )
+        .await
+        .unwrap();
         assert_eq!(fs::read_to_string(input).unwrap(), original);
         assert_eq!(
             fs::read_to_string(output).unwrap(),
@@ -366,12 +409,12 @@ msgstr[1] "Fichiers %d"
         let mut legacy = parse_po_file(file_path.clone()).await.unwrap();
         assert_eq!(document.document, legacy);
         legacy.disk_base = Some(
-            save_localization_file(file_path.clone(), document, false)
+            save_localization_file(file_path.clone(), document, None)
                 .await
                 .unwrap(),
         );
         assert_eq!(fs::read_to_string(&path).unwrap(), expected);
-        save_po_file(file_path, legacy, false).await.unwrap();
+        save_po_file(file_path, legacy, None).await.unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), expected);
     }
 
@@ -390,7 +433,7 @@ msgstr[1] "Fichiers %d"
             let external = text.replace('B', "C");
             fs::write(&path, &external).unwrap();
             assert!(
-                save_localization_file(original.clone(), doc.clone(), true)
+                save_localization_file(original.clone(), doc.clone(), destination(&path).await)
                     .await
                     .unwrap_err()
                     .contains("DOCUMENT_DISK_CONFLICT")
@@ -398,7 +441,7 @@ msgstr[1] "Fichiers %d"
             assert_eq!(fs::read_to_string(&path).unwrap(), external);
             fs::remove_file(&path).unwrap();
             assert!(
-                save_localization_file(original, doc.clone(), false)
+                save_localization_file(original, doc.clone(), None)
                     .await
                     .is_err()
             );
@@ -410,30 +453,73 @@ msgstr[1] "Fichiers %d"
                 .unwrap()
                 .to_owned();
             assert!(
-                save_localization_file(export.clone(), doc.clone(), false)
+                save_localization_file(export.clone(), doc.clone(), None)
                     .await
                     .is_err()
             );
             assert!(!Path::new(&export).exists());
             doc.document.disk_base = Some(
-                save_localization_file(export.clone(), doc.clone(), true)
-                    .await
-                    .unwrap(),
+                save_localization_file(
+                    export.clone(),
+                    doc.clone(),
+                    destination(Path::new(&export)).await,
+                )
+                .await
+                .unwrap(),
             );
             doc.document.entries[0].msgstr = "new".into();
             doc.document.disk_base = Some(
-                save_localization_file(export.clone(), doc.clone(), false)
+                save_localization_file(export.clone(), doc.clone(), None)
                     .await
                     .unwrap(),
             );
             fs::write(&export, "changed").unwrap();
             assert!(
-                save_localization_file(export.clone(), doc, false)
+                save_localization_file(export.clone(), doc, None)
                     .await
                     .is_err()
             );
             assert_eq!(fs::read_to_string(export).unwrap(), "changed");
         }
+    }
+
+    #[tokio::test]
+    async fn save_as_protects_a_newly_created_or_changed_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let before = "msgid \"Open\"\nmsgstr \"Ouvrir\"\n";
+        let source = directory.path().join("source.po");
+        fs::write(&source, before).unwrap();
+        let doc = parse_po_file(source.to_str().unwrap().into())
+            .await
+            .unwrap();
+
+        let target = directory.path().join("export.po");
+        let output = target.to_str().unwrap().to_owned();
+        let was_missing = destination(&target).await;
+        fs::write(&target, "new file").unwrap();
+        assert!(
+            save_po_file(output.clone(), doc.clone(), was_missing)
+                .await
+                .unwrap_err()
+                .contains("DOCUMENT_DISK_CONFLICT")
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new file");
+
+        let was_existing = destination(&target).await;
+        fs::write(&target, "updated file").unwrap();
+        assert!(
+            save_po_file(output.clone(), doc.clone(), was_existing)
+                .await
+                .unwrap_err()
+                .contains("DOCUMENT_DISK_CONFLICT")
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "updated file");
+
+        save_po_file(output, doc, destination(&target).await)
+            .await
+            .unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), before);
+        assert_eq!(fs::read_to_string(&source).unwrap(), before);
     }
 
     #[test]

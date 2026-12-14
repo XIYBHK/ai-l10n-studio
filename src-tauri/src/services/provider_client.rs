@@ -472,6 +472,48 @@ mod protocol_tests {
     }
 
     #[tokio::test]
+    async fn contextual_refinement_rejects_explicitly_incomplete_text_but_records_usage() {
+        use crate::services::batch_progress_channel::TranslationInput;
+        for (api, response) in [
+            (
+                ModelApi::OpenaiCompletions,
+                r#"{"choices":[{"message":{"content":"这是半句"},"finish_reason":"length"}],"usage":{"prompt_tokens":2,"completion_tokens":3}}"#,
+            ),
+            (
+                ModelApi::OpenaiResponses,
+                r#"{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"这是半句"}]}],"usage":{"input_tokens":2,"output_tokens":3}}"#,
+            ),
+            (
+                ModelApi::AnthropicMessages,
+                r#"{"stop_reason":"max_tokens","content":[{"type":"text","text":"这是半句"}],"usage":{"input_tokens":2,"output_tokens":3}}"#,
+            ),
+        ] {
+            let (base, server) = mock(response);
+            let mut client = ProviderClient::for_test(base);
+            client.api = api;
+            let mut translator = AITranslator::for_test_with_client(
+                client,
+                "unknown-custom-model".into(),
+                Some("zh-CN"),
+                None,
+            );
+            let error = translator
+                .translate_with_context_prompt(
+                    TranslationInput {
+                        text: "This is a full sentence".into(),
+                        context: None,
+                    },
+                    "Retranslate for clarity".into(),
+                )
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("模型响应未完成"));
+            assert_eq!(translator.get_token_stats().total_tokens, 5);
+            server.join().unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn entry_assist_sends_plain_text_request_with_editor_context() {
         use crate::services::entry_assist::{EntryAssistRequest, suggest_translation};
         use crate::services::model_config::AIConfig;

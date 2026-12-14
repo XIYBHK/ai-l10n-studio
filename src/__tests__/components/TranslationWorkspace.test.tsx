@@ -101,6 +101,40 @@ describe('TranslationWorkspace', () => {
     useTranslationStore.getState().reset();
   });
 
+  it('shows distinct interrupted batch counts and locates the original file entry', async () => {
+    const user = userEvent.setup();
+    const resume = vi.fn();
+    const dismiss = vi.fn();
+    const props = renderWorkspace({
+      interruptedRun: {
+        revision: 1,
+        targetLanguage: 'fr',
+        refine: true,
+        cancelled: false,
+        completed: 1,
+        attempted: 4,
+        failure: {
+          reason: 'Invalid placeholder',
+          batch_start: 1,
+          batch_end: 3,
+          failed_indices: [2],
+        },
+        reason: 'Invalid placeholder',
+        locations: [{ entryIndex: 1, pluralIndex: null, line: 20 }],
+        remaining: [{ entryIndex: 1, pluralIndex: null, entryVersion: 0 }],
+      },
+      onResumeInterruptedRun: resume,
+      onDismissInterruptedRun: dismiss,
+    });
+    expect(screen.getByText('已取得 1 项 · 失败批次 2 项 · 未开始 1 项')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /定位条目 #2.*第 20 行/ }));
+    expect(props.onEntrySelect).toHaveBeenCalledWith(entries[1]);
+    await user.click(screen.getByRole('button', { name: '继续本次余项' }));
+    expect(resume).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: '关闭本次翻译摘要' }));
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
   it('unifies real keyboard and toolbar navigation across status groups without stealing editor focus', async () => {
     const user = userEvent.setup({ skipHover: true });
     const actions = {
@@ -244,7 +278,6 @@ describe('TranslationWorkspace', () => {
       expect(ipc).toHaveBeenCalledWith('parse_localization_file', { filePath });
       expect(ipc).toHaveBeenCalledWith('save_localization_file', {
         filePath,
-        saveAs: false,
         document: {
           document: { ...document, entries: translatedEntries },
           format,

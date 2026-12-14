@@ -12,7 +12,9 @@ use crate::services::config_draft::ConfigDraft;
 use crate::services::prompt_builder;
 use crate::services::structural_validator::validate_input_structure;
 use crate::services::term_library::{TermGuidance, TermIndex, TermLibrary};
-use crate::services::translation_memory::{TranslationMemory, canonical_target_language};
+use crate::services::translation_memory::{
+    TranslationMemory, UeLocationIndex, canonical_target_language,
+};
 use crate::services::translation_stats::{BatchStats, TokenStats};
 use crate::utils::paths::get_translation_memory_path;
 use indexmap::IndexMap;
@@ -54,6 +56,7 @@ pub struct AITranslator {
     system_prompt: String,
     token_stats: TokenStats,
     tm: Option<TranslationMemory>,
+    ue_locations: Option<UeLocationIndex>,
     terms: Option<TermIndex>,
     target_language: Option<String>,
     // Each Channel task owns its translator, including its fixed target, model and rules.
@@ -68,6 +71,22 @@ pub struct AITranslator {
 enum TaskInput {
     Prepared(Arc<TermGuidance>),
     Verified(String),
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{error}")]
+pub(crate) struct InputBatchFailure {
+    pub(crate) error: AppError,
+    pub(crate) indices: Vec<usize>,
+}
+
+impl From<AppError> for InputBatchFailure {
+    fn from(error: AppError) -> Self {
+        Self {
+            error,
+            indices: Vec::new(),
+        }
+    }
 }
 
 fn fill_rows(
@@ -129,6 +148,7 @@ impl AITranslator {
             } else {
                 None
             },
+            ue_locations: None,
             target_language,
             task_inputs: HashMap::new(),
             batch_stats: BatchStats::default(),
@@ -138,10 +158,10 @@ impl AITranslator {
     }
 
     /// Indexes refer to the original input, including duplicates and TM hits.
-    pub async fn translate_inputs(
+    pub(crate) async fn translate_inputs(
         &mut self,
         inputs: &[TranslationInput],
-    ) -> Result<Vec<TranslationItem>, AppError> {
+    ) -> Result<Vec<TranslationItem>, InputBatchFailure> {
         self.batch_stats.init(inputs.len());
         if inputs.is_empty() {
             return Ok(Vec::new());
@@ -178,12 +198,15 @@ impl AITranslator {
                     guidance
                 }
             };
-            if let Some(translation) = self
-                .tm
-                .as_mut()
-                .filter(|_| guidance.rules.is_empty())
-                .and_then(|tm| tm.get_translation(&input.text, input.context.as_deref(), &target))
-            {
+            if let Some(translation) = self.tm.as_mut().and_then(|tm| {
+                tm.lookup_for_translation(
+                    input,
+                    &target,
+                    &mut self.ue_locations,
+                    guidance.rules.is_empty(),
+                    |candidate| validate_phrase_rules(input, candidate, &guidance).is_ok(),
+                )
+            }) {
                 fill_rows(&mut results, &indices, &translation, TranslationSource::Tm);
                 self.batch_stats.tm_hits += indices.len();
             } else {
@@ -196,7 +219,15 @@ impl AITranslator {
                 .map(|(input, guidance, _)| (*input, guidance.as_ref()));
             let prompt = prompt_builder::build_inputs_prompt(entries.clone(), &target);
             let response = self.request(prompt, "批量翻译").await?;
-            let translations = validate_batch_response(&response, entries)?;
+            let translations = validate_batch_response(&response, entries).map_err(|failure| {
+                InputBatchFailure {
+                    error: failure.error,
+                    indices: failure
+                        .request_index
+                        .and_then(|index| chunk.get(index))
+                        .map_or_else(Vec::new, |(_, _, indices)| indices.clone()),
+                }
+            })?;
             self.batch_stats.ai_translated += translations.len();
             for ((input, _, indices), translation) in chunk.iter().zip(translations) {
                 fill_rows(&mut results, indices, &translation, TranslationSource::Ai);
@@ -208,7 +239,7 @@ impl AITranslator {
         results
             .into_iter()
             .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| AppError::translation("翻译结果不完整", false))
+            .ok_or_else(|| AppError::translation("翻译结果不完整", false).into())
     }
 
     fn guidance(&self, input: &TranslationInput) -> TermGuidance {
@@ -236,7 +267,7 @@ impl AITranslator {
         let entries = inputs.iter().map(|input| (input, &guidance));
         let prompt = prompt_builder::build_inputs_prompt(entries.clone(), target);
         let response = self.request(prompt, "翻译请求").await?;
-        validate_batch_response(&response, entries)
+        validate_batch_response(&response, entries).map_err(|failure| failure.error)
     }
 
     pub async fn translate_with_custom_user_prompt(
@@ -296,7 +327,7 @@ impl AITranslator {
                 } else {
                     self.token_stats.unpriced_requests += 1;
                 }
-                match validate_response_content(response.content) {
+                match validate_response_content(response.content, response.incomplete) {
                     Ok(content) => {
                         crate::services::update_prompt_response(&id, content.clone());
                         Ok(content)
@@ -384,6 +415,7 @@ impl AITranslator {
             system_prompt: DEFAULT_SYSTEM_PROMPT.into(),
             token_stats: TokenStats::default(),
             tm,
+            ue_locations: None,
             terms: None,
             target_language: target.map(canonical_target_language),
             task_inputs: HashMap::new(),

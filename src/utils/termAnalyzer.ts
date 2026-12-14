@@ -1,4 +1,33 @@
 import { TermDifference } from '../types/termLibrary';
+import type { POEntry } from '../types/tauri';
+import { isMemoryCandidatePhrase } from './memoryAdmission';
+
+function wording(text: string) {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}]/gu, '');
+}
+
+/** Glossary rules store a complete phrase, not an inferred word alignment. */
+export function shouldSuggestTerm(entry: POEntry, revision: string): boolean {
+  if (
+    !entry.needsReview ||
+    entry.translationSource !== 'ai' ||
+    entry.msgid_plural ||
+    entry.obsolete ||
+    ![entry.msgid, entry.msgstr, revision].every(isMemoryCandidatePhrase)
+  )
+    return false;
+
+  const before = wording(entry.msgstr);
+  const after = wording(revision);
+  if (!wording(entry.msgid) || !before || !after || before === after) return false;
+  return isWorthAdding(
+    analyzeTranslationDifference(entry.msgid, entry.msgstr, revision),
+    entry.msgid.length
+  );
+}
 
 export function analyzeTranslationDifference(
   original: string,

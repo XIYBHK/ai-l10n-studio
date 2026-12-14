@@ -3,12 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { Modal, Input } from 'antd';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { EditorPane } from '../../components/EditorPane';
+import { confirmDocumentEntries } from '../../services/documentActions';
+import i18n from '../../i18n/config';
+import { shouldSuggestTerm } from '../../utils/termAnalyzer';
 import { useTranslationStore } from '../../store/useTranslationStore';
 import { renderWithProviders } from '../../test/renderWithProviders';
 import type { POEntry } from '../../types/tauri';
 import type { TermEntry } from '../../types/generated/TermEntry';
 
-const settings = vi.hoisted(() => ({ configured: false, terms: [] as TermEntry[] }));
+const settings = vi.hoisted(() => ({
+  configured: false,
+  terms: [] as TermEntry[],
+  refresh: vi.fn(),
+}));
 
 function deferredSuggestion() {
   let resolve!: (translation: string) => void;
@@ -26,8 +33,8 @@ vi.mock('../../hooks/useConfig', () => ({
 
 vi.mock('../../hooks/useTermLibrary', () => ({
   useTermLibrary: () => ({
-    refresh: vi.fn(),
-    termLibrary: { terms: settings.terms },
+    refresh: settings.refresh,
+    termLibrary: { revision: 3, terms: settings.terms },
   }),
 }));
 
@@ -47,6 +54,183 @@ const createEntry = (overrides: Partial<POEntry> = {}): POEntry => ({
   msgstr: 'Ouvrir le projet',
   line_start: 42,
   ...overrides,
+});
+
+describe('glossary suggestions on manual confirmation', () => {
+  const phrase = createEntry({
+    flags: ['fuzzy'],
+    msgid: 'Beacon',
+    msgctxt: 'map.marker',
+    msgstr: '灯塔',
+  });
+
+  function WithConfirmation() {
+    const entry = useTranslationStore((state) => state.currentEntry);
+    return (
+      <EditorPane
+        entry={entry}
+        onConfirmEntries={async (indices) => {
+          await confirmDocumentEntries(indices);
+        }}
+      />
+    );
+  }
+
+  async function revise(source?: POEntry['translationSource'], fail = false) {
+    const confirm = vi.fn().mockResolvedValue(1);
+    if (fail) confirm.mockRejectedValueOnce(new Error('offline'));
+    const add = vi.fn();
+    mockIPC((command, args) => {
+      if (command === 'confirm_translations') return confirm(args);
+      if (command === 'add_term_to_library') return add(args);
+      return null;
+    });
+    useTranslationStore.getState().setDocument(
+      {
+        header: null,
+        metadata: { Language: 'zh-CN' },
+        metadata_is_fuzzy: false,
+        entries: [phrase, createEntry()],
+      },
+      'test.po'
+    );
+    if (source) useTranslationStore.getState().updateEntry(0, { translationSource: source });
+    renderWithProviders(<WithConfirmation />);
+    const input = screen.getByDisplayValue(phrase.msgstr);
+    const user = userEvent.setup();
+    await user.clear(input);
+    await user.type(input, '信标');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await screen.findByText(fail ? /确认失败/ : /译文已确认/, {
+      selector: '.ant-message-notice *',
+    });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(add).not.toHaveBeenCalled();
+    expect(useTranslationStore.getState().acceptedTranslationUpdate?.indices ?? null).toEqual(
+      fail ? null : [0]
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+    return { user, add, confirm, input };
+  }
+
+  beforeEach(() => {
+    settings.configured = false;
+    settings.terms = [];
+    useTranslationStore.getState().reset();
+  });
+
+  afterEach(async () => {
+    await act(async () => i18n.changeLanguage('zh-CN'));
+  });
+
+  it.each([undefined, 'tm', 'dedup'] as const)(
+    'does not misattribute imported fuzzy or reused text to AI (source: %s)',
+    async (source) => {
+      await revise(source);
+      expect(screen.queryByText('术语建议')).not.toBeInTheDocument();
+      expect(useTranslationStore.getState().currentEntry?.needsReview).toBe(false);
+    }
+  );
+
+  it.each([
+    ['Press {Key}', '按下', '按下 {Key}'],
+    ['Count %d', '数量 %s', '数量 %d'],
+    ['<b>Map</b>', '地图', '<b>地图</b>'],
+    ['Exit', '退出\n', '退出'],
+    ['Title', 'Menu', 'ＭＥＮＵ！'],
+    ['Key', 'A-B 1', 'AB 2'],
+    ['Name', 'café', 'cafe\u0301'],
+    ['Hint', '打开', ''],
+    ['Find the hidden compass.', '找到指南针', '找出藏好的罗盘'],
+  ])('ignores structural and non-phrase revisions for %s', (msgid, msgstr, revision) => {
+    expect(
+      shouldSuggestTerm(
+        { ...phrase, msgid, msgstr, needsReview: true, translationSource: 'ai' },
+        revision
+      )
+    ).toBe(false);
+  });
+
+  it('offers a localized inline suggestion and only writes its exact scope on request', async () => {
+    const { user, add, confirm, input } = await revise('ai');
+    const suggestion = screen.getByRole('region', { name: '术语建议' });
+    expect(suggestion).toHaveTextContent('Beacon · AI 译文「灯塔」→「信标」');
+    await act(async () => i18n.changeLanguage('en-US'));
+    expect(suggestion).toHaveAccessibleName('Glossary suggestion');
+    await user.click(within(suggestion).getByRole('button', { name: 'Add to glossary' }));
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      source: 'Beacon',
+      aiTranslation: '灯塔',
+      userTranslation: '信标',
+      context: 'map.marker',
+      language: 'zh-CN',
+      expectedRevision: 3,
+    });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(input).toHaveFocus();
+    expect(suggestion).not.toBeInTheDocument();
+  });
+
+  it.each(['dismiss', 'edit', 'navigate'])(
+    'drops a suggestion on %s without writing',
+    async (action) => {
+      const { user, add, input } = await revise('ai');
+      const suggestion = screen.getByRole('region', { name: '术语建议' });
+      if (action === 'dismiss') {
+        await user.click(within(suggestion).getByRole('button', { name: '忽略' }));
+        expect(input).toHaveFocus();
+      } else if (action === 'edit') {
+        await user.type(input, '点');
+        expect(input).toHaveValue('信标点');
+      } else {
+        act(() => useTranslationStore.getState().nextEntry());
+        act(() => useTranslationStore.getState().previousEntry());
+      }
+      expect(screen.queryByText('术语建议')).not.toBeInTheDocument();
+      expect(add).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refreshes the glossary revision without waiting for optional AI summarization', async () => {
+    settings.configured = true;
+    const { user } = await revise('ai');
+    const summary = deferredSuggestion();
+    const generate = vi.fn(() => summary.promise);
+    mockIPC((command) => {
+      if (command === 'should_update_style_summary') return true;
+      if (command === 'generate_style_summary') return generate();
+      return null;
+    });
+    await user.click(screen.getByRole('button', { name: '加入术语库' }));
+    await waitFor(() => expect(generate).toHaveBeenCalledOnce());
+    expect(settings.refresh).toHaveBeenCalledTimes(1);
+    await act(async () => summary.resolve('style'));
+    await waitFor(() => expect(settings.refresh).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not offer to replace a matching scoped glossary rule', async () => {
+    settings.terms = [
+      {
+        source: 'Beacon',
+        user_translation: '烽火台',
+        ai_translation: '灯塔',
+        context: 'map.marker',
+        language: 'zh-Hans',
+        frequency: 3,
+        created_at: '',
+      },
+    ];
+    await revise('ai');
+    expect(screen.queryByText('术语建议')).not.toBeInTheDocument();
+  });
+
+  it('keeps the edit pending and never suggests a term if confirmation fails', async () => {
+    const { input } = await revise('ai', true);
+    expect(input).toHaveValue('信标');
+    expect(useTranslationStore.getState().currentEntry?.needsReview).toBe(true);
+    expect(screen.queryByText('术语建议')).not.toBeInTheDocument();
+  });
 });
 
 describe('EditorPane', () => {

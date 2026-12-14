@@ -1,6 +1,8 @@
 use crate::error::AppError;
 use crate::services::ai_translator::MAX_BATCH_SIZE;
-use crate::services::batch_progress_channel::{BatchResultWithTaskId, TranslationInput};
+use crate::services::batch_progress_channel::{
+    BatchFailure, BatchResultWithTaskId, TranslationInput,
+};
 use crate::services::entry_assist::{EntryAssistRequest, suggest_translation};
 use crate::services::translation_stats::TranslationStats;
 use crate::services::{AITranslator, ConfigDraft};
@@ -101,6 +103,7 @@ pub async fn contextual_refine(
     };
     let mut items = Vec::new();
     let mut cancelled = false;
+    let mut failure = None;
     for (index, request) in requests.iter().enumerate() {
         let prompt = build_contextual_prompt(request, &target_language);
         let input = TranslationInput {
@@ -123,7 +126,13 @@ pub async fn contextual_refine(
                     items: Vec::new(),
                     stats: stats.clone(),
                 });
-                return Err(error.to_string());
+                failure = Some(BatchFailure {
+                    reason: error.to_string(),
+                    batch_start: index,
+                    batch_end: index + 1,
+                    failed_indices: vec![index],
+                });
+                break;
             }
         };
         let item = TranslationItem {
@@ -147,6 +156,7 @@ pub async fn contextual_refine(
         items,
         cancelled,
         stats,
+        failure,
     })
 }
 
@@ -196,7 +206,9 @@ async fn run_batch_task(
     let batch_size = batch_size.clamp(1, MAX_BATCH_SIZE);
     let mut items = Vec::with_capacity(inputs.len());
     let mut cancelled = false;
+    let mut failure = None;
     for (chunk_index, chunk) in inputs.chunks(batch_size).enumerate() {
+        let offset = chunk_index * batch_size;
         let outcome = tokio::select! {
             biased;
             _ = cancel_token.cancelled() => { cancelled = true; break; }
@@ -213,11 +225,21 @@ async fn run_batch_task(
                     items: Vec::new(),
                     stats: stats.clone(),
                 });
-                return Err(error);
+                failure = Some(BatchFailure {
+                    reason: error.error.to_string(),
+                    batch_start: offset,
+                    batch_end: offset + chunk.len(),
+                    failed_indices: error
+                        .indices
+                        .into_iter()
+                        .map(|index| index + offset)
+                        .collect(),
+                });
+                break;
             }
         };
         for item in &mut completed {
-            item.index += chunk_index * batch_size;
+            item.index += offset;
         }
         stats.tm_hits += translator.batch_stats.tm_hits;
         stats.deduplicated += translator.batch_stats.deduplicated;
@@ -238,6 +260,7 @@ async fn run_batch_task(
         items,
         cancelled,
         stats,
+        failure,
     })
 }
 

@@ -73,7 +73,6 @@ function AppShellContent({
   }, [language]);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const hasCheckedAIConfig = useRef(false);
   const openFileRef = useRef<() => Promise<void> | void>(() => undefined);
   const saveFileRef = useRef<() => Promise<boolean> | void>(() => undefined);
   const saveAsFileRef = useRef<() => Promise<boolean> | void>(() => undefined);
@@ -88,6 +87,7 @@ function AppShellContent({
     openFile,
     saveFile,
     saveAsFile,
+    saveDraftCopy,
     translateAll,
     handleTranslateSelected,
     handleContextualRefine,
@@ -98,6 +98,9 @@ function AppShellContent({
     memoryCandidates,
     confirmMemoryCandidates,
     dismissMemoryCandidates,
+    interruptedRun,
+    resumeInterruptedRun,
+    dismissInterruptedRun,
     installUpdate,
   } = useTranslationFlow();
   const updates = useAppUpdates(installUpdate);
@@ -109,20 +112,6 @@ function AppShellContent({
     mutate: reloadAIConfig,
   } = useModelConfiguration();
   const active = configuration.defaultModel;
-
-  useEffect(() => {
-    if (aiConfigLoading || aiConfigError) return;
-
-    if (!hasCheckedAIConfig.current && !active) {
-      hasCheckedAIConfig.current = true;
-      setSettingsVisible(true);
-      log.info('No AI config found, opening settings');
-    }
-
-    if (active) {
-      hasCheckedAIConfig.current = true;
-    }
-  }, [active, aiConfigLoading, aiConfigError]);
 
   useEffect(() => {
     openFileRef.current = openFile;
@@ -155,7 +144,7 @@ function AppShellContent({
     }
     if (!active) {
       setSettingsVisible(true);
-      msg.warning(t('messages.aiServiceRequired'));
+      msg.info(t('messages.aiServiceRequired'));
       return false;
     }
 
@@ -194,6 +183,7 @@ function AppShellContent({
           onOpenFile={openFile}
           onSaveFile={saveFile}
           onSaveAsFile={saveAsFile}
+          onSaveDraftCopy={saveDraftCopy}
           onTranslateAll={handleTranslateAll}
           onSettings={() => setSettingsVisible(true)}
           onUpdates={updates.open}
@@ -278,6 +268,11 @@ function AppShellContent({
           memoryCandidates={memoryCandidates}
           onConfirmMemoryCandidates={confirmMemoryCandidates}
           onDismissMemoryCandidates={dismissMemoryCandidates}
+          interruptedRun={interruptedRun}
+          onResumeInterruptedRun={() => {
+            if (!isLoadingFile && checkAIConfig()) void resumeInterruptedRun();
+          }}
+          onDismissInterruptedRun={dismissInterruptedRun}
         />
       </Suspense>
 

@@ -40,15 +40,19 @@ pub async fn parse_po_file(file_path: String) -> Result<PODocument, String> {
 #[tauri::command]
 pub async fn save_po_file(
     file_path: String,
-    document: PODocument,
-    save_as: bool,
+    mut document: PODocument,
+    destination_base: Option<formats::DiskBase>,
 ) -> Result<formats::DiskBase, String> {
     run_file_task(move || {
         let validator = SafePathValidator::new();
         let safe_path = validator
             .validate_output_path(&file_path)
             .map_err(|e| format!("路径验证失败: {}", e))?;
-        formats::check_destination(&safe_path, document.disk_base.as_ref(), save_as)?;
+        document.disk_base = Some(formats::check_destination(
+            &safe_path,
+            document.disk_base,
+            destination_base,
+        )?);
 
         let parser = POParser::new().map_err(|e| e.to_string())?;
         parser
@@ -59,6 +63,19 @@ pub async fn save_po_file(
                 &document,
             )
             .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn snapshot_localization_save_destination(
+    file_path: String,
+) -> Result<formats::DiskBase, String> {
+    run_file_task(move || {
+        let path = SafePathValidator::for_localization_files()
+            .validate_output_path(&file_path)
+            .map_err(|error| format!("路径验证失败: {error}"))?;
+        formats::DiskBase::capture(&path).map_err(|error| error.to_string())
     })
     .await
 }
@@ -77,14 +94,18 @@ pub async fn parse_localization_file(file_path: String) -> Result<UnifiedDocumen
 #[tauri::command]
 pub async fn save_localization_file(
     file_path: String,
-    document: UnifiedDocument,
-    save_as: bool,
+    mut document: UnifiedDocument,
+    destination_base: Option<formats::DiskBase>,
 ) -> Result<formats::DiskBase, String> {
     run_file_task(move || {
         let safe_path = SafePathValidator::for_localization_files()
             .validate_output_path(&file_path)
             .map_err(|error| format!("路径验证失败: {error}"))?;
-        formats::check_destination(&safe_path, document.document.disk_base.as_ref(), save_as)?;
+        document.document.disk_base = Some(formats::check_destination(
+            &safe_path,
+            document.document.disk_base,
+            destination_base,
+        )?);
         formats::write_file(&safe_path, &document).map_err(|error| error.to_string())
     })
     .await

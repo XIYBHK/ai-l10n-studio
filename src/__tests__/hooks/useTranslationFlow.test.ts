@@ -9,6 +9,7 @@ import type { TranslationCallbacks } from '../../hooks/useChannelTranslation';
 const mocks = vi.hoisted(() => ({
   parse: vi.fn(),
   save: vi.fn(),
+  snapshotDestination: vi.fn(async (path: string) => ({ path, digest: '' })),
   openFile: vi.fn(),
   saveFile: vi.fn(),
   translateBatch: vi.fn(),
@@ -33,7 +34,11 @@ vi.mock('swr', async (importOriginal) => ({
 }));
 vi.mock('../../services/fileCommands', async (original) => ({
   ...(await original<typeof import('../../services/fileCommands')>()),
-  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
+  localizationFileCommands: {
+    parse: mocks.parse,
+    save: mocks.save,
+    snapshotDestination: mocks.snapshotDestination,
+  },
   dialogCommands: { openFile: mocks.openFile, saveFile: mocks.saveFile },
 }));
 vi.mock('../../hooks/useChannelTranslation', () => ({
@@ -143,7 +148,7 @@ describe('useTranslationFlow document boundaries', () => {
     expect(result.current.entries[0].msgid).toBe('New');
     expect(result.current.targetLanguage).toBe('fr');
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'), false);
+    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'), undefined);
   });
 
   it('maps plural slots in one update, counts cumulative stats once and isolates reopened files', async () => {
@@ -190,6 +195,12 @@ describe('useTranslationFlow document boundaries', () => {
     });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(result.current.entries[0].msgstr_plural).toEqual(['Fichier', 'Fichiers']);
+    const update = useTranslationStore.getState().acceptedTranslationUpdate;
+    expect(update?.indices).toEqual([0]);
+    act(() => {
+      callbacks.onItems?.([{ index: 0, translation: 'Fichier', source: 'ai' }]);
+    });
+    expect(useTranslationStore.getState().acceptedTranslationUpdate).toBe(update);
     expect(useSessionStore.getState().sessionStats).toEqual(stats);
     expect(mocks.translateBatch.mock.calls[0][0]).toHaveLength(2);
     mocks.openFile.mockResolvedValue('same.po');
@@ -203,6 +214,7 @@ describe('useTranslationFlow document boundaries', () => {
     });
     expect(result.current.entries[0].msgstr).toBe('');
     expect(result.current.entries[0].msgid).toBe('Reopened');
+    expect(useTranslationStore.getState().acceptedTranslationUpdate).toBeNull();
     expect(useSessionStore.getState().sessionStats.total).toBe(0);
     expect(result.current.isTranslating).toBe(false);
     unsubscribe();
@@ -243,6 +255,112 @@ describe('useTranslationFlow document boundaries', () => {
     });
     expect(mocks.mutate).toHaveBeenCalledWith('translation_memory');
     expect(mocks.mutate).toHaveBeenCalledWith('term_library');
+  });
+
+  it.each([false, true])(
+    'resumes only unresolved and unchanged slots after an interruption (refine=%s)',
+    async (refine) => {
+      const doc = document('First');
+      const entry = doc.entries[0];
+      doc.entries = ['First', 'Second', 'Third'].map((msgid, index) => ({
+        ...entry,
+        msgid,
+        line_start: 10 + index,
+        msgstr: refine ? 'Old ' + msgid : '',
+        flags: refine ? ['fuzzy'] : [],
+      }));
+      useTranslationStore.getState().setDocument(doc, 'retry.po');
+      const stats: TranslationStats = {
+        total: 3,
+        ai_translated: 1,
+        tm_hits: 0,
+        deduplicated: 0,
+        tm_learned: 0,
+        token_stats: {
+          input_tokens: 1,
+          output_tokens: 1,
+          total_tokens: 2,
+          cost: 0,
+          unpriced_requests: 0,
+        },
+      };
+      mocks.translateBatch
+        .mockReset()
+        .mockImplementationOnce(async (_inputs, _language, callbacks: TranslationCallbacks) => {
+          const item = { index: 0, translation: 'Premier', source: 'ai' } as const;
+          callbacks.onItems?.([item]);
+          callbacks.onStats?.(stats);
+          return {
+            task_id: 1,
+            items: [item],
+            cancelled: false,
+            stats,
+            failure: {
+              reason: 'Incomplete answer',
+              batch_start: 1,
+              batch_end: 2,
+              failed_indices: [1],
+            },
+          };
+        })
+        .mockImplementationOnce(async (inputs, _language, callbacks: TranslationCallbacks) => {
+          const items = inputs.map((_: unknown, index: number) => ({
+            index,
+            translation: 'Repris',
+            source: 'ai',
+          }));
+          callbacks.onItems?.(items);
+          return { task_id: 2, items, cancelled: false, stats: { ...stats, total: items.length } };
+        });
+      const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+      await act(() =>
+        refine ? result.current.handleContextualRefine([0, 1, 2]) : result.current.translateAll()
+      );
+      expect(mocks.translateBatch).toHaveBeenCalledTimes(1);
+      expect(result.current.interruptedRun).toMatchObject({
+        refine,
+        completed: 1,
+        attempted: 3,
+        locations: [{ entryIndex: 1, pluralIndex: null, line: 11 }],
+      });
+      expect(result.current.entries.map((item) => item.msgstr)).toEqual(
+        refine ? ['Premier', 'Old Second', 'Old Third'] : ['Premier', '', '']
+      );
+      if (refine) {
+        act(() => useTranslationStore.getState().setDraft(2, null, 'Human draft'));
+      }
+      await act(() => result.current.resumeInterruptedRun());
+      expect(
+        mocks.translateBatch.mock.calls[1][0].map((item: { text: string }) => item.text)
+      ).toEqual(refine ? ['Second'] : ['Second', 'Third']);
+      expect(result.current.entries[0].msgstr).toBe('Premier');
+      expect(result.current.entries[1].msgstr).toBe('Repris');
+      expect(result.current.interruptedRun).toBeNull();
+      if (refine) {
+        expect(mocks.translateBatch.mock.calls[1][3]).toHaveLength(1);
+        expect(useTranslationStore.getState().drafts['2:singular']?.value).toBe('Human draft');
+      }
+    }
+  );
+
+  it('clears the recovery action and rejects old outcomes after replacing the document', async () => {
+    const first = document('First');
+    useTranslationStore.getState().setDocument(first, 'first.po');
+    mocks.translateBatch.mockReset().mockRejectedValueOnce(new Error('Connection interrupted'));
+    const { result } = renderHook(useTranslationFlow, { wrapper: TestProviders });
+    await act(() => result.current.translateAll());
+    expect(result.current.interruptedRun).toMatchObject({
+      completed: 0,
+      attempted: 1,
+      locations: [],
+      remaining: [{ entryIndex: 0 }],
+    });
+    const resumeOldRun = result.current.resumeInterruptedRun;
+    act(() => useTranslationStore.getState().setDocument(document('Other'), 'other.po'));
+    expect(result.current.interruptedRun).toBeNull();
+    await act(() => resumeOldRun());
+    expect(mocks.translateBatch).toHaveBeenCalledTimes(1);
+    expect(result.current.entries[0].msgid).toBe('Other');
   });
 
   it('creates a fresh Japanese target document with one plural slot and no old translations', async () => {
@@ -297,7 +415,7 @@ describe('useTranslationFlow document boundaries', () => {
         ...doc,
         metadata: { Language: 'ja' },
       },
-      true
+      { path: 'new.json', digest: '' }
     );
   });
 
@@ -324,8 +442,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledTimes(2);
     expect(mocks.save.mock.calls).toEqual([
-      ['messages.fr.json', doc, true],
-      ['messages.fr.json', doc, false],
+      ['messages.fr.json', doc, { path: 'messages.fr.json', digest: '' }],
+      ['messages.fr.json', doc, undefined],
     ]);
   });
 
@@ -355,8 +473,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith('csv', 'story.fr.csv');
     expect(mocks.save.mock.calls).toEqual([
-      ['story.fr.csv', doc, true],
-      ['story.fr.csv', doc, false],
+      ['story.fr.csv', doc, { path: 'story.fr.csv', digest: '' }],
+      ['story.fr.csv', doc, undefined],
     ]);
 
     await act(async () => result.current.changeTargetLanguage('ja'));
