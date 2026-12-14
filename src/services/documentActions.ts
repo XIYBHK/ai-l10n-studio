@@ -52,7 +52,8 @@ export function confirmDocumentEntries(indices: number[]): Promise<number> {
                 isEntryTranslated(current.entries[index], current.document?.metadata ?? {})
             )
             .map((index) => ({ index, updates: { needsReview: false } })),
-          revision
+          revision,
+          'confirmation'
         );
       }
       return count;

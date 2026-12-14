@@ -195,6 +195,12 @@ describe('useTranslationFlow document boundaries', () => {
     });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(result.current.entries[0].msgstr_plural).toEqual(['Fichier', 'Fichiers']);
+    const update = useTranslationStore.getState().acceptedTranslationUpdate;
+    expect(update?.indices).toEqual([0]);
+    act(() => {
+      callbacks.onItems?.([{ index: 0, translation: 'Fichier', source: 'ai' }]);
+    });
+    expect(useTranslationStore.getState().acceptedTranslationUpdate).toBe(update);
     expect(useSessionStore.getState().sessionStats).toEqual(stats);
     expect(mocks.translateBatch.mock.calls[0][0]).toHaveLength(2);
     mocks.openFile.mockResolvedValue('same.po');
@@ -208,6 +214,7 @@ describe('useTranslationFlow document boundaries', () => {
     });
     expect(result.current.entries[0].msgstr).toBe('');
     expect(result.current.entries[0].msgid).toBe('Reopened');
+    expect(useTranslationStore.getState().acceptedTranslationUpdate).toBeNull();
     expect(useSessionStore.getState().sessionStats.total).toBe(0);
     expect(result.current.isTranslating).toBe(false);
     unsubscribe();

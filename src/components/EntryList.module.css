@@ -63,6 +63,8 @@
   line-height: var(--space-6);
 }
 .filterLabel {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -77,13 +79,57 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-textTertiary);
 }
+.statusMotionLens {
+  position: absolute;
+  inset: 0 -3px;
+  z-index: -1;
+  border-radius: var(--radius-full);
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--color-statusNeedsReview) 25%, transparent),
+    color-mix(in srgb, var(--color-statusNeedsReview) 12%, transparent) 75%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+.statusMotionLens[data-entry-motion-lens='translated'] {
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--color-statusTranslated) 25%, transparent),
+    color-mix(in srgb, var(--color-statusTranslated) 12%, transparent) 75%,
+    transparent
+  );
+}
 .virtualColumnContainer {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.statusMotionLayer {
+  position: absolute;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+.statusMotionProxy {
+  pointer-events: none;
+  transition: none;
+}
+.statusMotionProxy:not(.current, .selected),
+.statusMotionContour {
+  background: var(--color-selectedBg);
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .statusMotionLayer,
+  .statusMotionLens {
+    display: none;
+  }
 }
 .columnHeader {
   display: flex;

@@ -340,6 +340,7 @@ export const VirtualizedColumn = memo(function VirtualizedColumn({
       <div
         ref={parentRef}
         className={`${styles.scrollContainer} virtual-scroll-optimized`}
+        data-entry-motion-viewport={columnType}
         role="list"
         aria-label={t('workspace.list.items', { title })}
       >

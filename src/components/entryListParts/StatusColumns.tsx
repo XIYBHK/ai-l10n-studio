@@ -2,9 +2,11 @@ import React, { useContext, useEffect, useImperativeHandle, useState, memo } fro
 import { Segmented } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { POEntry } from '../../types/tauri';
+import type { AcceptedTranslationUpdate } from '../../store/useTranslationStore';
 import { CSS_COLORS } from '../../hooks/useCssColors';
 import { WorkspaceCommandContext } from '../CommandPalette';
 import styles from '../EntryList.module.css';
+import { EntryStatusMotion } from './EntryStatusMotion';
 import {
   VirtualizedColumn,
   type ColumnType,
@@ -13,6 +15,10 @@ import {
 } from './VirtualizedColumn';
 
 export interface StatusColumnsProps {
+  entries: POEntry[];
+  documentRevision: number;
+  acceptedUpdate: AcceptedTranslationUpdate | null;
+  hasProgress: boolean;
   groupedEntries: Record<ColumnType, IndexedEntry[]>;
   currentEntry: POEntry | null;
   selectedIndices: number[];
@@ -42,6 +48,10 @@ function entryColumn(status: string): ColumnType {
 }
 
 export const StatusColumns = memo(function StatusColumns({
+  entries,
+  documentRevision,
+  acceptedUpdate,
+  hasProgress,
   groupedEntries,
   currentEntry,
   selectedIndices,
@@ -78,7 +88,15 @@ export const StatusColumns = memo(function StatusColumns({
   }, [visible, setActiveColumn]);
 
   return (
-    <div className={styles.columnsContainer}>
+    <EntryStatusMotion
+      documentRevision={documentRevision}
+      entries={entries}
+      acceptedUpdate={acceptedUpdate}
+      hasProgress={hasProgress}
+      currentEntry={currentEntry}
+      getEntryStatus={getEntryStatus}
+      visible={visible}
+    >
       <div className={styles.statusFilters}>
         <Segmented<ColumnType>
           block
@@ -95,6 +113,13 @@ export const StatusColumns = memo(function StatusColumns({
                 className={styles.filterLabel}
                 aria-label={`${t(`entryList.${column}`)}: ${groupedEntries[column].length}`}
               >
+                {column !== 'untranslated' && (
+                  <span
+                    className={styles.statusMotionLens}
+                    data-entry-motion-lens={column}
+                    aria-hidden="true"
+                  />
+                )}
                 <span className={styles.filterText}>{t(`entryList.compact.${column}`)}</span>
                 <span className={styles.filterCount} aria-hidden="true">
                   {groupedEntries[column].length}
@@ -120,6 +145,6 @@ export const StatusColumns = memo(function StatusColumns({
         onRemoveAll={onRemoveAll}
         setActiveColumn={setActiveColumn}
       />
-    </div>
+    </EntryStatusMotion>
   );
 });

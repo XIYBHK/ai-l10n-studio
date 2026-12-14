@@ -48,6 +48,8 @@ export const EntryList = memo(function EntryList({
   const { message } = App.useApp();
   const clearTranslations = useTranslationStore((state) => state.clearTranslations);
   const metadata = useTranslationStore((state) => state.document?.metadata);
+  const revision = useTranslationStore((state) => state.documentRevision);
+  const acceptedUpdate = useTranslationStore((state) => state.acceptedTranslationUpdate);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -328,6 +330,10 @@ export const EntryList = memo(function EntryList({
       )}
 
       <StatusColumns
+        entries={entries}
+        documentRevision={revision}
+        acceptedUpdate={acceptedUpdate}
+        hasProgress={isTranslating}
         groupedEntries={groupedEntries}
         currentEntry={currentEntry}
         selectedIndices={selectedIndices}

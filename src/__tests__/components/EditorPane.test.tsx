@@ -106,6 +106,9 @@ describe('glossary suggestions on manual confirmation', () => {
     });
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(add).not.toHaveBeenCalled();
+    expect(useTranslationStore.getState().acceptedTranslationUpdate?.indices ?? null).toEqual(
+      fail ? null : [0]
+    );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(input).toHaveFocus();
     return { user, add, confirm, input };

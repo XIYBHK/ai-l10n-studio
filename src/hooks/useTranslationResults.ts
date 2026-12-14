@@ -182,7 +182,8 @@ export function useTranslationResults({ t, logError }: TranslationResultsOptions
       if (!patches.size) return;
       current.updateEntries(
         Array.from(patches, ([index, updates]) => ({ index, updates })),
-        revision
+        revision,
+        'translation'
       );
       for (const index of patches.keys())
         versions[index] = useTranslationStore.getState().entryVersions[index];
