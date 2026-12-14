@@ -329,6 +329,10 @@ describe('Frontend design release regressions', () => {
     await openAssistant();
     assert.equal(await browser.$('.ant-drawer-section').getAttribute('aria-modal'), 'false');
     assert.equal(await browser.$('.ant-drawer-mask').isExisting(), false);
+    for (const id of ['menu-save-button', 'menu-more']) {
+      const button = await browser.$(`[data-testid="${id}"]`);
+      assert.ok(await button.isClickable(), `${id} must remain accessible above the drawer`);
+    }
     await editor.click();
     results.assistantBackgroundEditing = await browser.execute(
       () => document.activeElement === document.querySelector('textarea')

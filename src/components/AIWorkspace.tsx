@@ -231,6 +231,7 @@ export const AIWorkspace = memo(function AIWorkspace({
       {compact ? (
         <Drawer
           title={heading}
+          getContainer={false}
           open={open}
           onClose={onClose}
           mask={false}
