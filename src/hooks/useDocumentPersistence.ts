@@ -72,6 +72,11 @@ export function useDocumentPersistence({
         : state.currentFilePath;
       if (!path || useTranslationStore.getState().documentRevision !== state.documentRevision)
         return false;
+      const destinationBase =
+        chooseDestination && path !== state.currentFilePath
+          ? await localizationFileCommands.snapshotDestination(path)
+          : undefined;
+      if (useTranslationStore.getState().documentRevision !== state.documentRevision) return false;
       const draftedIndices = [
         ...new Set(
           // Saving a manual draft must not approve unreviewed sibling plural forms.
@@ -109,7 +114,7 @@ export function useDocumentPersistence({
             : snapshot.document.metadata,
           entries: persistedEntries,
         },
-        chooseDestination && path !== state.currentFilePath
+        destinationBase
       );
       if (
         mounted.current &&

@@ -98,6 +98,7 @@ pub fn run() {
             translation_library::confirm_translations,
             workspace::save_po_file,
             workspace::save_localization_file,
+            workspace::snapshot_localization_save_destination,
             workspace::get_app_config,
             workspace::update_app_config,
             get_app_logs,

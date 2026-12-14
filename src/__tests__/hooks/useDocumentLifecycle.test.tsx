@@ -13,6 +13,7 @@ import type { BatchResultWithTaskId } from '../../types/generated/BatchResultWit
 const mocks = vi.hoisted(() => ({
   parse: vi.fn(),
   save: vi.fn(),
+  snapshotDestination: vi.fn(async (path: string) => ({ path, digest: '' })),
   open: vi.fn(),
   saveDialog: vi.fn(),
   translate: vi.fn(),
@@ -31,7 +32,11 @@ vi.mock('swr', async (original) => ({
 }));
 vi.mock('../../services/fileCommands', async (original) => ({
   ...(await original<typeof import('../../services/fileCommands')>()),
-  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
+  localizationFileCommands: {
+    parse: mocks.parse,
+    save: mocks.save,
+    snapshotDestination: mocks.snapshotDestination,
+  },
   dialogCommands: { openFile: mocks.open, saveFile: mocks.saveDialog },
 }));
 vi.mock('../../services/termCommands', () => ({
@@ -384,7 +389,7 @@ describe('document lifecycle regressions', () => {
       expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
         'current.po',
         expect.objectContaining({ metadata: po.metadata }),
-        false
+        undefined
       );
     }
   );
@@ -401,7 +406,7 @@ describe('document lifecycle regressions', () => {
       expect.objectContaining({
         metadata: { Language: 'ja', 'Plural-Forms': 'nplurals=1; plural=0;' },
       }),
-      true
+      { path: 'output.po', digest: '' }
     );
   });
 
@@ -448,6 +453,10 @@ describe('document lifecycle regressions', () => {
       await Promise.resolve();
     });
     act(() => useTranslationStore.getState().setDraft(0, null, 'During memory write'));
+    expect(mocks.snapshotDestination).toHaveBeenCalledExactlyOnceWith('brand-new.po');
+    expect(mocks.snapshotDestination.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.confirm.mock.invocationCallOrder[0]
+    );
     await act(async () => {
       confirm(1);
       await saved;
@@ -455,6 +464,7 @@ describe('document lifecycle regressions', () => {
     const file = mocks.save.mock.calls[0][1];
     expect(file.entries[0].msgstr).toBe('During memory write');
     expect(file.entries[0].flags).toContain('fuzzy');
+    expect(mocks.save.mock.calls[0][2]).toEqual({ path: 'brand-new.po', digest: '' });
     expect(result.current.currentFilePath).toBe('brand-new.po');
   });
 
@@ -511,7 +521,7 @@ describe('document lifecycle regressions', () => {
           expect.objectContaining({
             entries: expect.arrayContaining([expect.objectContaining({ msgstr: 'During parse' })]),
           }),
-          false
+          undefined
         );
       } else {
         expect(mocks.save).not.toHaveBeenCalled();
@@ -617,7 +627,7 @@ describe('document lifecycle regressions', () => {
             expect.objectContaining({ msgstr: 'New document edit' }),
           ]),
         }),
-        false
+        undefined
       );
       let newRun!: Promise<void>;
       act(() => {
@@ -672,7 +682,7 @@ describe('document lifecycle regressions', () => {
     expect(result.current.entries[0].msgstr).toBe('');
     expect(result.current.isTranslating).toBe(false);
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything(), false);
+    expect(mocks.save).toHaveBeenCalledWith('other.po', expect.anything(), undefined);
     await act(() => result.current.translateAll());
     expect(mocks.translate).toHaveBeenCalledTimes(2);
   });

@@ -9,6 +9,7 @@ import type { TranslationCallbacks } from '../../hooks/useChannelTranslation';
 const mocks = vi.hoisted(() => ({
   parse: vi.fn(),
   save: vi.fn(),
+  snapshotDestination: vi.fn(async (path: string) => ({ path, digest: '' })),
   openFile: vi.fn(),
   saveFile: vi.fn(),
   translateBatch: vi.fn(),
@@ -33,7 +34,11 @@ vi.mock('swr', async (importOriginal) => ({
 }));
 vi.mock('../../services/fileCommands', async (original) => ({
   ...(await original<typeof import('../../services/fileCommands')>()),
-  localizationFileCommands: { parse: mocks.parse, save: mocks.save },
+  localizationFileCommands: {
+    parse: mocks.parse,
+    save: mocks.save,
+    snapshotDestination: mocks.snapshotDestination,
+  },
   dialogCommands: { openFile: mocks.openFile, saveFile: mocks.saveFile },
 }));
 vi.mock('../../hooks/useChannelTranslation', () => ({
@@ -143,7 +148,7 @@ describe('useTranslationFlow document boundaries', () => {
     expect(result.current.entries[0].msgid).toBe('New');
     expect(result.current.targetLanguage).toBe('fr');
     await act(() => result.current.saveFile());
-    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'), false);
+    expect(mocks.save).toHaveBeenCalledWith('new.po', document('New'), undefined);
   });
 
   it('maps plural slots in one update, counts cumulative stats once and isolates reopened files', async () => {
@@ -297,7 +302,7 @@ describe('useTranslationFlow document boundaries', () => {
         ...doc,
         metadata: { Language: 'ja' },
       },
-      true
+      { path: 'new.json', digest: '' }
     );
   });
 
@@ -324,8 +329,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledTimes(2);
     expect(mocks.save.mock.calls).toEqual([
-      ['messages.fr.json', doc, true],
-      ['messages.fr.json', doc, false],
+      ['messages.fr.json', doc, { path: 'messages.fr.json', digest: '' }],
+      ['messages.fr.json', doc, undefined],
     ]);
   });
 
@@ -355,8 +360,8 @@ describe('useTranslationFlow document boundaries', () => {
     await act(async () => result.current.saveFile());
     expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith('csv', 'story.fr.csv');
     expect(mocks.save.mock.calls).toEqual([
-      ['story.fr.csv', doc, true],
-      ['story.fr.csv', doc, false],
+      ['story.fr.csv', doc, { path: 'story.fr.csv', digest: '' }],
+      ['story.fr.csv', doc, undefined],
     ]);
 
     await act(async () => result.current.changeTargetLanguage('ja'));

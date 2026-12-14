@@ -6,7 +6,7 @@
 
 | 命令模块                 | IPC 名称                                                                                                                                                                                                                                                    |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workspace.rs`           | `parse_po_file`、`save_po_file`、`parse_localization_file`、`save_localization_file`、`get_app_config`、`update_app_config`                                                                                                                                 |
+| `workspace.rs`           | `parse_po_file`、`save_po_file`、`parse_localization_file`、`save_localization_file`、`snapshot_localization_save_destination`、`get_app_config`、`update_app_config`                                                                                       |
 | `translator.rs`          | `cancel_translation`、`contextual_refine`、`translate_batch_with_channel`、`assist_single_entry`                                                                                                                                                            |
 | `translation_library.rs` | `get_translation_memory`、`get_builtin_phrases`、`merge_builtin_phrases`、`save_translation_memory`、`confirm_translations`、`get_term_library`、`add_term_to_library`、`remove_term_from_library`、`generate_style_summary`、`should_update_style_summary` |
 | `ai_config.rs`           | `get_model_configuration`、`save_model_provider`、`remove_model_provider`、`set_default_model`、`test_model_provider`、`discover_provider_models`、`get_system_prompt`、`update_system_prompt`、`reset_system_prompt`                                       |
@@ -38,7 +38,7 @@
 
 原生文件选择和保存使用 dialog 插件。`parse_localization_file({ filePath })` 按扩展名返回 `UnifiedDocument`，`parse_po_file` 返回 `PODocument`。工作区允许通过“所有文件”选择 `.txt` 中的 PO 内容。读取路径必须存在，输出路径允许新文件名但要求已有合法父目录。
 
-`save_localization_file` 和 `save_po_file` 都接收 `{ filePath, document, saveAs }`，文档类型与各自解析接口对应。通用接口要求扩展名匹配格式。只有用户选择新目标时传 `saveAs: true`。原址保存必须带上读取或上次保存得到的 `PODocument.disk_base`，冲突返回 `DOCUMENT_DISK_CONFLICT`。成功返回新的 `DiskBase`，调用方应保存到当前文档供下次使用。
+`save_localization_file` 和 `save_po_file` 都接收 `{ filePath, document, destinationBase? }`，文档类型与各自解析接口对应。通用接口要求扩展名匹配格式。原址保存使用读取或上次保存得到的 `PODocument.disk_base`。用户选择新路径后，立即调用 `snapshot_localization_save_destination({ filePath })`，并将取得的快照作为 `destinationBase` 传给保存命令。冲突返回 `DOCUMENT_DISK_CONFLICT`。成功返回新的 `DiskBase`，调用方应保存到当前文档供下次使用。
 
 ## 模型配置
 

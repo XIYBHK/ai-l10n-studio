@@ -1,3 +1,4 @@
+use crate::formats::po::PoFormat;
 use crate::services::po_parser::{PODocument, POEntry, POParser};
 use std::collections::BTreeMap;
 use std::fs;
@@ -109,6 +110,65 @@ fn parses_and_roundtrips_rich_po() {
         entry.line_start = 0;
     }
     assert_eq!(document, reparsed);
+}
+
+#[test]
+fn keeps_vertical_tab_form_feed_and_literal_backslashes_in_po_strings() {
+    let input = concat!(
+        "#| msgid \"Old\\vname\"\n",
+        "msgctxt \"Category\\fName\"\n",
+        "msgid \"Open\\vfile\"\n",
+        "msgstr \"Page\\fbreak\"\n",
+        "\" \\\\v \\\\f\"\n\n",
+        "msgid \"Other\"\n",
+        "msgstr \"\u{11}\u{12}\"\n",
+    );
+    let original = PoFormat::parse_document(input).unwrap();
+    let entry = &original.entries[0];
+    assert_eq!(entry.previous_msgid.as_deref(), Some("Old\u{b}name"));
+    assert_eq!(entry.msgctxt, "Category\u{c}Name");
+    assert_eq!(entry.msgid, "Open\u{b}file");
+    assert_eq!(entry.msgstr, "Page\u{c}break \\v \\f");
+    assert_eq!(original.entries[1].msgstr, "\u{11}\u{12}");
+
+    let output = PoFormat::serialize_document(&original).unwrap();
+    assert!(output.contains("msgid \"Open\\vfile\""));
+    assert!(output.contains("msgstr \"Page\\fbreak \\\\v \\\\f\""));
+    let reopened = PoFormat::parse_document(&output).unwrap();
+    assert_eq!(reopened.entries[0].msgid, entry.msgid);
+    assert_eq!(reopened.entries[0].msgstr, entry.msgstr);
+    assert_eq!(reopened.entries[1].msgstr, "\u{11}\u{12}");
+}
+
+#[test]
+fn preserves_gnu_style_source_references_with_spaces() {
+    let input = concat!(
+        "msgid \"\"\n",
+        "msgstr \"Language: en\\n\"\n\n",
+        "#: Source/Plain.cpp:12 \u{2068}Source/UI Files/Menu.cpp\u{2069}:42\n",
+        "#: \u{2068}Source/No Line.cpp\u{2069}\n",
+        "msgid \"Open\"\n",
+        "msgstr \"Open\"\n\n",
+        "#: Source/Other.cpp:8\n",
+        "msgid \"Close\"\n",
+        "msgstr \"Close\"\n",
+    );
+    let original = PoFormat::parse_document(input).unwrap();
+    let expected = vec![
+        ("Source/Plain.cpp".into(), "12".into()),
+        ("Source/UI Files/Menu.cpp".into(), "42".into()),
+        ("Source/No Line.cpp".into(), String::new()),
+    ];
+    assert_eq!(original.entries[0].occurrences, expected);
+    let output = PoFormat::serialize_document(&original).unwrap();
+    assert!(output.contains("#: \u{2068}Source/UI Files/Menu.cpp\u{2069}:42\n"));
+    assert!(output.contains("#: \u{2068}Source/No Line.cpp\u{2069}\n"));
+    let reopened = PoFormat::parse_document(&output).unwrap();
+    assert_eq!(reopened.entries[0].occurrences, expected);
+    assert_eq!(
+        reopened.entries[1].occurrences,
+        original.entries[1].occurrences
+    );
 }
 
 #[test]

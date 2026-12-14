@@ -54,6 +54,18 @@ fn column(headers: &StringRecord, aliases: &[&str]) -> Option<usize> {
     })
 }
 
+fn target_matches_language(header: &str, language: Option<&str>) -> bool {
+    let Some(language) = language else {
+        return true;
+    };
+    let language = language.to_ascii_lowercase();
+    match header.trim().to_ascii_lowercase().as_str() {
+        "zh" => language == "zh" || language.starts_with("zh-"),
+        "zh-cn" => matches!(language.as_str(), "zh-cn" | "zh-hans"),
+        _ => true,
+    }
+}
+
 fn csv_error(error: csv::Error) -> AppError {
     AppError::parse(format!("CSV 读写失败: {error}"))
 }
@@ -229,6 +241,14 @@ impl LocalizationFormat for CsvFormat {
         {
             return Err(AppError::validation("CSV 列位置与原始表格结构不一致"));
         }
+        // A named language column belongs to that language. Keep its original cells when
+        // deriving an export for a different language and select the new target on reimport.
+        let target = target.filter(|&index| {
+            target_matches_language(
+                &table.headers[index],
+                doc.document.metadata.get("Language").map(String::as_str),
+            )
+        });
 
         let mut translations = HashMap::with_capacity(doc.document.entries.len());
         for entry in &doc.document.entries {
@@ -278,6 +298,33 @@ impl LocalizationFormat for CsvFormat {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_different_target_language_preserves_the_original_named_language_column() {
+        let source = "key,en,zh-CN\r\nmenu,Open,打开\r\nmap,Map,地图\r\n";
+        let mut doc = CsvFormat.parse(source).unwrap();
+        doc.document.metadata.insert("Language".into(), "ja".into());
+        doc.document.entries[0].msgstr = "開く".into();
+        doc.document.entries[1].msgstr.clear();
+        let output = CsvFormat.serialize(&doc).unwrap();
+        assert_eq!(
+            output,
+            "key,en,zh-CN,target\r\nmenu,Open,打开,開く\r\nmap,Map,地图,\r\n"
+        );
+        let exported = CsvFormat.parse(&output).unwrap();
+        assert_eq!(exported.document.entries[0].msgstr, "開く");
+        assert!(exported.document.entries[1].msgstr.is_empty());
+
+        doc.document
+            .metadata
+            .insert("Language".into(), "zh-Hans".into());
+        doc.document.entries[0].msgstr = "开启".into();
+        doc.document.entries[1].msgstr = "地图".into();
+        assert_eq!(
+            CsvFormat.serialize(&doc).unwrap(),
+            "key,en,zh-CN\r\nmenu,Open,开启\r\nmap,Map,地图\r\n"
+        );
+    }
 
     #[test]
     fn reads_standard_columns_and_updates_by_row_even_with_duplicate_keys() {
