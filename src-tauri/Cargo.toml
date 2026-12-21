@@ -3,7 +3,7 @@ name = "po-translator-gui"
 version = "1.0.1"
 description = "AI L10n Studio — review and translate PO, JSON and CSV localization files"
 authors = ["XIYBHK"]
-license = "MIT"
+license-file = "../LICENSE"
 repository = "https://github.com/XIYBHK/ai-l10n-studio"
 edition = "2024"
 

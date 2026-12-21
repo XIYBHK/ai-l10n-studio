@@ -29,6 +29,7 @@ export function createPortable({
   if (!fs.existsSync(exePath)) throw new Error(`Could not find executable: ${exePath}`);
   const zip = new AdmZip();
   zip.addLocalFile(exePath);
+  zip.addFile('LICENSE', fs.readFileSync(new URL('../LICENSE', import.meta.url)));
   zip.addFile('.config/PORTABLE', Buffer.alloc(0));
   const require = createRequire(import.meta.url);
   const { version } = require('../package.json');

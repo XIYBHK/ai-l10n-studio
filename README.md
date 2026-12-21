@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/check.yml"><img src="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/check.yml/badge.svg?branch=main" alt="Check"></a>
   <a href="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/ui-e2e.yml"><img src="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/ui-e2e.yml/badge.svg?branch=main" alt="Windows UI E2E"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-117664" alt="MIT"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-117664" alt="MITNC-1.0"></a>
 </p>
 
 ## 从 Unreal Engine 到译文
@@ -79,4 +79,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --features ts-rs
 npm run tauri:build
 ```
 
-[开发文档](./docs/README.md) · [架构](./docs/Architecture.md) · [桌面回归](./e2e-tests/README.md) · [构建与发行](./.github/workflows/README.md) · [更新日志](./CHANGELOG.md) · [MIT 许可证](./LICENSE)
+[开发文档](./docs/README.md) · [架构](./docs/Architecture.md) · [桌面回归](./e2e-tests/README.md) · [构建与发行](./.github/workflows/README.md) · [更新日志](./CHANGELOG.md) · [MITNC-1.0 许可证（源码可用）](./LICENSE)

@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "description": "AI L10n Studio — review and translate PO, JSON and CSV localization files",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": "github:XIYBHK/ai-l10n-studio",
   "type": "module",
   "scripts": {

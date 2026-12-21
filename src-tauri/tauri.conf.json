@@ -33,6 +33,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": { "../LICENSE": "LICENSE" },
     "copyright": "© 2025 XIYBHK",
     "windows": {
       "nsis": {

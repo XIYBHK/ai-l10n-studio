@@ -81,7 +81,7 @@ test('E2E cleanup rejects directories outside its root and missing ownership', (
   }
 });
 
-test('portable archive contains only the executable and marker', (t) => {
+test('portable archive contains only the executable, license and marker', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'portable-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const release = path.join(root, 'release');
@@ -97,8 +97,13 @@ test('portable archive contains only the executable and marker', (t) => {
     platform: 'win32',
     target: 'x86_64-pc-windows-msvc',
   });
-  const entries = new AdmZip(zipPath).getEntries().map((entry) => entry.entryName);
-  assert.deepEqual(entries.sort(), ['.config/PORTABLE', 'po-translator-gui.exe']);
+  const zip = new AdmZip(zipPath);
+  assert.deepEqual(
+    zip.readFile('LICENSE'),
+    fs.readFileSync(new URL('../LICENSE', import.meta.url))
+  );
+  const entries = zip.getEntries().map((entry) => entry.entryName);
+  assert.deepEqual(entries.sort(), ['.config/PORTABLE', 'LICENSE', 'po-translator-gui.exe']);
 });
 
 test('i18n analysis keeps nested, namespaced and dynamic keys', () => {

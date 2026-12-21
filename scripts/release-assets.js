@@ -66,7 +66,7 @@ async function collect(id, target) {
           .getEntries()
           .map((e) => e.entryName)
           .sort(),
-        ['.config/PORTABLE', 'po-translator-gui.exe']
+        ['.config/PORTABLE', 'LICENSE', 'po-translator-gui.exe']
       );
       assert.ok(zip.getEntry('po-translator-gui.exe').header.size > 0);
     }

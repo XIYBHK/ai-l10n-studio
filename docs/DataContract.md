@@ -114,7 +114,7 @@ TM 的 memory 键为 JSON tuple `[source, context, canonicalTargetLanguage]`。�
 
 普通运行数据目录来自 `utils/paths.rs`；Windows 为用户 Roaming 下 `com.potranslator.gui`。便携标记位于 exe 旁 `.config/PORTABLE`，首次运行数据写入 `.config/com.potranslator.gui`。
 
-便携 ZIP 只带程序、资源与标记，不带已有用户配置、密钥、TM 或术语库。Tauri store 保存偏好和累计统计并串行写入。
+便携 ZIP 只带程序、`LICENSE` 与标记，不带已有用户配置、密钥、TM 或术语库。Tauri store 保存偏好和累计统计并串行写入。
 
 提示词日志包含发送给 AI 的原文/上下文及响应，用于调试；它不是价格账单或翻译记忆。IPC 参数日志递归脱敏敏感字段。日志清理保留文件、截断内容，I/O 失败返回错误。
 

@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/check.yml"><img src="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/check.yml/badge.svg?branch=main" alt="Check"></a>
   <a href="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/ui-e2e.yml"><img src="https://github.com/XIYBHK/ai-l10n-studio/actions/workflows/ui-e2e.yml/badge.svg?branch=main" alt="Windows UI E2E"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-117664" alt="MIT"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-117664" alt="MITNC-1.0"></a>
 </p>
 
 ## From Unreal Engine to a translated file
@@ -79,4 +79,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --features ts-rs
 npm run tauri:build
 ```
 
-[Documentation (Chinese)](./docs/README.md) · [Build and release](./.github/workflows/README.md) · [Changelog](./CHANGELOG.md) · [MIT license](./LICENSE)
+[Documentation (Chinese)](./docs/README.md) · [Build and release](./.github/workflows/README.md) · [Changelog](./CHANGELOG.md) · [MITNC-1.0 license (source-available)](./LICENSE)
